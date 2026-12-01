@@ -1103,3 +1103,4 @@ import ShenWork.Liang.IntermediateSpeedExclusion
 import ShenWork.Liang.SeededEnvelope
 import ShenWork.Liang.WeakCompetitionCoexistence
 import ShenWork.Liang.SpatialCoexistenceCertificate
+import ShenWork.Paper2.SlowChemotaxis.FiniteTimeVanishing
