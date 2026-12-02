@@ -38,6 +38,39 @@ def timeApproxOp (A : NormalAtlas Ω φ k)
     (t : ℝ) (f : Scalar n) (x : E n) : ℝ :=
   deriv (fun s : ℝ => approxOp A a s f x) t
 
+/-- The open coordinate source box is measurable. -/
+private lemma ao_box_measurable (r : ℝ) : MeasurableSet (coordBox n r) := by
+  have he : coordBox n r = ⋂ j : Fin n, {z : E n | |z j| < r} := by
+    ext z
+    simp [coordBox]
+  rw [he]
+  apply IsOpen.measurableSet
+  exact isOpen_iInter_of_finite fun j =>
+    isOpen_lt (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) j).abs continuous_const
+
+/-- Each model integration domain is measurable. -/
+private lemma ao_model_measurable (k : Fin n) (b : Bool) :
+    MeasurableSet (modelDomain k b) := by
+  by_cases hb : b = true
+  · rw [modelDomain, if_pos hb, coordinateHalfSpace]
+    exact (isClosed_le continuous_const
+      (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) k)).measurableSet
+  · simp [modelDomain, hb]
+
+/-- A valid coordinate source in the model domain represents a point of the closed domain. -/
+private lemma ao_source_mem_closure (c : NormalChart Ω φ k) {η : E n}
+    (hηQ : η ∈ coordBox n c.radius) (hηD : η ∈ modelDomain k c.boundary) :
+    c.ofChart η ∈ closure Ω := by
+  by_cases hb : c.boundary = true
+  · have hη0 : 0 ≤ η k := by
+      simpa only [modelDomain, if_pos hb, coordinateHalfSpace, mem_setOf_eq] using hηD
+    by_cases hz : η k = 0
+    · exact frontier_subset_closure ((c.boundary_frontier hb η hηQ).2 hz)
+    · have hηpos : 0 < η k := lt_of_le_of_ne hη0 (fun he => hz he.symm)
+      exact subset_closure ((c.boundary_domain hb η hηQ).2 hηpos)
+  · have hb' : c.boundary = false := by cases h : c.boundary <;> simp_all
+    exact subset_closure (c.interior_domain hb' (c.maps_of hηQ))
+
 /-- P05: each local coordinate integral is absolutely integrable. -/
 theorem chartApprox_integrable (hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
@@ -49,7 +82,40 @@ theorem chartApprox_integrable (hn : 0 < n)
       (fun η => chartKernel (A.chart i) (a i) t ξ η *
         chartCoordinateInput (A.chart i) (A.cutoff i) f η)
       (modelDomain k (A.chart i).boundary) := by
-  sorry
+  classical
+  let c := A.chart i
+  let χ := A.cutoff i
+  let Q := coordBox n c.radius
+  let D := modelDomain k c.boundary
+  let F (y : E n) := chartPhysicalKernel c (a i) χ t ξ y * f y
+  let G (z : E n) := chartKernel c (a i) t ξ z * chartCoordinateInput c χ f z
+  have hFint : IntegrableOn F Ω :=
+    (chartApprox_eq_physical_integral hn hΩ A a i ht hf ξ).1
+  have hFint' : IntegrableOn F (c.target ∩ Ω) :=
+    hFint.mono_set inter_subset_right
+  have hcov : IntegrableOn (fun z => chartJacobian c z * F (c.ofChart z)) (Q ∩ D) :=
+    (chart_integral_change_of_variables hn hΩ c hFint').1
+  have hQ : MeasurableSet Q := ao_box_measurable c.radius
+  have hD : MeasurableSet D := ao_model_measurable k c.boundary
+  have heq : EqOn G (fun z => chartJacobian c z * F (c.ofChart z)) (Q ∩ D) := by
+    intro z hz
+    have hzQ : z ∈ coordBox n c.radius := hz.1
+    have hzt : c.ofChart z ∈ c.target := c.maps_of hzQ
+    have hJ : chartJacobian c z ≠ 0 := (chartJacobian_pos c hzQ).ne'
+    dsimp only [G, F]
+    rw [chartCoordinateInput, if_pos hzQ, chartPhysicalKernel, if_pos hzt, c.left_inv z hzQ]
+    field_simp [hJ]
+  have hGint : IntegrableOn G (Q ∩ D) := hcov.congr_fun heq.symm (hQ.inter hD)
+  have hI : IntegrableOn ((Q ∩ D).indicator G) D :=
+    (hGint.integrable_indicator (hQ.inter hD)).integrableOn
+  change IntegrableOn G D
+  apply hI.congr_fun _ hD
+  intro z hzD
+  by_cases hzQ : z ∈ Q
+  · exact Set.indicator_of_mem (s := Q ∩ D) ⟨hzQ, hzD⟩ G
+  · have hz : z ∉ Q ∩ D := fun h => hzQ h.1
+    have hzQ' : z ∉ coordBox n c.radius := hzQ
+    simp [Set.indicator, hz, G, chartCoordinateInput, hzQ']
 
 /-- P05: the approximate operator depends only on the values on the closed
 domain, regardless of exterior representatives. -/
@@ -60,7 +126,19 @@ theorem approxOp_congr (hn : 0 < n)
     {f g : Scalar n} (hfg : EqOn f g (closure Ω))
     (t : ℝ) :
     approxOp A a t f = approxOp A a t g := by
-  sorry
+  classical
+  funext x
+  unfold approxOp
+  apply Finset.sum_congr rfl
+  intro i _
+  apply congrArg (fun v : ℝ => A.cutoff i x * v)
+  unfold pulledChartApprox chartApprox
+  apply setIntegral_congr_fun (ao_model_measurable k (A.chart i).boundary)
+  intro η hηD
+  by_cases hηQ : η ∈ coordBox n (A.chart i).radius
+  · have h := hfg (ao_source_mem_closure (A.chart i) hηQ hηD)
+    simp only [chartCoordinateInput, if_pos hηQ, h]
+  · simp [chartCoordinateInput, hηQ]
 
 /-- P05: additivity, with integrability supplied by continuity on the compact
 closed domain. -/
@@ -72,7 +150,29 @@ theorem approxOp_add (hn : 0 < n)
     (hf : ContinuousOn f (closure Ω)) (hg : ContinuousOn g (closure Ω)) :
     approxOp A a t (fun x => f x + g x) =
       fun x => approxOp A a t f x + approxOp A a t g x := by
-  sorry
+  classical
+  funext x
+  unfold approxOp
+  rw [← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intro i _
+  let c := A.chart i
+  let χ := A.cutoff i
+  let D := modelDomain k c.boundary
+  let ξ := c.toChart x
+  let G (u : Scalar n) (η : E n) :=
+    chartKernel c (a i) t ξ η * chartCoordinateInput c χ u η
+  have hfint : IntegrableOn (G f) D := chartApprox_integrable hn hΩ A a i ht hf ξ
+  have hgint : IntegrableOn (G g) D := chartApprox_integrable hn hΩ A a i ht hg ξ
+  have he : G (fun y => f y + g y) = fun η => G f η + G g η := by
+    funext η
+    by_cases hη : η ∈ coordBox n c.radius
+    · simp only [G, chartCoordinateInput, if_pos hη]
+      ring
+    · simp [G, chartCoordinateInput, hη]
+  change χ x * (∫ η in D, G (fun y => f y + g y) η) =
+    χ x * (∫ η in D, G f η) + χ x * (∫ η in D, G g η)
+  rw [he, integral_add hfint hgint, mul_add]
 
 /-- P05: homogeneity of the approximate operator. -/
 theorem approxOp_smul (hn : 0 < n)
@@ -83,7 +183,28 @@ theorem approxOp_smul (hn : 0 < n)
     (hf : ContinuousOn f (closure Ω)) (r : ℝ) :
     approxOp A a t (fun x => r * f x) =
       fun x => r * approxOp A a t f x := by
-  sorry
+  classical
+  funext x
+  unfold approxOp
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro i _
+  let c := A.chart i
+  let χ := A.cutoff i
+  let D := modelDomain k c.boundary
+  let ξ := c.toChart x
+  let G (u : Scalar n) (η : E n) :=
+    chartKernel c (a i) t ξ η * chartCoordinateInput c χ u η
+  have he : G (fun y => r * f y) = fun η => r * G f η := by
+    funext η
+    by_cases hη : η ∈ coordBox n c.radius
+    · simp only [G, chartCoordinateInput, if_pos hη]
+      ring
+    · simp [G, chartCoordinateInput, hη]
+  change χ x * (∫ η in D, G (fun y => r * f y) η) =
+    r * (χ x * (∫ η in D, G f η))
+  rw [he, integral_const_mul]
+  ring
 
 /-- P05: the cutoff construction is smooth in the ambient variables at positive
 times, including on both sides of the physical boundary. -/
