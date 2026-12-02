@@ -1,6 +1,9 @@
 import ShenWork.Paper2.SlowChemotaxis.HigherDim.Existence.HeatEstimates
 import ShenWork.PDE.RestartedMildSmoothing
 import ShenWork.Paper1.WholeLineWeightedRegularityVolterra
+import Mathlib.Analysis.Calculus.Deriv.Slope
+import Mathlib.MeasureTheory.Integral.DominatedConvergence
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # Duhamel estimates and classical lifting
@@ -336,6 +339,268 @@ theorem evolution_classical_upgrade
       NeumannBC Ω φ (ambient Ω (evolutionFrom H a h F t)) := by
   sorry
 
+/-- Continuous bounded-interval forcing is integrable against the heat family. -/
+private lemma dh_cont_integrable (H : NeumannHeat Ω φ)
+    {F : ℝ → KFun Ω} {a b t : ℝ}
+    (hFc : ContinuousOn F (Icc a b)) (ht : t ≤ b) :
+    IntegrableOn (fun s => H.op (t - s) (F s)) (Ioo a t) volume := by
+  have hsub : Ioo a t ⊆ Icc a b :=
+    fun _ hs => ⟨hs.1.le, hs.2.le.trans ht⟩
+  have hM : IntegrableOn (fun s => ‖F s‖) (Ioo a t) volume :=
+    hFc.norm.integrableOn_Icc.mono_set hsub
+  have hOc : ContinuousOn (fun s : ℝ => H.op (t - s)) (Ioo a t) :=
+    H.spec.norm_continuous.comp'
+      (continuous_const.sub continuous_id).continuousOn
+      (fun _ hs => sub_pos.mpr hs.2)
+  have hc := hOc.clm_apply (hFc.mono hsub)
+  refine hM.mono' (hc.aestronglyMeasurable measurableSet_Ioo) ?_
+  exact ae_restrict_of_forall_mem measurableSet_Ioo fun s hs =>
+    H.spec.contractive (t - s) (sub_nonneg.mpr hs.2.le) (F s)
+
+/-- Evaluation and translation of the operator derivative at a positive lag. -/
+private lemma dh_heat_shift_deriv (H : NeumannHeat Ω φ) (f : KFun Ω)
+    {s t : ℝ} (hst : s < t) :
+    HasDerivAt (fun u : ℝ => H.op (u - s) f) (H.dt (t - s) f) t := by
+  have hlin : HasDerivAt (fun u : ℝ => u - s) 1 t := by
+    exact (hasDerivAt_id' t).sub_const s
+  have hop := (H.spec.hasDeriv (t - s) (sub_pos.mpr hst)).scomp t hlin
+  simpa [Function.comp_def] using hop.clm_apply (hasDerivAt_const t f)
+
+/-- The norm of a heat derivative applied to fixed data decreases with the lag. -/
+private lemma dh_dt_norm_mono (H : NeumannHeat Ω φ) (f : KFun Ω)
+    {r q : ℝ} (hr : 0 < r) (hrq : r ≤ q) :
+    ‖H.dt q f‖ ≤ ‖H.dt r f‖ := by
+  let e : ℝ := q - r
+  have he : 0 ≤ e := sub_nonneg.mpr hrq
+  have hqe : q - e = r := by
+    dsimp only [e]
+    ring
+  have heq : e < q := by linarith only [hqe, hr]
+  have hshift := dh_heat_shift_deriv H f heq
+  rw [hqe] at hshift
+  have hcomp : HasDerivAt (fun u : ℝ => H.op e (H.op (u - e) f))
+      (H.op e (H.dt r f)) q := by
+    simpa only [Function.comp_def] using
+      (H.op e).hasFDerivAt.comp_hasDerivAt q hshift
+  have hder : HasDerivAt (fun u : ℝ => H.op u f) (H.dt q f) q := by
+    simpa using (H.spec.hasDeriv q (hr.trans_le hrq)).clm_apply
+      (hasDerivAt_const q f)
+  have hevent : (fun u : ℝ => H.op u f) =ᶠ[𝓝 q]
+      (fun u : ℝ => H.op e (H.op (u - e) f)) := by
+    filter_upwards [Ioi_mem_nhds heq] with u hu
+    have hu' : e < u := hu
+    have hsum : e + (u - e) = u := by ring
+    calc
+      H.op u f = H.op (e + (u - e)) f := by rw [hsum]
+      _ = H.op e (H.op (u - e) f) := by
+        rw [H.spec.add e (u - e) he (sub_nonneg.mpr hu'.le),
+          ContinuousLinearMap.comp_apply]
+  have hD := hder.unique (hcomp.congr_of_eventuallyEq hevent)
+  rw [hD]
+  exact H.spec.contractive e he _
+
+/-- The positive-lag derivative dominates every forward difference quotient.
+The majorant depends on the original lag, not on the size of the increment. -/
+private lemma dh_heat_slope_bound (H : NeumannHeat Ω φ) (f : KFun Ω)
+    {s t u : ℝ} (hst : s < t) (htu : t < u) :
+    ‖(u - t)⁻¹ • (H.op (u - s) f - H.op (t - s) f)‖ ≤
+      ‖H.dt (t - s) f‖ := by
+  have hd : ∀ x ∈ Icc t u, HasDerivWithinAt
+      (fun v : ℝ => H.op (v - s) f) (H.dt (x - s) f) (Icc t u) x :=
+    fun _ hx => (dh_heat_shift_deriv H f (hst.trans_le hx.1)).hasDerivWithinAt
+  have hb : ∀ x ∈ Icc t u, ‖H.dt (x - s) f‖ ≤ ‖H.dt (t - s) f‖ :=
+    fun _ hx => dh_dt_norm_mono H f (sub_pos.mpr hst)
+      (sub_le_sub_right hx.1 s)
+  have hm := Convex.norm_image_sub_le_of_norm_hasDerivWithin_le hd hb
+    (convex_Icc t u) ⟨le_rfl, htu.le⟩ ⟨htu.le, le_rfl⟩
+  have hp : 0 < u - t := sub_pos.mpr htu
+  have hm' : ‖H.op (u - s) f - H.op (t - s) f‖ ≤
+      ‖H.dt (t - s) f‖ * (u - t) := by
+    simpa only [Real.norm_eq_abs, abs_of_pos hp] using hm
+  rw [norm_smul, Real.norm_eq_abs, abs_inv, abs_of_pos hp]
+  calc
+    _ ≤ (u - t)⁻¹ * (‖H.dt (t - s) f‖ * (u - t)) :=
+      mul_le_mul_of_nonneg_left hm' (inv_nonneg.mpr hp.le)
+    _ = _ := by
+      rw [mul_comm ‖H.dt (t - s) f‖ (u - t), ← mul_assoc,
+        inv_mul_cancel₀ hp.ne', one_mul]
+
+/-- The newly added interval contributes precisely the endpoint forcing
+to the forward difference quotient. -/
+private lemma dh_tail_slope (H : NeumannHeat Ω φ)
+    {F : ℝ → KFun Ω} {a t b : ℝ} (hat : a < t) (htb : t < b)
+    (hFc : ContinuousOn F (Icc a b)) :
+    Tendsto (fun u => (u - t)⁻¹ • duhamelFrom H t F u) (𝓝[>] t) (𝓝 (F t)) := by
+  rw [Metric.tendsto_nhdsWithin_nhds]
+  intro ε hε
+  obtain ⟨δF, hδF, hsmallF⟩ :=
+    Metric.continuousWithinAt_iff.mp (hFc t ⟨hat.le, htb.le⟩)
+      (ε / 4) (by positivity)
+  have hHc : ContinuousWithinAt (fun r => H.op r (F t)) (Ici 0) 0 :=
+    H.spec.continuous (F t) 0 (by simp)
+  obtain ⟨δH, hδH, hsmallH⟩ :=
+    Metric.continuousWithinAt_iff.mp hHc (ε / 4) (by positivity)
+  refine ⟨min (b - t) (min δF δH),
+    lt_min (sub_pos.mpr htb) (lt_min hδF hδH), ?_⟩
+  intro u hu hud
+  have htu : t < u := hu
+  have hp : 0 < u - t := sub_pos.mpr htu
+  rw [Real.dist_eq, abs_of_pos hp] at hud
+  have hδb := hud.trans_le (min_le_left (b - t) (min δF δH))
+  have hδF' := hud.trans_le
+    ((min_le_right (b - t) (min δF δH)).trans (min_le_left δF δH))
+  have hδH' := hud.trans_le
+    ((min_le_right (b - t) (min δF δH)).trans (min_le_right δF δH))
+  have hub : u ≤ b := by linarith only [hδb]
+  have hzero : H.op 0 (F t) = F t := by simp [H.spec.zero]
+  have hpoint (s : ℝ) (hs : s ∈ Ioo t u) :
+      ‖H.op (u - s) (F s) - F t‖ ≤ ε / 2 := by
+    have hFs : ‖F s - F t‖ < ε / 4 := by
+      have hdist : dist s t < δF := by
+        rw [Real.dist_eq, abs_of_pos (sub_pos.mpr hs.1)]
+        linarith only [hs.2, hδF']
+      have hsmall := hsmallF
+        (show s ∈ Icc a b from ⟨hat.le.trans hs.1.le, hs.2.le.trans hub⟩) hdist
+      simpa only [dist_eq_norm] using hsmall
+    have hlag : 0 < u - s := sub_pos.mpr hs.2
+    have hHs : ‖H.op (u - s) (F t) - F t‖ < ε / 4 := by
+      have hdist : dist (u - s) 0 < δH := by
+        rw [Real.dist_eq, sub_zero, abs_of_pos hlag]
+        linarith only [hs.1, hδH']
+      have hsmall := hsmallH (show u - s ∈ Ici 0 from hlag.le) hdist
+      simpa only [dist_eq_norm, hzero] using hsmall
+    have he : H.op (u - s) (F s) - F t =
+        H.op (u - s) (F s - F t) + (H.op (u - s) (F t) - F t) := by
+      rw [map_sub]
+      abel
+    rw [he]
+    calc
+      _ ≤ ‖H.op (u - s) (F s - F t)‖ + ‖H.op (u - s) (F t) - F t‖ :=
+        norm_add_le _ _
+      _ ≤ ‖F s - F t‖ + ‖H.op (u - s) (F t) - F t‖ :=
+        add_le_add (H.spec.contractive (u - s) hlag.le (F s - F t)) le_rfl
+      _ ≤ ε / 2 := by linarith only [hFs, hHs]
+  have hFc' : ContinuousOn F (Icc t b) :=
+    hFc.mono (fun _ hs => ⟨hat.le.trans hs.1, hs.2⟩)
+  have hi := dh_cont_integrable H hFc' hub
+  have hci : IntegrableOn (fun _ : ℝ => F t) (Ioo t u) volume :=
+    (intervalIntegrable_iff_integrableOn_Ioo_of_le htu.le).mp
+      (intervalIntegrable_const (μ := volume))
+  have hmi : IntegrableOn (fun _ : ℝ => ε / 2) (Ioo t u) volume :=
+    (intervalIntegrable_iff_integrableOn_Ioo_of_le htu.le).mp
+      (intervalIntegrable_const (μ := volume))
+  have hconst : (∫ _s in Ioo t u, F t) = (u - t) • F t := by
+    rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le htu.le,
+      intervalIntegral.integral_const]
+  have hnorm : ‖duhamelFrom H t F u - (u - t) • F t‖ ≤ ε / 2 * (u - t) := by
+    unfold duhamelFrom
+    rw [← hconst, ← integral_sub hi hci]
+    calc
+      _ ≤ ∫ _s in Ioo t u, ε / 2 :=
+        norm_integral_le_of_norm_le hmi
+          (ae_restrict_of_forall_mem measurableSet_Ioo hpoint)
+      _ = ε / 2 * (u - t) := by
+        rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le htu.le,
+          intervalIntegral.integral_const, smul_eq_mul, mul_comm]
+  have he : (u - t)⁻¹ • duhamelFrom H t F u - F t =
+      (u - t)⁻¹ • (duhamelFrom H t F u - (u - t) • F t) := by
+    rw [smul_sub, inv_smul_smul₀ hp.ne']
+  rw [dist_eq_norm, he, norm_smul, Real.norm_eq_abs, abs_inv, abs_of_pos hp]
+  calc
+    _ ≤ (u - t)⁻¹ * (ε / 2 * (u - t)) :=
+      mul_le_mul_of_nonneg_left hnorm (inv_nonneg.mpr hp.le)
+    _ = ε / 2 := by
+      rw [mul_comm (ε / 2) (u - t), ← mul_assoc, inv_mul_cancel₀ hp.ne', one_mul]
+    _ < ε := by linarith
+
+/-- The forward derivative follows by dominated convergence on the fixed
+prefix and the endpoint contribution on the new interval. -/
+private lemma dh_evolution_right_deriv (H : NeumannHeat Ω φ)
+    {F : ℝ → KFun Ω} {a t b : ℝ} (hat : a < t) (htb : t < b)
+    (h : KFun Ω) (hFc : ContinuousOn F (Icc a b))
+    (hdt : IntegrableOn (fun s => H.dt (t - s) (F s)) (Ioo a t)) :
+    HasDerivWithinAt (evolutionFrom H a h F)
+      (evolutionDerivative H a h F t) (Ioi t) t := by
+  let G : ℝ → ℝ → KFun Ω := fun u s =>
+    (u - t)⁻¹ • (H.op (u - s) (F s) - H.op (t - s) (F s))
+  have hsub : Ioo a t ⊆ Icc a b :=
+    fun _ hs => ⟨hs.1.le, hs.2.le.trans htb.le⟩
+  have hcont (u : ℝ) (hu : t ≤ u) :
+      ContinuousOn (fun s => H.op (u - s) (F s)) (Ioo a t) := by
+    have hc : ContinuousOn (fun s : ℝ => H.op (u - s)) (Ioo a t) :=
+      H.spec.norm_continuous.comp'
+        (continuous_const.sub continuous_id).continuousOn
+        (fun _ hs => sub_pos.mpr (hs.2.trans_le hu))
+    exact hc.clm_apply (hFc.mono hsub)
+  have hprefix : Tendsto (fun u => ∫ s in Ioo a t, G u s) (𝓝[>] t)
+      (𝓝 (∫ s in Ioo a t, H.dt (t - s) (F s))) := by
+    apply tendsto_integral_filter_of_dominated_convergence
+      (fun s => ‖H.dt (t - s) (F s)‖)
+    · filter_upwards [self_mem_nhdsWithin] with u hu
+      have htu : t < u := hu
+      have hc : ContinuousOn (G u) (Ioo a t) :=
+        continuousOn_const.smul ((hcont u htu.le).sub (hcont t le_rfl))
+      exact hc.aestronglyMeasurable measurableSet_Ioo
+    · filter_upwards [self_mem_nhdsWithin] with u hu
+      refine ae_restrict_of_forall_mem measurableSet_Ioo ?_
+      intro s hs
+      exact dh_heat_slope_bound H (F s) hs.2 hu
+    · exact hdt.norm
+    · refine ae_restrict_of_forall_mem measurableSet_Ioo ?_
+      intro s hs
+      have hd := dh_heat_shift_deriv H (F s) hs.2
+      have hl := (hasDerivWithinAt_iff_tendsto_slope' (s := Ioi t) (by simp)).mp
+        hd.hasDerivWithinAt
+      simpa only [G, slope_def_module] using hl
+  have hhom : Tendsto (slope (fun u => H.op (u - a) h) t) (𝓝[>] t)
+      (𝓝 (H.dt (t - a) h)) :=
+    (hasDerivWithinAt_iff_tendsto_slope' (s := Ioi t) (by simp)).mp
+      (dh_heat_shift_deriv H h hat).hasDerivWithinAt
+  have htarget : H.dt (t - a) h + (∫ s in Ioo a t, H.dt (t - s) (F s)) + F t =
+      evolutionDerivative H a h F t := by
+    unfold evolutionDerivative
+    abel
+  have hsum := (hhom.add hprefix).add (dh_tail_slope H hat htb hFc)
+  rw [htarget] at hsum
+  apply (hasDerivWithinAt_iff_tendsto_slope' (s := Ioi t) (by simp)).mpr
+  refine hsum.congr' ?_
+  have hnear : Iio b ∈ 𝓝[>] t :=
+    mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds htb)
+  filter_upwards [self_mem_nhdsWithin, hnear] with u hu hub
+  have htu : t < u := hu
+  have hub' : u < b := hub
+  let Q : ℝ → KFun Ω := fun s => H.op (u - s) (F s)
+  have hi : IntegrableOn Q (Ioo a u) volume := dh_cont_integrable H hFc hub'.le
+  have hpre : IntegrableOn Q (Ioo a t) volume :=
+    hi.mono_set (fun _ hs => ⟨hs.1, hs.2.trans htu⟩)
+  have htail : IntegrableOn Q (Ioo t u) volume :=
+    hi.mono_set (fun _ hs => ⟨hat.trans hs.1, hs.2⟩)
+  have hbase := dh_cont_integrable H (t := t) hFc htb.le
+  have hsplit : duhamelFrom H a F u =
+      (∫ s in Ioo a t, Q s) + duhamelFrom H t F u := by
+    have hl := (intervalIntegrable_iff_integrableOn_Ioo_of_le hat.le).mpr hpre
+    have hr := (intervalIntegrable_iff_integrableOn_Ioo_of_le htu.le).mpr htail
+    have he := intervalIntegral.integral_add_adjacent_intervals (μ := volume) hl hr
+    change (∫ s in Ioo a u, Q s) = (∫ s in Ioo a t, Q s) + (∫ s in Ioo t u, Q s)
+    simpa only [intervalIntegral.integral_of_le hat.le, intervalIntegral.integral_of_le htu.le,
+      intervalIntegral.integral_of_le (hat.trans htu).le, integral_Ioc_eq_integral_Ioo]
+      using he.symm
+  have hG : (∫ s in Ioo a t, G u s) =
+      (u - t)⁻¹ • ((∫ s in Ioo a t, Q s) - duhamelFrom H a F t) := by
+    dsimp only [G, Q, duhamelFrom]
+    rw [integral_smul, integral_sub hpre hbase]
+  change slope (fun v => H.op (v - a) h) t u + (∫ s in Ioo a t, G u s) +
+      (u - t)⁻¹ • duhamelFrom H t F u = slope (evolutionFrom H a h F) t u
+  simp only [slope_def_module, hG, evolutionFrom, hsplit, smul_sub, smul_add]
+  abel
+
+/-- The inserted zero guarantees nonnegativity even before a finite bound
+for the concrete supremum has been established. -/
+private lemma dh_sup_nonneg {Y : Type*} [NormedAddCommGroup Y] (f : E n → Y) :
+    0 ≤ supNorm Ω f := by
+  unfold supNorm normValues
+  exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
+
 /-- H06: the moving-endpoint differentiation formula, with a one-sided
 interpretation at the terminal endpoint. -/
 theorem evolution_hasDerivWithinAt
@@ -348,7 +613,74 @@ theorem evolution_hasDerivWithinAt
     ∀ t ∈ Ioc a b,
       HasDerivWithinAt (evolutionFrom H a h F)
         (evolutionDerivative H a h F t) (Icc a b) t := by
-  sorry
+  intro t ht
+  let c : ℝ := (a + t) / 2
+  have hac : a < c := by
+    dsimp only [c]
+    linarith only [ht.1]
+  have hct : c < t := by
+    dsimp only [c]
+    linarith only [ht.1]
+  have hcb : c < b := hct.trans_le ht.2
+  obtain ⟨hi, hC2, hDc, _⟩ :=
+    evolution_classical_upgrade hn hΩ H hac hcb hθ0 hθ1 h F hFc hFθ
+  let U : ℝ → KFun Ω := evolutionFrom H a h F
+  let D : ℝ → KFun Ω := evolutionDerivative H a h F
+  have hDcont : ContinuousOn D (Icc c b) :=
+    hDc.mono (fun _ hs => ⟨hac.trans_le hs.1, hs.2⟩)
+  have hUcont : ContinuousOn U (Icc c b) := by
+    intro v hv
+    rw [Metric.continuousWithinAt_iff]
+    intro ε hε
+    obtain ⟨δ, hδ, hbound⟩ :=
+      Metric.tendsto_nhdsWithin_nhds.mp (hC2.2 v hv) ε hε
+    refine ⟨δ, hδ, ?_⟩
+    intro s hs hdist
+    have hbnd := hbound hs hdist
+    rw [Real.dist_eq, sub_zero] at hbnd
+    have hnorm : ‖U s - U v‖ ≤ c2Norm Ω (ambient Ω (U s - U v)) := by
+      rw [← (supNorm_ambient Ω (U s - U v)).2]
+      unfold c2Norm c1Norm
+      linarith only [dh_sup_nonneg (Ω := Ω) (dWithin Ω (ambient Ω (U s - U v))),
+        dh_sup_nonneg (Ω := Ω) (d2Within Ω (ambient Ω (U s - U v)))]
+    rw [dist_eq_norm]
+    exact hnorm.trans_lt ((le_abs_self _).trans_lt hbnd)
+  -- Clamp the continuous derivative to obtain a globally continuous integrand.
+  let P : ℝ → ℝ := fun x => max c (min b x)
+  have hP : Continuous P := continuous_const.max (continuous_const.min continuous_id)
+  have hPmem (x : ℝ) : P x ∈ Icc c b :=
+    ⟨le_max_left _ _, max_le hcb.le (min_le_left _ _)⟩
+  let De : ℝ → KFun Ω := fun x => D (P x)
+  have hDe : Continuous De := by
+    apply continuousOn_univ.mp
+    exact hDcont.comp hP.continuousOn (fun x _ => hPmem x)
+  have hDeq (x : ℝ) (hx : x ∈ Icc c b) : De x = D x := by
+    dsimp only [De, P]
+    rw [min_eq_right hx.2, max_eq_right hx.1]
+  have hR (x : ℝ) (hx : x ∈ Ioo c b) :
+      HasDerivWithinAt U (De x) (Ioi x) x := by
+    rw [hDeq x ⟨hx.1.le, hx.2.le⟩]
+    exact dh_evolution_right_deriv H (hac.trans hx.1) hx.2 h hFc
+      (hi x ⟨hac.trans hx.1, hx.2.le⟩)
+  have hprim (v : ℝ) (hv : v ∈ Icc c b) :
+      U v = U c + ∫ x in c..v, De x := by
+    have he := intervalIntegral.integral_eq_sub_of_hasDeriv_right_of_le hv.1
+      (hUcont.mono (fun _ hx => ⟨hx.1, hx.2.trans hv.2⟩))
+      (fun x hx => hR x ⟨hx.1, hx.2.trans_le hv.2⟩)
+      (hDe.intervalIntegrable c v)
+    rw [he]
+    abel
+  have hp : HasDerivAt (fun v => U c + ∫ x in c..v, De x) (D t) t := by
+    have hd := (hDe.integral_hasStrictDerivAt c t).hasDerivAt
+    simpa only [zero_add, hDeq t ⟨hct.le, ht.2⟩] using
+      (hasDerivAt_const t (U c)).add hd
+  have hw : HasDerivWithinAt U (D t) (Icc c b) t :=
+    hp.hasDerivWithinAt.congr_of_mem hprim ⟨hct.le, ht.2⟩
+  apply hw.mono_of_mem_nhdsWithin
+  have hnear : Ioi c ∈ 𝓝[Icc a b] t :=
+    mem_nhdsWithin_of_mem_nhds (Ioi_mem_nhds hct)
+  filter_upwards [self_mem_nhdsWithin, hnear] with x hx hx'
+  exact ⟨(show c < x from hx').le, hx.2⟩
 
 /-- H06: at interior times the derivative is two-sided and satisfies the
 inhomogeneous heat equation, including its continuous boundary trace. -/
