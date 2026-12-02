@@ -794,6 +794,298 @@ theorem errorOp_sup_bound (hn : 0 < n)
   intro x hx
   exact le_on_closure hpt hr.continuous.norm.continuousOn continuousOn_const hx
 
+/-- The real inner product of two gradients is their coordinate contraction. -/
+private lemma ab_res_inner_trace (g h : Scalar n) (x : E n) :
+    (∑ i : Fin n, fderiv ℝ g x (coordBasis n i) *
+      fderiv ℝ h x (coordBasis n i)) = inner ℝ (gradient g x) (gradient h x) := by
+  let b := EuclideanSpace.basisFun (Fin n) ℝ
+  have hb (i : Fin n) : b i = coordBasis n i := by simp [b, coordBasis]
+  calc
+    _ = ∑ i : Fin n, inner ℝ (gradient g x) (b i) *
+        inner ℝ (b i) (gradient h x) := by
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [hb, ← inner_gradient_eq_fderiv g x (coordBasis n i),
+        ← inner_gradient_eq_fderiv h x (coordBasis n i),
+        real_inner_comm (gradient h x) (coordBasis n i)]
+    _ = _ := b.sum_inner_mul_inner (gradient g x) (gradient h x)
+
+/-- A smooth cutoff has a smooth ordinary Laplacian. -/
+private lemma ab_res_cutoff_lap_smooth {χ : Scalar n} (hχ : ContDiff ℝ ∞ χ) :
+    ContDiff ℝ ∞ (Δ χ) := by
+  have he : (Δ χ) = (fun x => ∑ j : Fin n,
+      fderiv ℝ (fderiv ℝ χ) x (coordBasis n j) (coordBasis n j)) :=
+    funext (ab_lap_eq χ)
+  rw [he]
+  have h₁ := (contDiff_infty_iff_fderiv.mp hχ).2
+  have h₂ := (contDiff_infty_iff_fderiv.mp h₁).2
+  exact ContDiff.sum (fun j _ => (h₂.clm_apply contDiff_const).clm_apply contDiff_const)
+
+/-- The fixed cutoff and the derivatives used by the residual commutator
+have a common bound on the compact closure. -/
+private lemma ab_res_cutoff_constants (hΩ : IsSmoothBoundedDomain Ω φ)
+    {χ : Scalar n} (hχ : ContDiff ℝ ∞ χ) :
+    ∃ L : ℝ, 0 ≤ L ∧ ∀ x ∈ closure Ω,
+      ‖χ x‖ ≤ L ∧ ‖fderiv ℝ χ x‖ ≤ L ∧
+      ‖fderiv ℝ (fderiv ℝ χ) x‖ ≤ L ∧ ‖Δ χ x‖ ≤ L ∧
+      ‖fderiv ℝ (Δ χ) x‖ ≤ L := by
+  have h₁ : ContDiff ℝ ∞ (fderiv ℝ χ) := hχ.fderiv_right (by simp)
+  have h₂ : ContDiff ℝ ∞ (fderiv ℝ (fderiv ℝ χ)) := h₁.fderiv_right (by simp)
+  have hl := ab_res_cutoff_lap_smooth hχ
+  have hld : ContDiff ℝ ∞ (fderiv ℝ (Δ χ)) := hl.fderiv_right (by simp)
+  let Q : E n → ℝ := fun x => ‖χ x‖ + ‖fderiv ℝ χ x‖ +
+    ‖fderiv ℝ (fderiv ℝ χ) x‖ + ‖Δ χ x‖ + ‖fderiv ℝ (Δ χ) x‖
+  have hQ : Continuous Q := (((hχ.continuous.norm.add h₁.continuous.norm).add
+    h₂.continuous.norm).add hl.continuous.norm).add hld.continuous.norm
+  obtain ⟨B, hB⟩ := (compact_closure hΩ).bddAbove_image hQ.continuousOn
+  refine ⟨max 0 B, le_max_left _ _, ?_⟩
+  intro x hx
+  have hb : Q x ≤ max 0 B :=
+    (hB (Set.mem_image_of_mem Q hx)).trans (le_max_right _ _)
+  dsimp only [Q] at hb
+  have h0 := norm_nonneg (χ x)
+  have h1 := norm_nonneg (fderiv ℝ χ x)
+  have h2 := norm_nonneg (fderiv ℝ (fderiv ℝ χ) x)
+  have h3 := norm_nonneg (Δ χ x)
+  have h4 := norm_nonneg (fderiv ℝ (Δ χ) x)
+  exact ⟨by linarith only [hb, h1, h2, h3, h4],
+    by linarith only [hb, h0, h2, h3, h4],
+    by linarith only [hb, h0, h1, h3, h4],
+    by linarith only [hb, h0, h1, h2, h4],
+    by linarith only [hb, h0, h1, h2, h3]⟩
+
+/-- The single-chart residual, with its commutators expressed by coordinate traces. -/
+private def ab_res_patch (χ I g : Scalar n) : Scalar n := fun x =>
+  χ x * I x - 2 * (∑ j : Fin n, fderiv ℝ χ x (coordBasis n j) *
+    fderiv ℝ g x (coordBasis n j)) - Δ χ x * g x
+
+/-- A cutoff-patched residual vanishes locally off the cutoff support,
+even if its other factors are not differentiable there. -/
+private lemma ab_res_patch_zero {χ I g : Scalar n} {x : E n}
+    (hx : x ∉ tsupport χ) :
+    ab_res_patch χ I g =ᶠ[𝓝 x] (fun _ => (0 : ℝ)) := by
+  have hc : IsClosed (tsupport χ) := isClosed_closure
+  filter_upwards [hc.isOpen_compl.mem_nhds hx] with y hy
+  have he := ab_residual_cutoff_zero hy
+  have hχ : χ y = 0 := he.self_of_nhds
+  have hd : fderiv ℝ χ y = 0 := by rw [he.fderiv_eq]; simp
+  have hl : Δ χ y = 0 := by
+    simpa using (InnerProductSpace.laplacian_congr_nhds he).self_of_nhds
+  simp [ab_res_patch, hχ, hd, hl]
+
+/-- Leibniz estimates for all three cutoff-patched residual terms.
+Only differentiability of the unpatched factors at the evaluation point is needed. -/
+private lemma ab_res_patch_fderiv_bound {χ I g : Scalar n} {x : E n}
+    (hχ : ContDiff ℝ ∞ χ) (hI : DifferentiableAt ℝ I x)
+    (hg : DifferentiableAt ℝ g x) (hgd : DifferentiableAt ℝ (fderiv ℝ g) x)
+    {L M : ℝ} (hL : 0 ≤ L) (hM : 0 ≤ M)
+    (hχ₀ : ‖χ x‖ ≤ L) (hχ₁ : ‖fderiv ℝ χ x‖ ≤ L)
+    (hχ₂ : ‖fderiv ℝ (fderiv ℝ χ) x‖ ≤ L)
+    (hχl : ‖Δ χ x‖ ≤ L) (hχld : ‖fderiv ℝ (Δ χ) x‖ ≤ L)
+    (hI₀ : ‖I x‖ ≤ M) (hI₁ : ‖fderiv ℝ I x‖ ≤ M)
+    (hg₀ : ‖g x‖ ≤ M) (hg₁ : ‖fderiv ℝ g x‖ ≤ M)
+    (hg₂ : ‖fderiv ℝ (fderiv ℝ g) x‖ ≤ M) :
+    DifferentiableAt ℝ (ab_res_patch χ I g) x ∧
+      ‖fderiv ℝ (ab_res_patch χ I g) x‖ ≤ (4 + 4 * (n : ℝ)) * L * M := by
+  classical
+  have hχd : DifferentiableAt ℝ χ x := hχ.differentiable (by simp) x
+  have hχs' : ContDiff ℝ ∞ (fderiv ℝ χ) := hχ.fderiv_right (by simp)
+  have hχd' : DifferentiableAt ℝ (fderiv ℝ χ) x := hχs'.differentiable (by simp) x
+  have hld : DifferentiableAt ℝ (Δ χ) x :=
+    (ab_res_cutoff_lap_smooth hχ).differentiable (by simp) x
+  let P (j : Fin n) : (E n →L[ℝ] ℝ) →L[ℝ] ℝ :=
+    ContinuousLinearMap.apply ℝ ℝ (coordBasis n j)
+  have hP (j : Fin n) (D : E n →L[ℝ] ℝ) : ‖P j D‖ ≤ ‖D‖ := by
+    have he : ‖coordBasis n j‖ = 1 := by simp [coordBasis]
+    change ‖D (coordBasis n j)‖ ≤ ‖D‖
+    simpa only [he, mul_one] using D.le_opNorm (coordBasis n j)
+  let U (j : Fin n) : Scalar n := fun z => P j (fderiv ℝ χ z)
+  let V (j : Fin n) : Scalar n := fun z => P j (fderiv ℝ g z)
+  have hUd (j : Fin n) : DifferentiableAt ℝ (U j) x :=
+    (P j).differentiableAt.comp x hχd'
+  have hVd (j : Fin n) : DifferentiableAt ℝ (V j) x :=
+    (P j).differentiableAt.comp x hgd
+  have hUb (j : Fin n) : ‖U j x‖ ≤ L := (hP j _).trans hχ₁
+  have hVb (j : Fin n) : ‖V j x‖ ≤ M := (hP j _).trans hg₁
+  have hUdb (j : Fin n) : ‖fderiv ℝ (U j) x‖ ≤ L :=
+    (residual_eval_fderiv_le (P j) (hP j) hχd').trans hχ₂
+  have hVdb (j : Fin n) : ‖fderiv ℝ (V j) x‖ ≤ M :=
+    (residual_eval_fderiv_le (P j) (hP j) hgd).trans hg₂
+  let W (j : Fin n) : Scalar n := fun z => U j z * V j z
+  have hWd (j : Fin n) : DifferentiableAt ℝ (W j) x := (hUd j).mul (hVd j)
+  have hWb (j : Fin n) : ‖fderiv ℝ (W j) x‖ ≤ 2 * L * M := by
+    calc
+      _ ≤ ‖U j x‖ * ‖fderiv ℝ (V j) x‖ + ‖V j x‖ * ‖fderiv ℝ (U j) x‖ :=
+        residual_mul_fderiv_le (hUd j) (hVd j)
+      _ ≤ L * M + M * L :=
+        add_le_add (mul_le_mul (hUb j) (hVdb j) (norm_nonneg _) hL)
+          (mul_le_mul (hVb j) (hUdb j) (norm_nonneg _) hM)
+      _ = _ := by ring
+  let S : Scalar n := fun z => ∑ j, W j z
+  have hSd : DifferentiableAt ℝ S x :=
+    (HasFDerivAt.fun_sum fun j _ => (hWd j).hasFDerivAt).differentiableAt
+  have hSb : ‖fderiv ℝ S x‖ ≤ (n : ℝ) * (2 * L * M) := by
+    calc
+      _ ≤ ∑ j : Fin n, ‖fderiv ℝ (W j) x‖ := residual_sum_fderiv_le W x hWd
+      _ ≤ ∑ _j : Fin n, 2 * L * M := Finset.sum_le_sum fun j _ => hWb j
+      _ = _ := by simp
+  let F : Scalar n := fun z => χ z * I z
+  let G : Scalar n := fun z => 2 * S z
+  let H : Scalar n := fun z => Δ χ z * g z
+  have hFd : DifferentiableAt ℝ F x := hχd.mul hI
+  have hGd : DifferentiableAt ℝ G x := (hSd.hasFDerivAt.const_mul (2 : ℝ)).differentiableAt
+  have hHd : DifferentiableAt ℝ H x := hld.mul hg
+  have hFb : ‖fderiv ℝ F x‖ ≤ 2 * L * M := by
+    calc
+      _ ≤ ‖χ x‖ * ‖fderiv ℝ I x‖ + ‖I x‖ * ‖fderiv ℝ χ x‖ :=
+        residual_mul_fderiv_le hχd hI
+      _ ≤ L * M + M * L := add_le_add (mul_le_mul hχ₀ hI₁ (norm_nonneg _) hL)
+        (mul_le_mul hI₀ hχ₁ (norm_nonneg _) hM)
+      _ = _ := by ring
+  have hGb : ‖fderiv ℝ G x‖ ≤ 2 * ((n : ℝ) * (2 * L * M)) := by
+    change ‖fderiv ℝ (fun z => 2 * S z) x‖ ≤ _
+    have hd := (hSd.hasFDerivAt.const_mul (2 : ℝ)).fderiv
+    rw [hd, norm_smul]
+    have he : ‖(2 : ℝ)‖ = 2 := by norm_num
+    rw [he]
+    exact mul_le_mul_of_nonneg_left hSb (by norm_num)
+  have hHb : ‖fderiv ℝ H x‖ ≤ 2 * L * M := by
+    calc
+      _ ≤ ‖Δ χ x‖ * ‖fderiv ℝ g x‖ + ‖g x‖ * ‖fderiv ℝ (Δ χ) x‖ :=
+        residual_mul_fderiv_le hld hg
+      _ ≤ L * M + M * L := add_le_add (mul_le_mul hχl hg₁ (norm_nonneg _) hL)
+        (mul_le_mul hg₀ hχld (norm_nonneg _) hM)
+      _ = _ := by ring
+  have he : ab_res_patch χ I g = fun z => F z - G z - H z := rfl
+  rw [he]
+  refine ⟨(hFd.sub hGd).sub hHd, ?_⟩
+  have hder : HasFDerivAt (fun z => F z - G z - H z)
+      (fderiv ℝ F x - fderiv ℝ G x - fderiv ℝ H x) x :=
+    (hFd.hasFDerivAt.sub hGd.hasFDerivAt).sub hHd.hasFDerivAt
+  rw [hder.fderiv]
+  calc
+    _ ≤ ‖fderiv ℝ F x - fderiv ℝ G x‖ + ‖fderiv ℝ H x‖ := norm_sub_le _ _
+    _ ≤ ‖fderiv ℝ F x‖ + ‖fderiv ℝ G x‖ + ‖fderiv ℝ H x‖ :=
+      add_le_add (norm_sub_le _ _) le_rfl
+    _ ≤ 2 * L * M + 2 * ((n : ℝ) * (2 * L * M)) + 2 * L * M :=
+      add_le_add (add_le_add hFb hGb) hHb
+    _ = _ := by ring
+
+/-- The physical residual contribution of a single chart has derivative
+bounded by the inverse time, including at points outside the chart support. -/
+private lemma ab_res_chart_first (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ x ∈ closure Ω,
+        let c := A.chart i
+        let g := pulledChartApprox c (a i) (A.cutoff i) t f
+        let I : Scalar n := fun z => ∫ y in modelDomain k c.boundary,
+          chartResidualKernel c (a i) t (c.toChart z) y *
+            chartCoordinateInput c (A.cutoff i) f y
+        DifferentiableAt ℝ (ab_res_patch (A.cutoff i) I g) x ∧
+          ‖fderiv ℝ (ab_res_patch (A.cutoff i) I g) x‖ ≤
+            C * t ^ (-(1 : ℝ)) * supNorm Ω f := by
+  let c := A.chart i
+  let χ := A.cutoff i
+  obtain ⟨B, hB, hb⟩ := chartApprox_residual_support_bounds hn hΩ A a i
+  obtain ⟨D, hD, hd⟩ := chartApprox_residual_first_order_support_bounds hn hΩ A a i
+  obtain ⟨L, hL, hcut⟩ := ab_res_cutoff_constants hΩ (A.cutoff_smooth i)
+  let C := (4 + 4 * (n : ℝ)) * L * (B + D)
+  have hC : 0 ≤ C := by dsimp only [C]; positivity
+  refine ⟨C, hC, ?_⟩
+  intro t ht f hf x hx
+  let g := pulledChartApprox c (a i) χ t f
+  let I : Scalar n := fun z => ∫ y in modelDomain k c.boundary,
+    chartResidualKernel c (a i) t (c.toChart z) y * chartCoordinateInput c χ f y
+  let N := supNorm Ω f
+  let T := t ^ (-(1 : ℝ))
+  let M := (B + D) * T * N
+  have hN : 0 ≤ N := ab_sup_nonneg (ab_bounded hΩ hf)
+  have hT : 0 ≤ T := Real.rpow_nonneg ht.1.le _
+  have hM : 0 ≤ M := mul_nonneg (mul_nonneg (add_nonneg hB hD) hT) hN
+  change DifferentiableAt ℝ (ab_res_patch χ I g) x ∧
+    ‖fderiv ℝ (ab_res_patch χ I g) x‖ ≤ C * T * N
+  by_cases hs : x ∈ tsupport χ
+  · have hxt : x ∈ c.target := A.cutoff_support i hs
+    have hg : ContDiffOn ℝ ∞ g c.target :=
+      (ab_space_smooth (chartApprox_joint_contDiff A a i hf) ht.1).comp_contDiffOn c.smooth_to
+    have hgd : DifferentiableAt ℝ g x :=
+      (hg.contDiffAt (c.target_open.mem_nhds hxt)).differentiableAt (by simp)
+    have hg' : ContDiffOn ℝ ∞ (fderiv ℝ g) c.target :=
+      hg.fderiv_of_isOpen c.target_open (by simp)
+    have hgd' : DifferentiableAt ℝ (fderiv ℝ g) x :=
+      (hg'.contDiffAt (c.target_open.mem_nhds hxt)).differentiableAt (by simp)
+    obtain ⟨hI₀, hg₀, hg₁⟩ := hb t ht f hf x hx hs
+    obtain ⟨hI, hI₁, hg₂⟩ := hd t ht f hf x hx hs
+    have hId : DifferentiableAt ℝ I x := hI
+    have hweak : B * t ^ (-(1 : ℝ) / 2) * N ≤ M := by
+      have hp : t ^ (-(1 : ℝ) / 2) ≤ T :=
+        Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by norm_num)
+      calc
+        _ ≤ B * T * N := mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_left hp hB) hN
+        _ ≤ M := mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_right (le_add_of_nonneg_right hD) hT) hN
+    have hstrong : D * T * N ≤ M := mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left hB) hT) hN
+    obtain ⟨hχ₀, hχ₁, hχ₂, hχl, hχld⟩ := hcut x hx
+    have hI₀' : ‖I x‖ ≤ M := (hI₀.trans hweak)
+    have hg₀' : ‖g x‖ ≤ M := hg₀.trans hweak
+    have hg₁' : ‖fderiv ℝ g x‖ ≤ M := hg₁.trans hweak
+    have hI₁' : ‖fderiv ℝ I x‖ ≤ M := hI₁.trans hstrong
+    have hg₂' : ‖fderiv ℝ (fderiv ℝ g) x‖ ≤ M := hg₂.trans hstrong
+    obtain ⟨hR, hRb⟩ := ab_res_patch_fderiv_bound (A.cutoff_smooth i)
+      hId hgd hgd' hL hM hχ₀ hχ₁ hχ₂ hχl hχld hI₀' hI₁' hg₀' hg₁' hg₂'
+    exact ⟨hR, hRb.trans_eq (by dsimp only [C, M]; ring)⟩
+  · have he := ab_res_patch_zero (I := I) (g := g) hs
+    have hder : HasFDerivAt (ab_res_patch χ I g) (0 : E n →L[ℝ] ℝ) x :=
+      (hasFDerivAt_const (0 : ℝ) x).congr_of_eventuallyEq he
+    refine ⟨hder.differentiableAt, ?_⟩
+    rw [hder.fderiv, norm_zero]
+    exact mul_nonneg (mul_nonneg hC hT) hN
+
+/-- The patched residual derivative is a finite sum of the estimated chart
+derivatives on the open physical domain. -/
+private lemma ab_res_first_ordinary (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i)) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ x ∈ Ω,
+        ‖fderiv ℝ (errorOp A a t f) x‖ ≤ C * t ^ (-(1 : ℝ)) * supNorm Ω f := by
+  classical
+  choose B hB hb using (fun i : Fin A.count => ab_res_chart_first hn hΩ A a i)
+  let C := ∑ i : Fin A.count, B i
+  refine ⟨C, Finset.sum_nonneg (fun i _ => hB i), ?_⟩
+  intro t ht f hf x hx
+  let g (i : Fin A.count) := pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f
+  let I (i : Fin A.count) : Scalar n := fun z =>
+    ∫ y in modelDomain k (A.chart i).boundary,
+      chartResidualKernel (A.chart i) (a i) t ((A.chart i).toChart z) y *
+        chartCoordinateInput (A.chart i) (A.cutoff i) f y
+  let R (i : Fin A.count) := ab_res_patch (A.cutoff i) (I i) (g i)
+  have hR (i : Fin A.count) : DifferentiableAt ℝ (R i) x ∧
+      ‖fderiv ℝ (R i) x‖ ≤ B i * t ^ (-(1 : ℝ)) * supNorm Ω f :=
+    hb i t ht f hf x (subset_closure hx)
+  have he : errorOp A a t f =ᶠ[𝓝 x] (fun z => ∑ i, R i z) := by
+    filter_upwards [hΩ.isOpen.mem_nhds hx] with y hy
+    change errorOp A a t f y = ∑ i, R i y
+    rw [errorOp_expansion hn hΩ A a ht.1 hf hy]
+    apply Finset.sum_congr rfl
+    intro i _
+    change _ = A.cutoff i y * I i y -
+      2 * (∑ j : Fin n, fderiv ℝ (A.cutoff i) y (coordBasis n j) *
+        fderiv ℝ (g i) y (coordBasis n j)) - Δ (A.cutoff i) y * g i y
+    rw [ab_res_inner_trace]
+  rw [he.fderiv_eq]
+  calc
+    _ ≤ ∑ i, ‖fderiv ℝ (R i) x‖ :=
+      residual_sum_fderiv_le R x (fun i => (hR i).1)
+    _ ≤ ∑ i, B i * t ^ (-(1 : ℝ)) * supNorm Ω f :=
+      Finset.sum_le_sum (fun i _ => (hR i).2)
+    _ = _ := by rw [← Finset.sum_mul, ← Finset.sum_mul]
+
 /-- P09: differentiating the residual once costs an additional half-power of
 time. -/
 theorem errorOp_first_order_bound (hn : 0 < n)
@@ -805,7 +1097,36 @@ theorem errorOp_first_order_bound (hn : 0 < n)
       ∀ f : Scalar n, ContinuousOn f (closure Ω) →
         c1Norm Ω (errorOp A a t f) ≤
           C * t ^ (-(1 : ℝ)) * supNorm Ω f := by
-  sorry
+  obtain ⟨B, hB, hb⟩ := errorOp_sup_bound hn hΩ A a
+  obtain ⟨D, hD, hd⟩ := ab_res_first_ordinary hn hΩ A a
+  refine ⟨B + D, add_pos_of_pos_of_nonneg hB hD, ?_⟩
+  intro t ht f hf
+  let g := errorOp A a t f
+  let N := supNorm Ω f
+  let T := t ^ (-(1 : ℝ))
+  have hN : 0 ≤ N := ab_sup_nonneg (ab_bounded hΩ hf)
+  have hT : 0 ≤ T := Real.rpow_nonneg ht.1.le _
+  have hp : t ^ (-(1 : ℝ) / 2) ≤ T :=
+    Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by norm_num)
+  have hval : supNorm Ω g ≤ B * T * N :=
+    (hb t ht f hf).trans (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left hp hB.le) hN)
+  have hg : ContDiff ℝ ∞ g := ab_space_smooth
+    (errorOp_joint_contDiff hn hΩ A a hf) ht.1
+  have hgc : Continuous (fderiv ℝ g) :=
+    (contDiff_infty_iff_fderiv.mp hg).2.continuous
+  have hpt (x : E n) (hx : x ∈ Ω) : ‖fderiv ℝ g x‖ ≤ D * T * N :=
+    hd t ht f hf x hx
+  have hgrad : supNorm Ω (dWithin Ω g) ≤ D * T * N := by
+    apply ab_sup_le (mul_nonneg (mul_nonneg hD hT) hN)
+    intro x hx
+    rw [(ab_within_jets hΩ hg).1 hx]
+    exact le_on_closure hpt hgc.norm.continuousOn continuousOn_const hx
+  change c1Norm Ω g ≤ (B + D) * T * N
+  unfold c1Norm
+  calc
+    _ ≤ B * T * N + D * T * N := add_le_add hval hgrad
+    _ = _ := by ring
 
 /-- P10: interpolation gives the residual's Hölder operator estimate. -/
 theorem errorOp_holder_bound (hn : 0 < n)

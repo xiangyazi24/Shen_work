@@ -4393,6 +4393,568 @@ theorem approxOp_cancelled_bounds (hn : 0 < n)
       _ = (∑ i, D i) * T * N := by rw [← Finset.sum_mul, ← Finset.sum_mul]
       _ ≤ _ := hmul hDC
 
+/-- A contractive continuous linear evaluation does not enlarge derivative norms. -/
+theorem residual_eval_fderiv_le {Y Z : Type*}
+    [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    [NormedAddCommGroup Z] [NormedSpace ℝ Z]
+    (P : Y →L[ℝ] Z) (hP : ∀ v, ‖P v‖ ≤ ‖v‖)
+    {g : E n → Y} {x : E n} (hg : DifferentiableAt ℝ g x) :
+    ‖fderiv ℝ (fun z => P (g z)) x‖ ≤ ‖fderiv ℝ g x‖ := by
+  change ‖fderiv ℝ (⇑P ∘ g) x‖ ≤ ‖fderiv ℝ g x‖
+  rw [(P.hasFDerivAt.comp x hg.hasFDerivAt).fderiv]
+  apply ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg _)
+  intro v
+  change ‖P (fderiv ℝ g x v)‖ ≤ _
+  exact (hP _).trans ((fderiv ℝ g x).le_opNorm v)
+
+/-- The derivative norm of a scalar product is controlled by its two Leibniz terms. -/
+theorem residual_mul_fderiv_le {u v : Scalar n} {x : E n}
+    (hu : DifferentiableAt ℝ u x) (hv : DifferentiableAt ℝ v x) :
+    ‖fderiv ℝ (fun z => u z * v z) x‖ ≤
+      ‖u x‖ * ‖fderiv ℝ v x‖ + ‖v x‖ * ‖fderiv ℝ u x‖ := by
+  rw [fderiv_fun_mul hu hv]
+  exact (norm_add_le _ _).trans_eq (by rw [norm_smul, norm_smul])
+
+/-- Differentiation followed by the triangle inequality for a finite sum. -/
+theorem residual_sum_fderiv_le {ι : Type*} [Fintype ι]
+    (g : ι → Scalar n) (x : E n) (hg : ∀ i, DifferentiableAt ℝ (g i) x) :
+    ‖fderiv ℝ (fun z => ∑ i, g i z) x‖ ≤ ∑ i, ‖fderiv ℝ (g i) x‖ := by
+  classical
+  rw [fderiv_fun_sum (fun i _ => hg i)]
+  exact norm_sum_le _ _
+
+/-- The scalar residual kernel in evaluation and source coordinates. -/
+private def ao_res_kernel (c : NormalChart Ω φ k) {r : ℝ}
+    (a : ExtendedPrincipalCoefficients c r) (t : ℝ) (z y : E n) : ℝ :=
+  (∑ j : Fin n, ∑ l : Fin n, (a.matrix y j l - chartA c z j l) *
+    fderiv ℝ (fderiv ℝ (fun v => chartKernel c a t v y)) z
+      (coordBasis n j) (coordBasis n l)) -
+    ∑ j : Fin n, chartB c z j *
+      fderiv ℝ (fun v => chartKernel c a t v y) z (coordBasis n j)
+
+/-- The coordinate residual kernel is jointly smooth on the open chart box. -/
+private lemma ao_res_kernel_smooth (c : NormalChart Ω φ k) {r : ℝ}
+    (a : ExtendedPrincipalCoefficients c r) {t : ℝ} (ht : 0 < t) :
+    ContDiffOn ℝ ∞ (fun p : E n × E n => ao_res_kernel c a t p.1 p.2)
+      (coordBox n c.radius ×ˢ univ) := by
+  let S := coordBox n c.radius ×ˢ (univ : Set (E n))
+  let F : (ℝ × E n) × E n → ℝ := fun p => chartKernel c a p.1.1 p.1.2 p.2
+  have hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) := ao_kernel_smooth c a
+  have hmap : ContDiff ℝ ∞ (fun p : E n × E n => ((t, p.1), p.2)) := by fun_prop
+  have hJ : ContDiff ℝ ∞
+      (fun p : E n × E n => ao_spacePartial F ((t, p.1), p.2)) :=
+    (ao_spacePartial_smooth hF).comp_contDiff hmap
+      (fun _ => ⟨⟨ht, mem_univ _⟩, mem_univ _⟩)
+  have hH : ContDiff ℝ ∞
+      (fun p : E n × E n => ao_spacePartial (ao_spacePartial F) ((t, p.1), p.2)) :=
+    (ao_spacePartial_smooth (ao_spacePartial_smooth hF)).comp_contDiff hmap
+      (fun _ => ⟨⟨ht, mem_univ _⟩, mem_univ _⟩)
+  have hJe (z y : E n) : ao_spacePartial F ((t, z), y) =
+      fderiv ℝ (fun v => chartKernel c a t v y) z :=
+    ao_spacePartial_eq_fderiv hF ht z y
+  have hHe (z y : E n) : ao_spacePartial (ao_spacePartial F) ((t, z), y) =
+      fderiv ℝ (fderiv ℝ (fun v => chartKernel c a t v y)) z := by
+    rw [ao_spacePartial_eq_fderiv (ao_spacePartial_smooth hF) ht z y,
+      funext (fun v => hJe v y)]
+  have h1 (j : Fin n) : ContDiff ℝ ∞ (fun p : E n × E n =>
+      fderiv ℝ (fun v => chartKernel c a t v p.2) p.1 (coordBasis n j)) := by
+    have he : (fun p : E n × E n =>
+        fderiv ℝ (fun v => chartKernel c a t v p.2) p.1 (coordBasis n j)) =
+        fun p => ao_spacePartial F ((t, p.1), p.2) (coordBasis n j) := by
+      funext p
+      rw [hJe]
+    rw [he]
+    exact hJ.clm_apply contDiff_const
+  have h2 (j l : Fin n) : ContDiff ℝ ∞ (fun p : E n × E n =>
+      fderiv ℝ (fderiv ℝ (fun v => chartKernel c a t v p.2)) p.1
+        (coordBasis n j) (coordBasis n l)) := by
+    have he : (fun p : E n × E n =>
+        fderiv ℝ (fderiv ℝ (fun v => chartKernel c a t v p.2)) p.1
+          (coordBasis n j) (coordBasis n l)) =
+        fun p => ao_spacePartial (ao_spacePartial F) ((t, p.1), p.2)
+          (coordBasis n j) (coordBasis n l) := by
+      funext p
+      rw [hHe]
+    rw [he]
+    exact (hH.clm_apply contDiff_const).clm_apply contDiff_const
+  have hA : ContDiffOn ℝ ∞ (fun p : E n × E n => chartA c p.1) S :=
+    (chart_coefficients_smooth c).1.comp contDiff_fst.contDiffOn (fun _ hp => hp.1)
+  have hB : ContDiffOn ℝ ∞ (fun p : E n × E n => chartB c p.1) S :=
+    (chart_coefficients_smooth c).2.1.comp contDiff_fst.contDiffOn (fun _ hp => hp.1)
+  have hM : ContDiffOn ℝ ∞ (fun p : E n × E n => a.matrix p.2) S :=
+    (a.smooth.comp contDiff_snd).contDiffOn
+  have hA' (j l : Fin n) : ContDiffOn ℝ ∞ (fun p : E n × E n =>
+      a.matrix p.2 j l - chartA c p.1 j l) S :=
+    (contDiffOn_pi.mp (contDiffOn_pi.mp hM j) l).sub
+      (contDiffOn_pi.mp (contDiffOn_pi.mp hA j) l)
+  change ContDiffOn ℝ ∞ (fun p : E n × E n => ao_res_kernel c a t p.1 p.2) S
+  unfold ao_res_kernel
+  exact (ContDiffOn.sum (fun j _ => ContDiffOn.sum (fun l _ =>
+    (hA' j l).mul (h2 j l).contDiffOn))).sub
+      (ContDiffOn.sum (fun j _ => (contDiffOn_pi.mp hB j).mul (h1 j).contDiffOn))
+
+/-- The derivative of a residual kernel has four terms, with the source/evaluation
+matrix difference multiplying the third spatial derivative. -/
+private lemma ao_res_kernel_fderiv_le (c : NormalChart Ω φ k) {r : ℝ}
+    (a : ExtendedPrincipalCoefficients c r) {t : ℝ} (ht : 0 < t)
+    (x y : E n) (hx : x ∈ coordBox n c.radius) :
+    let g := fun z => chartKernel c a t z y
+    ‖fderiv ℝ (fun z => ao_res_kernel c a t z y) x‖ ≤
+      (n : ℝ) * (n : ℝ) *
+        (‖a.matrix y - chartA c x‖ * ‖fderiv ℝ (fderiv ℝ (fderiv ℝ g)) x‖ +
+         ‖iteratedFDeriv ℝ 1 (chartA c) x‖ * ‖fderiv ℝ (fderiv ℝ g) x‖) +
+      (n : ℝ) *
+        (‖chartB c x‖ * ‖fderiv ℝ (fderiv ℝ g) x‖ +
+         ‖fderiv ℝ (chartB c) x‖ * ‖fderiv ℝ g x‖) := by
+  dsimp only
+  let g : Scalar n := fun z => chartKernel c a t z y
+  let D := fderiv ℝ g
+  let H := fderiv ℝ D
+  have hg : ContDiff ℝ ∞ g :=
+    (ao_kernel_smooth c a).comp_contDiff
+      (by fun_prop : ContDiff ℝ ∞ (fun z : E n => ((t, z), y)))
+      (fun _ => ⟨⟨ht, mem_univ _⟩, mem_univ _⟩)
+  have hD : ContDiff ℝ ∞ D := hg.fderiv_right (by simp)
+  have hH : ContDiff ℝ ∞ H := hD.fderiv_right (by simp)
+  have hO : IsOpen (coordBox n c.radius) := by
+    have he : coordBox n c.radius = ⋂ j : Fin n, {z : E n | |z j| < c.radius} := by
+      ext z
+      simp [coordBox]
+    rw [he]
+    exact isOpen_iInter_of_finite fun j =>
+      isOpen_lt (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) j).abs continuous_const
+  -- Use the explicit nested Pi type for the elementwise matrix norm.
+  let Ac : E n → (Fin n → Fin n → ℝ) := fun z j l => chartA c z j l
+  have hAc : ContDiffOn ℝ ∞ Ac (coordBox n c.radius) :=
+    (chart_coefficients_smooth c).1
+  have hAd : DifferentiableAt ℝ Ac x :=
+    (hAc.contDiffAt (hO.mem_nhds hx)).differentiableAt (by simp)
+  have hBd : DifferentiableAt ℝ (chartB c) x :=
+    ((chart_coefficients_smooth c).2.1.contDiffAt (hO.mem_nhds hx)).differentiableAt (by simp)
+  let P (j l : Fin n) : (Fin n → Fin n → ℝ) →L[ℝ] ℝ :=
+    (ContinuousLinearMap.proj l : (Fin n → ℝ) →L[ℝ] ℝ).comp
+      (ContinuousLinearMap.proj j : (Fin n → Fin n → ℝ) →L[ℝ] (Fin n → ℝ))
+  let Q (j : Fin n) : (Fin n → ℝ) →L[ℝ] ℝ := ContinuousLinearMap.proj j
+  let L (j l : Fin n) : (E n →L[ℝ] (E n →L[ℝ] ℝ)) →L[ℝ] ℝ :=
+    (ContinuousLinearMap.apply ℝ ℝ (coordBasis n l)).comp
+      (ContinuousLinearMap.apply ℝ (E n →L[ℝ] ℝ) (coordBasis n j))
+  let M (j : Fin n) : (E n →L[ℝ] ℝ) →L[ℝ] ℝ :=
+    ContinuousLinearMap.apply ℝ ℝ (coordBasis n j)
+  have hP (j l : Fin n) (V : Fin n → Fin n → ℝ) : ‖P j l V‖ ≤ ‖V‖ := by
+    change ‖V j l‖ ≤ ‖V‖
+    exact (norm_le_pi_norm (V j) l).trans (norm_le_pi_norm V j)
+  have hQ (j : Fin n) (V : Fin n → ℝ) : ‖Q j V‖ ≤ ‖V‖ := norm_le_pi_norm V j
+  have hL (j l : Fin n) (V : E n →L[ℝ] (E n →L[ℝ] ℝ)) : ‖L j l V‖ ≤ ‖V‖ := by
+    change ‖V (coordBasis n j) (coordBasis n l)‖ ≤ ‖V‖
+    have hj : ‖coordBasis n j‖ = 1 := by simp [coordBasis]
+    have hl : ‖coordBasis n l‖ = 1 := by simp [coordBasis]
+    simpa only [hj, hl, mul_one] using V.le_opNorm₂ (coordBasis n j) (coordBasis n l)
+  have hM (j : Fin n) (V : E n →L[ℝ] ℝ) : ‖M j V‖ ≤ ‖V‖ := by
+    change ‖V (coordBasis n j)‖ ≤ ‖V‖
+    have he : ‖coordBasis n j‖ = 1 := by simp [coordBasis]
+    simpa only [he, mul_one] using V.le_opNorm (coordBasis n j)
+  let A₀ : E n → (Fin n → Fin n → ℝ) := fun z =>
+    (fun j l => a.matrix y j l) - Ac z
+  have hA₀ : DifferentiableAt ℝ A₀ x :=
+    ((hasFDerivAt_const (fun j l : Fin n => a.matrix y j l) x).sub
+      hAd.hasFDerivAt).differentiableAt
+  have hA₀v : ‖A₀ x‖ = ‖a.matrix y - chartA c x‖ := rfl
+  have hA₀e : ‖fderiv ℝ A₀ x‖ = ‖iteratedFDeriv ℝ 1 (chartA c) x‖ := by
+    have hd : HasFDerivAt A₀ (-fderiv ℝ Ac x) x := by
+      have hh := (hasFDerivAt_const (fun j l : Fin n => a.matrix y j l) x).sub
+        hAd.hasFDerivAt
+      simpa only [zero_sub] using hh
+    rw [hd.fderiv, norm_neg]
+    change ‖fderiv ℝ Ac x‖ = ‖iteratedFDeriv ℝ 1 Ac x‖
+    exact (norm_iteratedFDeriv_one Ac).symm
+  let U (j l : Fin n) : Scalar n := fun z => P j l (A₀ z) * L j l (H z)
+  let V (j : Fin n) : Scalar n := fun z => Q j (chartB c z) * M j (D z)
+  have hU (j l : Fin n) : DifferentiableAt ℝ (U j l) x :=
+    ((P j l).differentiableAt.comp x hA₀).mul
+      ((L j l).differentiableAt.comp x (hH.differentiable (by simp) x))
+  have hV (j : Fin n) : DifferentiableAt ℝ (V j) x :=
+    ((Q j).differentiableAt.comp x hBd).mul
+      ((M j).differentiableAt.comp x (hD.differentiable (by simp) x))
+  let bA := ‖A₀ x‖ * ‖fderiv ℝ H x‖ + ‖iteratedFDeriv ℝ 1 (chartA c) x‖ * ‖H x‖
+  let bB := ‖chartB c x‖ * ‖H x‖ + ‖fderiv ℝ (chartB c) x‖ * ‖D x‖
+  have hUb (j l : Fin n) : ‖fderiv ℝ (U j l) x‖ ≤ bA := by
+    refine (residual_mul_fderiv_le ((P j l).differentiableAt.comp x hA₀)
+      ((L j l).differentiableAt.comp x (hH.differentiable (by simp) x))).trans ?_
+    have ha := residual_eval_fderiv_le (P j l) (hP j l) hA₀
+    rw [hA₀e] at ha
+    calc
+      _ ≤ ‖A₀ x‖ * ‖fderiv ℝ H x‖ + ‖H x‖ * ‖iteratedFDeriv ℝ 1 (chartA c) x‖ :=
+        add_le_add (mul_le_mul (hP j l _) (residual_eval_fderiv_le (L j l) (hL j l)
+          (hH.differentiable (by simp) x)) (norm_nonneg _) (norm_nonneg _))
+          (mul_le_mul (hL j l _) ha (norm_nonneg _) (norm_nonneg _))
+      _ = bA := by dsimp only [bA]; ring
+  have hVb (j : Fin n) : ‖fderiv ℝ (V j) x‖ ≤ bB := by
+    refine (residual_mul_fderiv_le ((Q j).differentiableAt.comp x hBd)
+      ((M j).differentiableAt.comp x (hD.differentiable (by simp) x))).trans ?_
+    calc
+      _ ≤ ‖chartB c x‖ * ‖H x‖ + ‖D x‖ * ‖fderiv ℝ (chartB c) x‖ :=
+        add_le_add (mul_le_mul (hQ j _) (residual_eval_fderiv_le (M j) (hM j)
+          (hD.differentiable (by simp) x)) (norm_nonneg _) (norm_nonneg _))
+          (mul_le_mul (hM j _) (residual_eval_fderiv_le (Q j) (hQ j) hBd)
+            (norm_nonneg _) (norm_nonneg _))
+      _ = bB := by dsimp only [bB]; ring
+  have hsumU (j : Fin n) : DifferentiableAt ℝ (fun z => ∑ l, U j l z) x :=
+    (HasFDerivAt.fun_sum fun l _ => (hU j l).hasFDerivAt).differentiableAt
+  have he : (fun z => ao_res_kernel c a t z y) =
+      fun z => (∑ j, ∑ l, U j l z) - ∑ j, V j z := rfl
+  rw [he, fderiv_fun_sub
+    (HasFDerivAt.fun_sum fun j _ => (hsumU j).hasFDerivAt).differentiableAt
+    (HasFDerivAt.fun_sum fun j _ => (hV j).hasFDerivAt).differentiableAt]
+  calc
+    _ ≤ ‖fderiv ℝ (fun z => ∑ j, ∑ l, U j l z) x‖ +
+        ‖fderiv ℝ (fun z => ∑ j, V j z) x‖ := norm_sub_le _ _
+    _ ≤ (∑ j : Fin n, ∑ l : Fin n, ‖fderiv ℝ (U j l) x‖) +
+        ∑ j : Fin n, ‖fderiv ℝ (V j) x‖ :=
+      add_le_add ((residual_sum_fderiv_le _ x hsumU).trans
+        (Finset.sum_le_sum fun j _ => residual_sum_fderiv_le _ x (hU j)))
+        (residual_sum_fderiv_le V x hV)
+    _ ≤ (∑ _j : Fin n, ∑ _l : Fin n, bA) + ∑ _j : Fin n, bB :=
+      add_le_add (Finset.sum_le_sum fun j _ => Finset.sum_le_sum fun l _ => hUb j l)
+        (Finset.sum_le_sum fun j _ => hVb j)
+    _ = _ := by
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+      dsimp only [bA, bB, H, D, g]
+      rw [hA₀v]
+      ring
+
+/-- The differentiated residual kernel has a first-moment majorant, with
+constants uniform in the evaluation point on the working box. -/
+private lemma ao_res_kernel_gradient_majorant (hn : 0 < n)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ P Q d : ℝ, 0 ≤ P ∧ 0 ≤ Q ∧ 0 < d ∧
+      ∀ t ∈ Ioc (0 : ℝ) 1, ∀ x ∈ ao_workSet A i, ∀ y ∈ modelDomain k (A.chart i).boundary,
+        ‖fderiv ℝ (fun z => ao_res_kernel (A.chart i) (a i) t z y) x‖ ≤
+          P * t ^ (-(3 : ℝ) / 2) * (ao_initialEnvelope d t (x - y) * ‖x - y‖) +
+          Q * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t (x - y) := by
+  let c := A.chart i
+  obtain ⟨G, d, hG, hd, hmajor⟩ := ao_spatial_model_majorants hn k c.boundary
+    (a i).lower_pos (a i).lower_le_upper
+  obtain ⟨L, hL, hLip⟩ := extended_principal_lipschitz c (a i)
+  obtain ⟨J₀, hJ₀, h0⟩ := atlas_coeff_bounds A 0
+  obtain ⟨J₁, hJ₁, h1⟩ := atlas_coeff_bounds A 1
+  let J := J₀ + J₁
+  have hJ : 0 ≤ J := add_nonneg (zero_le_one.trans hJ₀) (zero_le_one.trans hJ₁)
+  have h0J : J₀ ≤ J := le_add_of_nonneg_right (zero_le_one.trans hJ₁)
+  have h1J : J₁ ≤ J := le_add_of_nonneg_left (zero_le_one.trans hJ₀)
+  let P := (n : ℝ) * (n : ℝ) * L * G
+  let Q := ((n : ℝ) * (n : ℝ) + 2 * (n : ℝ)) * J * G
+  have hP : 0 ≤ P := by dsimp only [P]; positivity
+  have hQ : 0 ≤ Q := by dsimp only [Q]; positivity
+  refine ⟨P, Q, d, hP, hQ, hd, ?_⟩
+  intro t ht x hx y hy
+  let g : Scalar n := fun z => chartKernel c (a i) t z y
+  let U := ao_initialEnvelope d t (x - y)
+  let T := t ^ (-(1 : ℝ))
+  let S := t ^ (-(3 : ℝ) / 2)
+  have hU : 0 ≤ U := ao_initialEnvelope_nonneg d ht.1 _
+  have hT : 0 ≤ T := Real.rpow_nonneg ht.1.le _
+  have hS : 0 ≤ S := Real.rpow_nonneg ht.1.le _
+  have hA₀ : ‖(a i).matrix y - chartA c x‖ ≤ L * ‖x - y‖ := by
+    rw [← (a i).agrees hx.1, norm_sub_rev x y]
+    exact hLip y x
+  have hA₁ : ‖iteratedFDeriv ℝ 1 (chartA c) x‖ ≤ J :=
+    ((h1 i x hx.1).2.2.1).trans h1J
+  have hB₀ : ‖chartB c x‖ ≤ J := by
+    have h := (h0 i x hx.1).2.2.2.1
+    rw [norm_iteratedFDeriv_zero] at h
+    exact h.trans h0J
+  have hB₁ : ‖fderiv ℝ (chartB c) x‖ ≤ J := by
+    have h := (h1 i x hx.1).2.2.2.1
+    rw [norm_iteratedFDeriv_one] at h
+    exact h.trans h1J
+  have hg₁ : ‖fderiv ℝ g x‖ ≤ G * T * U := by
+    have h := hmajor ((a i).matrix y) ((a i).elliptic y) t ht.1 x hx.2 y hy 1 (by decide)
+    rw [norm_iteratedFDeriv_one] at h
+    have hb : ‖fderiv ℝ g x‖ ≤ G * t ^ (-(1 : ℝ) / 2) * U := by
+      simpa only [Nat.cast_one] using h
+    exact hb.trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
+      (Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by norm_num)) hG.le) hU)
+  have hg₂ : ‖fderiv ℝ (fderiv ℝ g) x‖ ≤ G * T * U := by
+    have h := hmajor ((a i).matrix y) ((a i).elliptic y) t ht.1 x hx.2 y hy 2 (by decide)
+    rw [ao_spatial_norm_two] at h
+    have he : -((2 : ℕ) : ℝ) / 2 = -(1 : ℝ) := by norm_num
+    rw [he] at h
+    exact h
+  have hg₃ : ‖fderiv ℝ (fderiv ℝ (fderiv ℝ g)) x‖ ≤ G * S * U := by
+    have h := hmajor ((a i).matrix y) ((a i).elliptic y) t ht.1 x hx.2 y hy 3 (by decide)
+    rw [ao_spatial_norm_three] at h
+    have he : -((3 : ℕ) : ℝ) / 2 = -(3 : ℝ) / 2 := by norm_num
+    rw [he] at h
+    exact h
+  have hb := ao_res_kernel_fderiv_le c (a i) ht.1 x y (ao_workSet_box A i hx)
+  dsimp only at hb
+  refine hb.trans ?_
+  calc
+    _ ≤ (n : ℝ) * (n : ℝ) *
+        ((L * ‖x - y‖) * (G * S * U) + J * (G * T * U)) +
+        (n : ℝ) * (J * (G * T * U) + J * (G * T * U)) := by
+      exact add_le_add (mul_le_mul_of_nonneg_left
+        (add_le_add (mul_le_mul hA₀ hg₃ (norm_nonneg _) (mul_nonneg hL (norm_nonneg _)))
+          (mul_le_mul hA₁ hg₂ (norm_nonneg _) hJ)) (by positivity))
+        (mul_le_mul_of_nonneg_left
+          (add_le_add (mul_le_mul hB₀ hg₂ (norm_nonneg _) hJ)
+            (mul_le_mul hB₁ hg₁ (norm_nonneg _) hJ)) (Nat.cast_nonneg _))
+    _ = _ := by dsimp only [P, Q, U, T, S]; ring
+
+/-- A compactly supported weighted residual integral can be differentiated
+in its evaluation coordinate. The first Gaussian moment yields the time power -1. -/
+private lemma ao_res_coordinate_gradient_bound (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ x ∈ ao_workSet A i,
+        let I : Scalar n := fun z => ∫ y in modelDomain k (A.chart i).boundary,
+          ao_res_kernel (A.chart i) (a i) t z y *
+            chartCoordinateInput (A.chart i) (A.cutoff i) f y
+        DifferentiableAt ℝ I x ∧
+          ‖fderiv ℝ I x‖ ≤ C * t ^ (-(1 : ℝ)) * supNorm Ω f := by
+  let c := A.chart i
+  let K := ao_workSet A i
+  let D := modelDomain k c.boundary
+  obtain ⟨P, Q, d, hP, hQ, hd, hmajor⟩ := ao_res_kernel_gradient_majorant hn A a i
+  obtain ⟨B, hB, hweight⟩ := ao_input_weight_bound hΩ A i
+  obtain ⟨M₀, M₁, hM₀, hM₁, hmom⟩ := ao_initial_moments (n := n) hd
+  let C := B * (P * M₁ + Q * M₀)
+  refine ⟨C, by dsimp only [C]; positivity, ?_⟩
+  intro t ht f hf x hx
+  let w := chartCoordinateInput c (A.cutoff i) f
+  let F : E n × E n → ℝ := fun p => ao_res_kernel c (a i) t p.1 p.2
+  let I : Scalar n := fun z => ∫ y in D, F (z, y) * w y
+  have hI : I = fun z => ∫ y in K, w y • F (z, y) := by
+    funext z
+    calc
+      _ = ∫ y in K, F (z, y) * w y := by
+        apply setIntegral_eq_of_subset_of_forall_diff_eq_zero
+          (ao_model_measurable k c.boundary) inter_subset_right
+        intro y hy
+        have hw0 : w y = 0 := ao_workInput_zero A i f hy.1 hy.2
+        change F (z, y) * w y = 0
+        rw [hw0, mul_zero]
+      _ = _ := by simp only [smul_eq_mul, mul_comm]
+  have hO : IsOpen (coordBox n c.radius) := by
+    have he : coordBox n c.radius = ⋂ j : Fin n, {z : E n | |z j| < c.radius} := by
+      ext z
+      simp [coordBox]
+    rw [he]
+    exact isOpen_iInter_of_finite fun j =>
+      isOpen_lt (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) j).abs continuous_const
+  have hF : ContDiffOn ℝ ∞ F (coordBox n c.radius ×ˢ univ) :=
+    ao_res_kernel_smooth c (a i) ht.1
+  have hxQ := ao_workSet_box A i hx
+  obtain ⟨_, hder⟩ := ao_compact_integral_deriv hO (ao_workSet_compact A i)
+    (ao_workInput_cont A i hf) hF hxQ
+  change DifferentiableAt ℝ I x ∧ ‖fderiv ℝ I x‖ ≤ C * t ^ (-(1 : ℝ)) * supNorm Ω f
+  rw [hI]
+  refine ⟨hder.differentiableAt, ?_⟩
+  rw [hder.fderiv]
+  obtain ⟨hN, hw⟩ := hweight f hf
+  let N := supNorm Ω f
+  let U : E n → ℝ := fun y => ao_initialEnvelope d t (x - y)
+  let V : E n → ℝ := fun y => U y * ‖x - y‖
+  let T := t ^ (-(1 : ℝ))
+  let S := t ^ (-(3 : ℝ) / 2)
+  let b₁ := B * N * (P * S)
+  let b₀ := B * N * (Q * T)
+  have hb₁ : 0 ≤ b₁ :=
+    mul_nonneg (mul_nonneg hB hN) (mul_nonneg hP (Real.rpow_nonneg ht.1.le _))
+  have hb₀ : 0 ≤ b₀ :=
+    mul_nonneg (mul_nonneg hB hN) (mul_nonneg hQ (Real.rpow_nonneg ht.1.le _))
+  have hU (y : E n) : 0 ≤ U y := ao_initialEnvelope_nonneg d ht.1 _
+  have hV (y : E n) : 0 ≤ V y := mul_nonneg (hU y) (norm_nonneg _)
+  have hbound (y : E n) (hy : y ∈ K) :
+      ‖w y • ao_partial F (x, y)‖ ≤ b₁ * V y + b₀ * U y := by
+    have hp : (x, y) ∈ coordBox n c.radius ×ˢ (univ : Set (E n)) := ⟨hxQ, mem_univ _⟩
+    have hdF : DifferentiableAt ℝ F (x, y) :=
+      (hF.contDiffAt ((hO.prod isOpen_univ).mem_nhds hp)).differentiableAt (by simp)
+    have he : fderiv ℝ (fun z => F (z, y)) x = ao_partial F (x, y) := by
+      change fderiv ℝ (F ∘ fun z : E n => (z, y)) x =
+        (fderiv ℝ F (x, y)).comp (ContinuousLinearMap.inl ℝ (E n) (E n))
+      exact (hdF.hasFDerivAt.comp x (hasFDerivAt_prodMk_left (𝕜 := ℝ) x y)).fderiv
+    have hm := hmajor t ht x hx y hy.2
+    change ‖fderiv ℝ (fun z => F (z, y)) x‖ ≤ P * S * V y + Q * T * U y at hm
+    rw [he] at hm
+    rw [norm_smul]
+    calc
+      _ ≤ (B * N) * (P * S * V y + Q * T * U y) :=
+        mul_le_mul (hw y hy) hm (norm_nonneg _) (mul_nonneg hB hN)
+      _ = _ := by dsimp only [b₁, b₀]; ring
+  obtain ⟨hUi, hVi, hmU, hmV⟩ := hmom t ht.1 x
+  have hUi' : Integrable U := hUi
+  have hVi' : Integrable V := hVi
+  have hMi : Integrable (fun y => b₁ * V y + b₀ * U y) :=
+    (hVi'.const_mul b₁).add (hUi'.const_mul b₀)
+  have hmU' : (∫ y, U y) = M₀ := hmU
+  have hmV' : (∫ y, V y) = M₁ * Real.sqrt t := hmV
+  have hscale : S * Real.sqrt t = T := by
+    dsimp only [S, T]
+    rw [Real.sqrt_eq_rpow, ← Real.rpow_add ht.1]
+    congr 1 <;> ring
+  calc
+    _ ≤ ∫ y in K, b₁ * V y + b₀ * U y :=
+      norm_integral_le_of_norm_le hMi.integrableOn
+        (ae_restrict_of_forall_mem (ao_workSet_compact A i).isClosed.measurableSet hbound)
+    _ ≤ ∫ y : E n, b₁ * V y + b₀ * U y :=
+      setIntegral_le_integral hMi (ae_of_all _ fun y =>
+        add_nonneg (mul_nonneg hb₁ (hV y)) (mul_nonneg hb₀ (hU y)))
+    _ = b₁ * (M₁ * Real.sqrt t) + b₀ * M₀ := by
+      rw [integral_add (hVi'.const_mul b₁) (hUi'.const_mul b₀),
+        integral_const_mul, integral_const_mul, hmV', hmU']
+    _ = B * N * (P * M₁ * (S * Real.sqrt t) + Q * M₀ * T) := by
+      dsimp only [b₁, b₀]
+      ring
+    _ = _ := by rw [hscale]; dsimp only [C, N, T]; ring
+
+/-- On a cutoff support, the pulled-back chart function has a controlled second
+ordinary derivative; the unpatched chart is used only inside its open target. -/
+private lemma ao_res_pulled_hessian_bound (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω, x ∈ tsupport (A.cutoff i) →
+        ‖fderiv ℝ (fderiv ℝ (pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f)) x‖ ≤
+          C * t ^ (-(1 : ℝ)) * supNorm Ω f := by
+  let c := A.chart i
+  obtain ⟨B, hB, hcoord⟩ := ao_coordinate_spatial_bounds hn hΩ A a i
+  obtain ⟨L, hL, _, hchart⟩ := ao_spatial_chart_constants hΩ A i
+  refine ⟨2 * B * L ^ 2, by positivity, ?_⟩
+  intro t ht f hf x hx hs
+  obtain ⟨z, hz, hzx⟩ := A.cutoff_working i hs
+  have hzQ : z ∈ coordBox n c.radius := fun j => (hz j).trans (A.workRadius_lt i)
+  have hzW : z ∈ closedCoordBox n (A.workRadius i) := fun j => (hz j).le
+  have hxt : x ∈ c.target := A.cutoff_support i hs
+  have hξz : c.toChart x = z := by rw [← hzx, c.left_inv z hzQ]
+  have hξ : c.toChart x ∈ modelDomain k c.boundary := by
+    rw [hξz]
+    by_cases hb : c.boundary = true
+    · rw [modelDomain, if_pos hb, coordinateHalfSpace]
+      change 0 ≤ z k
+      by_cases hxΩ : x ∈ Ω
+      · exact ((c.boundary_domain hb z hzQ).mp (by rwa [hzx])).le
+      · have hfr : x ∈ frontier Ω := ⟨hx, fun hh => hxΩ (interior_subset hh)⟩
+        exact le_of_eq ((c.boundary_frontier hb z hzQ).mp (by rwa [hzx])).symm
+    · simp [modelDomain, hb]
+  let G := chartApprox c (a i) (A.cutoff i) t f
+  let W := B * t ^ (-(1 : ℝ)) * supNorm Ω f
+  have hN : 0 ≤ supNorm Ω f := by
+    unfold supNorm normValues
+    exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
+  have hW : 0 ≤ W := mul_nonneg (mul_nonneg hB (Real.rpow_nonneg ht.1.le _)) hN
+  have hG : ContDiff ℝ ∞ G := ao_chart_slice A a i hf ht.1
+  have hout (j : ℕ) (hj : j ≤ 2) :
+      ‖iteratedFDerivWithin ℝ j G univ (c.toChart x)‖ ≤ W := by
+    rw [iteratedFDerivWithin_univ]
+    have hc : (j : ℝ) ≤ 2 := by exact_mod_cast hj
+    have hp : t ^ (-(j : ℝ) / 2) ≤ t ^ (-(1 : ℝ)) :=
+      Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by linarith only [hc])
+    exact (hcoord t ht.1 f hf (c.toChart x) hξ j (by omega)).trans
+      (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hp hB) hN)
+  have hin (j : ℕ) (hj : 1 ≤ j) (hj' : j ≤ 2) :
+      ‖iteratedFDerivWithin ℝ j c.toChart c.target x‖ ≤ L ^ j := by
+    rw [iteratedFDerivWithin_of_isOpen j c.target_open hxt, ← hzx]
+    exact (hchart j (by omega) z hzW).trans
+      (by simpa only [pow_one] using pow_le_pow_right₀ hL hj)
+  have h := norm_iteratedFDerivWithin_comp_le
+    (g := G) (f := c.toChart) (n := 2) (x := x)
+    (s := c.target) (t := univ) (C := W) (D := L)
+    (contDiff_infty.mp hG 2).contDiffOn (contDiffOn_infty.mp c.smooth_to 2)
+    le_rfl uniqueDiffOn_univ c.target_open.uniqueDiffOn
+    (fun _ _ => mem_univ _) hxt hout hin
+  rw [iteratedFDerivWithin_of_isOpen 2 c.target_open hxt, ao_spatial_norm_two] at h
+  have he : ((2 : ℕ).factorial : ℝ) = 2 := by norm_num [Nat.factorial]
+  rw [he] at h
+  change ‖fderiv ℝ (fderiv ℝ (G ∘ c.toChart)) x‖ ≤ _
+  exact h.trans_eq (by dsimp only [W]; ring)
+
+/-- The residual integral's first spatial derivative and the pulled chart's
+second derivative have the same integrable-kernel gain needed in P09. -/
+theorem chartApprox_residual_first_order_support_bounds (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω, x ∈ tsupport (A.cutoff i) →
+        let c := A.chart i
+        let I : Scalar n := fun v => ∫ y in modelDomain k c.boundary,
+          ((∑ j : Fin n, ∑ l : Fin n, ((a i).matrix y j l - chartA c (c.toChart v) j l) *
+            fderiv ℝ (fderiv ℝ (fun z => chartKernel c (a i) t z y)) (c.toChart v)
+              (coordBasis n j) (coordBasis n l)) -
+            ∑ j : Fin n, chartB c (c.toChart v) j *
+              fderiv ℝ (fun z => chartKernel c (a i) t z y) (c.toChart v)
+                (coordBasis n j)) * chartCoordinateInput c (A.cutoff i) f y
+        DifferentiableAt ℝ I x ∧
+          ‖fderiv ℝ I x‖ ≤ C * t ^ (-(1 : ℝ)) * supNorm Ω f ∧
+          ‖fderiv ℝ (fderiv ℝ (pulledChartApprox c (a i) (A.cutoff i) t f)) x‖ ≤
+            C * t ^ (-(1 : ℝ)) * supNorm Ω f := by
+  let c := A.chart i
+  obtain ⟨B, hB, hb⟩ := ao_res_coordinate_gradient_bound hn hΩ A a i
+  obtain ⟨D, hD, hd⟩ := ao_res_pulled_hessian_bound hn hΩ A a i
+  obtain ⟨L, hL, _, hchart⟩ := ao_spatial_chart_constants hΩ A i
+  have hL0 : 0 ≤ L := zero_le_one.trans hL
+  let C := B * L + D
+  refine ⟨C, by dsimp only [C]; positivity, ?_⟩
+  intro t ht f hf x hx hs
+  obtain ⟨z, hz, hzx⟩ := A.cutoff_working i hs
+  have hzQ : z ∈ coordBox n c.radius := fun j => (hz j).trans (A.workRadius_lt i)
+  have hzW : z ∈ closedCoordBox n (A.workRadius i) := fun j => (hz j).le
+  have hxt : x ∈ c.target := A.cutoff_support i hs
+  have hξz : c.toChart x = z := by rw [← hzx, c.left_inv z hzQ]
+  have hξ : c.toChart x ∈ ao_workSet A i := by
+    rw [hξz]
+    refine ⟨hzW, ?_⟩
+    change z ∈ modelDomain k c.boundary
+    by_cases hc : c.boundary = true
+    · rw [modelDomain, if_pos hc, coordinateHalfSpace]
+      change 0 ≤ z k
+      by_cases hxΩ : x ∈ Ω
+      · exact ((c.boundary_domain hc z hzQ).mp (by rwa [hzx])).le
+      · have hfr : x ∈ frontier Ω := ⟨hx, fun hh => hxΩ (interior_subset hh)⟩
+        exact le_of_eq ((c.boundary_frontier hc z hzQ).mp (by rwa [hzx])).symm
+    · simp [modelDomain, hc]
+  obtain ⟨hId, hIb⟩ := hb t ht f hf (c.toChart x) hξ
+  let I : Scalar n := fun v => ∫ y in modelDomain k c.boundary,
+    ao_res_kernel c (a i) t v y * chartCoordinateInput c (A.cutoff i) f y
+  have hId' : DifferentiableAt ℝ I (c.toChart x) := hId
+  have hto : DifferentiableAt ℝ c.toChart x :=
+    (c.smooth_to.contDiffAt (c.target_open.mem_nhds hxt)).differentiableAt (by simp)
+  have htoL : ‖fderiv ℝ c.toChart x‖ ≤ L := by
+    rw [← hzx]
+    have h := hchart 1 (by decide) z hzW
+    rw [norm_iteratedFDeriv_one] at h
+    exact h
+  have hN : 0 ≤ supNorm Ω f := by
+    unfold supNorm normValues
+    exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
+  have hT : 0 ≤ t ^ (-(1 : ℝ)) := Real.rpow_nonneg ht.1.le _
+  have hmul {q : ℝ} (hq : q ≤ C) :
+      q * t ^ (-(1 : ℝ)) * supNorm Ω f ≤ C * t ^ (-(1 : ℝ)) * supNorm Ω f :=
+    mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hq hT) hN
+  change DifferentiableAt ℝ (I ∘ c.toChart) x ∧
+    ‖fderiv ℝ (I ∘ c.toChart) x‖ ≤ C * t ^ (-(1 : ℝ)) * supNorm Ω f ∧
+    ‖fderiv ℝ (fderiv ℝ (pulledChartApprox c (a i) (A.cutoff i) t f)) x‖ ≤ _
+  refine ⟨hId'.comp x hto, ?_, (hd t ht f hf x hx hs).trans
+    (hmul (le_add_of_nonneg_left (mul_nonneg hB hL0)))⟩
+  rw [(hId'.hasFDerivAt.comp x hto.hasFDerivAt).fderiv]
+  calc
+    _ ≤ ‖fderiv ℝ I (c.toChart x)‖ * ‖fderiv ℝ c.toChart x‖ :=
+      ContinuousLinearMap.opNorm_comp_le _ _
+    _ ≤ (B * t ^ (-(1 : ℝ)) * supNorm Ω f) * L :=
+      mul_le_mul hIb htoL (norm_nonneg _) (mul_nonneg (mul_nonneg hB hT) hN)
+    _ = (B * L) * t ^ (-(1 : ℝ)) * supNorm Ω f := by ring
+    _ ≤ _ := hmul (le_add_of_nonneg_right hD)
+
+
 end
 
 end ShenWork.HigherDim.Existence
