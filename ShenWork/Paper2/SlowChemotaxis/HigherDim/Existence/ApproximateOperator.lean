@@ -1309,20 +1309,6 @@ theorem approxOp_spatial_bounds (hn : 0 < n)
           C * t ^ (-(p : ℝ) / 2) * supNorm Ω f := by
   sorry
 
-/-- P06: the uncancelled time derivative and its first spatial derivative. -/
-theorem approxOp_time_bounds (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
-    (a : ∀ i : Fin A.count,
-      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i)) :
-    ∃ C : ℝ, 0 < C ∧
-      ∀ t ∈ Ioc (0 : ℝ) 1,
-      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
-        supNorm Ω (timeApproxOp A a t f) ≤
-            C * t ^ (-(1 : ℝ)) * supNorm Ω f ∧
-        supNorm Ω (fderiv ℝ (timeApproxOp A a t f)) ≤
-            C * t ^ (-(3 : ℝ) / 2) * supNorm Ω f := by
-  sorry
-
 /-- The cutoff in the output variable removes the chart-edge singularity. -/
 private def ao_patched_kernel (A : NormalAtlas Ω φ k)
     (a : ∀ i : Fin A.count,
@@ -1598,6 +1584,477 @@ private lemma ao_sup_le {V : Type*} [NormedAddCommGroup V] {g : E n → V}
     exact hC
   · obtain ⟨x, hx, rfl⟩ := he
     exact h x hx
+
+/-- Slicing the joint derivative in the time direction gives the scalar derivative. -/
+private lemma ao_timePartial_hasDeriv
+    {F : (ℝ × E n) × E n → ℝ}
+    (hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    {t : ℝ} (ht : 0 < t) (x y : E n) :
+    HasDerivAt (fun s => F ((s, x), y)) (ao_timePartial F ((t, x), y)) t := by
+  have hO : IsOpen ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ
+      (univ : Set (E n))) := (isOpen_Ioi.prod isOpen_univ).prod isOpen_univ
+  have hp : ((t, x), y) ∈
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) :=
+    ⟨⟨ht, mem_univ _⟩, mem_univ _⟩
+  have hd : DifferentiableAt ℝ F ((t, x), y) :=
+    ((contDiffOn_infty.mp hF 1).contDiffAt (hO.mem_nhds hp)).differentiableAt_one
+  have h1 := hd.hasFDerivAt.comp (t, x)
+    (hasFDerivAt_prodMk_left (𝕜 := ℝ) (t, x) y)
+  exact (h1.comp t (hasFDerivAt_prodMk_left (𝕜 := ℝ) t x)).hasDerivAt
+
+/-- Slicing the joint derivative in the evaluation-variable direction. -/
+private lemma ao_spacePartial_hasFDeriv
+    {F : (ℝ × E n) × E n → ℝ}
+    (hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    {t : ℝ} (ht : 0 < t) (x y : E n) :
+    HasFDerivAt (fun z => F ((t, z), y)) (ao_spacePartial F ((t, x), y)) x := by
+  have hO : IsOpen ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ
+      (univ : Set (E n))) := (isOpen_Ioi.prod isOpen_univ).prod isOpen_univ
+  have hp : ((t, x), y) ∈
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) :=
+    ⟨⟨ht, mem_univ _⟩, mem_univ _⟩
+  have hd : DifferentiableAt ℝ F ((t, x), y) :=
+    ((contDiffOn_infty.mp hF 1).contDiffAt (hO.mem_nhds hp)).differentiableAt_one
+  have h1 := hd.hasFDerivAt.comp (t, x)
+    (hasFDerivAt_prodMk_left (𝕜 := ℝ) (t, x) y)
+  exact h1.comp x (hasFDerivAt_prodMk_right (𝕜 := ℝ) t x)
+
+/-- The time derivative of a fixed positive-definite Gaussian is spatially smooth. -/
+private lemma ao_frozen_time_regular (M : KernelMatrix n)
+    (hM : 0 < Matrix.det M) {t : ℝ} (ht : 0 < t) :
+    (∀ z : E n, DifferentiableAt ℝ (fun s => matrixGaussian M s z) t) ∧
+      ContDiff ℝ ∞ (fun z : E n => deriv (fun s => matrixGaussian M s z) t) := by
+  let F : (ℝ × E n) × E n → ℝ := fun p => matrixGaussian M p.1.1 p.1.2
+  let H : (ℝ × E n) × E n → KernelMatrix n × (ℝ × E n) :=
+    fun p => (M, p.1)
+  have hH : ContDiff ℝ ∞ H := by
+    exact contDiff_const.prodMk contDiff_fst
+  have hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) := by
+    apply matrixGaussian_joint_contDiff.comp hH.contDiffOn
+    intro p hp
+    exact ⟨hM, hp.1.1⟩
+  have hder (z : E n) := ao_timePartial_hasDeriv hF ht z (0 : E n)
+  refine ⟨fun z => (hder z).differentiableAt, ?_⟩
+  have hm : ContDiff ℝ ∞ (fun z : E n => ((t, z), (0 : E n))) := by fun_prop
+  have hc := (ao_timePartial_smooth hF).comp_contDiff hm
+    (fun _ => ⟨⟨ht, mem_univ _⟩, mem_univ _⟩)
+  have he : (fun z : E n => ao_timePartial F ((t, z), 0)) =
+      (fun z : E n => deriv (fun s => matrixGaussian M s z) t) :=
+    funext fun z => (hder z).deriv.symm
+  change ContDiff ℝ ∞ (fun z : E n => ao_timePartial F ((t, z), 0)) at hc
+  rw [he] at hc
+  exact hc
+
+set_option maxHeartbeats 1000000 in
+/-- Uniform pointwise majorants for the time jet of either model kernel.
+The matrix can vary arbitrarily with the source, since the estimates are pointwise. -/
+private lemma ao_model_time_majorant (hn : 0 < n) (k : Fin n) (b : Bool)
+    {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) :
+    ∃ C d : ℝ, 0 < C ∧ 0 < d ∧
+      ∀ M : KernelMatrix n, MatrixElliptic lam Λ M →
+      ∀ t : ℝ, 0 < t → ∀ ξ ∈ modelDomain k b, ∀ y ∈ modelDomain k b,
+        ‖deriv (fun s => modelGaussian k b M s ξ y) t‖ ≤
+          C * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t (ξ - y) ∧
+        ‖fderiv ℝ (fun z => deriv (fun s => modelGaussian k b M s z y) t) ξ‖ ≤
+          C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t (ξ - y) := by
+  obtain ⟨C, d, hC, hd, hmajor⟩ := gaussian_mixed_majorants (n := n) hn hlam hlamΛ
+  refine ⟨2 * C, d, by positivity, hd, ?_⟩
+  intro M hM t ht ξ hξ y hy
+  let G : E n → ℝ := fun z => deriv (fun s => matrixGaussian M s z) t
+  obtain ⟨hGt, hG⟩ := ao_frozen_time_regular M
+    (matrixElliptic_det_pos hlam hlamΛ hM) ht
+  have h0 (z : E n) :
+      ‖G z‖ ≤ C * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t z := by
+    have hh := (hmajor M hM 0 1 (by decide) t ht z).2
+    have hb := (le_add_of_nonneg_right
+      (ContinuousLinearMap.opNorm_nonneg (fderiv ℝ
+        (fun P : KernelMatrix n => gaussianMixedJet 0 1 P t z) M))).trans hh
+    simp only [gaussianMixedJet, iteratedDeriv_one, norm_iteratedFDeriv_zero,
+      Nat.cast_zero, Nat.cast_one] at hb
+    have he : -(n : ℝ) / 2 - (0 : ℝ) / 2 - 1 = -1 + (-(n : ℝ) / 2) := by ring
+    rw [he, Real.rpow_add ht] at hb
+    simpa only [G, ao_initialEnvelope, mul_assoc] using hb
+  have h1 (z : E n) :
+      ‖fderiv ℝ G z‖ ≤ C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t z := by
+    have hh := (hmajor M hM 1 1 (by decide) t ht z).2
+    have hb := (le_add_of_nonneg_right
+      (ContinuousLinearMap.opNorm_nonneg (fderiv ℝ
+        (fun P : KernelMatrix n => gaussianMixedJet 1 1 P t z) M))).trans hh
+    simp only [gaussianMixedJet, iteratedDeriv_one, norm_iteratedFDeriv_one,
+      Nat.cast_one] at hb
+    have he : -(n : ℝ) / 2 - (1 : ℝ) / 2 - 1 =
+        -(3 : ℝ) / 2 + (-(n : ℝ) / 2) := by ring
+    rw [he, Real.rpow_add ht] at hb
+    simpa only [G, ao_initialEnvelope, mul_assoc] using hb
+  have hshift (v : E n) :
+      HasFDerivAt (fun z => G (z - v)) (fderiv ℝ G (ξ - v)) ξ := by
+    have hh := (hG.differentiable (by simp) (ξ - v)).hasFDerivAt.comp ξ
+      ((hasFDerivAt_id ξ).sub_const v)
+    simpa only [Function.comp_def, id_eq, ContinuousLinearMap.comp_id] using hh
+  have hdouble (r : ℝ) :
+      C * t ^ r * ao_initialEnvelope d t (ξ - y) ≤
+        2 * C * t ^ r * ao_initialEnvelope d t (ξ - y) :=
+    mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_right (by linarith only [hC]) (Real.rpow_nonneg ht.le _))
+      (ao_initialEnvelope_nonneg d ht _)
+  by_cases hb : b = true
+  · have hξ' : ξ ∈ coordinateHalfSpace k := by
+      simpa only [modelDomain, if_pos hb] using hξ
+    have hy' : y ∈ coordinateHalfSpace k := by
+      simpa only [modelDomain, if_pos hb] using hy
+    have hdist := distance_le_reflected_distance k hξ' hy'
+    have henv := ao_initialEnvelope_le hd.le (le_refl d) ht hdist
+    have he : (fun z : E n => deriv (fun s => modelGaussian k b M s z y) t) =
+        fun z => G (z - y) + G (z - coordinateReflection k y) := by
+      funext z
+      simp only [modelGaussian, if_pos hb, reflectedGaussian]
+      exact ((hGt (z - y)).hasDerivAt.add
+        (hGt (z - coordinateReflection k y)).hasDerivAt).deriv
+    have he' : fderiv ℝ (fun z => deriv (fun s => modelGaussian k b M s z y) t) ξ =
+        fderiv ℝ G (ξ - y) + fderiv ℝ G (ξ - coordinateReflection k y) := by
+      rw [he]
+      exact ((hshift y).add (hshift (coordinateReflection k y))).fderiv
+    rw [congrFun he ξ, he']
+    constructor
+    · calc
+        _ ≤ ‖G (ξ - y)‖ + ‖G (ξ - coordinateReflection k y)‖ := norm_add_le _ _
+        _ ≤ C * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t (ξ - y) +
+            C * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t (ξ - y) :=
+          add_le_add (h0 _) ((h0 _).trans
+            (mul_le_mul_of_nonneg_left henv (mul_nonneg hC.le (Real.rpow_nonneg ht.le _))))
+        _ = _ := by ring
+    · calc
+        _ ≤ ‖fderiv ℝ G (ξ - y)‖ +
+            ‖fderiv ℝ G (ξ - coordinateReflection k y)‖ := norm_add_le _ _
+        _ ≤ C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t (ξ - y) +
+            C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t (ξ - y) :=
+          add_le_add (h1 _) ((h1 _).trans
+            (mul_le_mul_of_nonneg_left henv (mul_nonneg hC.le (Real.rpow_nonneg ht.le _))))
+        _ = _ := by ring
+  · have he : (fun z : E n => deriv (fun s => modelGaussian k b M s z y) t) =
+        fun z => G (z - y) := by
+      funext z
+      simp only [modelGaussian, if_neg hb, G]
+    have he' : fderiv ℝ (fun z => deriv (fun s => modelGaussian k b M s z y) t) ξ =
+        fderiv ℝ G (ξ - y) := by
+      rw [he]
+      exact (hshift y).fderiv
+    rw [congrFun he ξ, he']
+    exact ⟨(h0 _).trans (hdouble _), (h1 _).trans (hdouble _)⟩
+
+/-- A weighted compact integral bounded by an integrable nonnegative envelope. -/
+private lemma ao_jetIntegral_envelope {V : Type}
+    [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V]
+    {K : Set (E n)} (hK : IsCompact K) {w : E n → ℝ}
+    {F : (ℝ × E n) × E n → V} {t : ℝ} {ξ : E n}
+    {U : E n → ℝ} (hUi : Integrable U) (hU0 : ∀ y, 0 ≤ U y)
+    {B P M : ℝ} (hB : 0 ≤ B) (hP : 0 ≤ P) (hM : (∫ y, U y) = M)
+    (hw : ∀ y ∈ K, ‖w y‖ ≤ B)
+    (hF : ∀ y ∈ K, ‖F ((t, ξ), y)‖ ≤ P * U y) :
+    ‖ao_jetIntegral K w F t ξ‖ ≤ B * P * M := by
+  have hi : Integrable (fun y => B * P * U y) := hUi.const_mul (B * P)
+  unfold ao_jetIntegral
+  calc
+    _ ≤ ∫ y in K, B * P * U y := by
+      apply norm_integral_le_of_norm_le hi.integrableOn
+      refine ae_restrict_of_forall_mem hK.isClosed.measurableSet ?_
+      intro y hy
+      rw [norm_smul]
+      exact (mul_le_mul (hw y hy) (hF y hy) (norm_nonneg _) hB).trans_eq
+        (mul_assoc B P (U y)).symm
+    _ ≤ ∫ y, B * P * U y :=
+      setIntegral_le_integral hi
+        (ae_of_all _ fun y => mul_nonneg (mul_nonneg hB hP) (hU0 y))
+    _ = _ := by rw [integral_const_mul, hM]
+
+/-- The unpatched source-frozen joint kernel for one atlas chart. -/
+private def ao_coordinateKernel (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) (p : (ℝ × E n) × E n) : ℝ :=
+  chartKernel (A.chart i) (a i) p.1.1 p.1.2 p.2
+
+/-- The local coordinate time derivative, expressed as a compact weighted integral. -/
+private def ao_localTime (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) (t : ℝ) (f : Scalar n) : Scalar n :=
+  ao_jetIntegral (ao_workSet A i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+    (ao_timePartial (ao_coordinateKernel A a i)) t
+
+/-- The local coordinate time integral is the actual time derivative. -/
+private lemma ao_localTime_hasDeriv (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) {f : Scalar n} (hf : ContinuousOn f (closure Ω))
+    {t : ℝ} (ht : 0 < t) (ξ : E n) :
+    HasDerivAt (fun s => chartApprox (A.chart i) (a i) (A.cutoff i) s f ξ)
+      (ao_localTime A a i t f ξ) t := by
+  have he : (fun s => chartApprox (A.chart i) (a i) (A.cutoff i) s f ξ) =
+      fun s => ao_jetIntegral (ao_workSet A i)
+        (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+        (ao_coordinateKernel A a i) s ξ :=
+    funext fun s => ao_chart_restrict A a i s f ξ
+  rw [he]
+  exact ao_jetIntegral_time_deriv (ao_workSet_compact A i) (ao_workInput_cont A i hf)
+    (ao_kernel_smooth (A.chart i) (a i)) ht ξ
+
+/-- The mixed derivative is obtained by differentiating the time integral in space. -/
+private lemma ao_localTime_hasFDeriv (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) {f : Scalar n} (hf : ContinuousOn f (closure Ω))
+    {t : ℝ} (ht : 0 < t) (ξ : E n) :
+    HasFDerivAt (ao_localTime A a i t f)
+      (ao_jetIntegral (ao_workSet A i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+        (ao_spacePartial (ao_timePartial (ao_coordinateKernel A a i))) t ξ) ξ :=
+  ao_jetIntegral_space_deriv (ao_workSet_compact A i) (ao_workInput_cont A i hf)
+    (ao_timePartial_smooth (ao_kernel_smooth (A.chart i) (a i))) ht ξ
+
+set_option maxHeartbeats 1000000 in
+/-- Uniform local time and mixed derivative estimates on the model domain. -/
+private lemma ao_localTime_bounds (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ L : ℝ, 0 < L ∧ ∀ t : ℝ, 0 < t →
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ ξ ∈ modelDomain k (A.chart i).boundary,
+        ‖ao_localTime A a i t f ξ‖ ≤ L * t ^ (-(1 : ℝ)) * supNorm Ω f ∧
+        ‖fderiv ℝ (ao_localTime A a i t f) ξ‖ ≤
+          L * t ^ (-(3 : ℝ) / 2) * supNorm Ω f := by
+  let c := A.chart i
+  let K := ao_workSet A i
+  let F := ao_coordinateKernel A a i
+  have hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) :=
+    ao_kernel_smooth c (a i)
+  obtain ⟨C, d, hC, hd, hmajor⟩ :=
+    ao_model_time_majorant hn k c.boundary (a i).lower_pos (a i).lower_le_upper
+  obtain ⟨M, M₁, hM, hM₁, hmom⟩ := ao_initial_moments (n := n) hd
+  obtain ⟨B, hB, hweight⟩ := ao_input_weight_bound hΩ A i
+  let L := 1 + B * C * M
+  have hBCM : 0 ≤ B * C * M := mul_nonneg (mul_nonneg hB hC.le) hM
+  have hL : 0 < L := by dsimp only [L]; linarith only [hBCM]
+  have hL' : B * C * M ≤ L := by dsimp only [L]; linarith
+  refine ⟨L, hL, ?_⟩
+  intro t ht f hf ξ hξ
+  let w := chartCoordinateInput c (A.cutoff i) f
+  let U : E n → ℝ := fun y => ao_initialEnvelope d t (ξ - y)
+  obtain ⟨hval, hw⟩ := hweight f hf
+  obtain ⟨hUi, _, hmass, _⟩ := hmom t ht ξ
+  have hU0 (y : E n) : 0 ≤ U y := ao_initialEnvelope_nonneg d ht _
+  have hpoint (y : E n) (hy : y ∈ K) :
+      ‖ao_timePartial F ((t, ξ), y)‖ ≤ C * t ^ (-(1 : ℝ)) * U y ∧
+      ‖ao_spacePartial (ao_timePartial F) ((t, ξ), y)‖ ≤
+        C * t ^ (-(3 : ℝ) / 2) * U y := by
+    have he : (fun z : E n => ao_timePartial F ((t, z), y)) =
+        fun z => deriv (fun s => modelGaussian k c.boundary ((a i).matrix y) s z y) t :=
+      funext fun z => (ao_timePartial_hasDeriv hF ht z y).deriv.symm
+    have he' := (ao_spacePartial_hasFDeriv (ao_timePartial_smooth hF) ht ξ y).fderiv
+    rw [congrFun he ξ, ← he', he]
+    exact hmajor ((a i).matrix y) ((a i).elliptic y) t ht ξ hξ y hy.2
+  have hBf : 0 ≤ B * supNorm Ω f := mul_nonneg hB hval
+  have hpower (r : ℝ) : 0 ≤ C * t ^ r := mul_nonneg hC.le (Real.rpow_nonneg ht.le _)
+  have hfinish (r : ℝ) :
+      (B * supNorm Ω f) * (C * t ^ r) * M ≤ L * t ^ r * supNorm Ω f := by
+    calc
+      _ = (B * C * M) * t ^ r * supNorm Ω f := by ring
+      _ ≤ _ := mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right hL' (Real.rpow_nonneg ht.le _)) hval
+  have htime := ao_jetIntegral_envelope (F := ao_timePartial F)
+    (ao_workSet_compact A i) hUi hU0 hBf (hpower (-(1 : ℝ))) hmass hw
+    (fun y hy => (hpoint y hy).1)
+  have hspace := ao_jetIntegral_envelope (F := ao_spacePartial (ao_timePartial F))
+    (ao_workSet_compact A i) hUi hU0 hBf (hpower (-(3 : ℝ) / 2)) hmass hw
+    (fun y hy => (hpoint y hy).2)
+  refine ⟨htime.trans (hfinish _), ?_⟩
+  rw [(ao_localTime_hasFDeriv A a i hf ht ξ).fderiv]
+  exact hspace.trans (hfinish _)
+
+/-- A point of the cutoff support on the closure has coordinates in the working model. -/
+private lemma ao_support_workSet (A : NormalAtlas Ω φ k) (i : Fin A.count)
+    {x : E n} (hx : x ∈ closure Ω) (hs : x ∈ tsupport (A.cutoff i)) :
+    (A.chart i).toChart x ∈ ao_workSet A i := by
+  let c := A.chart i
+  obtain ⟨z, hz, he⟩ := A.cutoff_working i hs
+  have hzQ : z ∈ coordBox n c.radius := fun j => (hz j).trans (A.workRadius_lt i)
+  have hzx : c.toChart x = z := by rw [← he, c.left_inv z hzQ]
+  have hzD : z ∈ modelDomain k c.boundary := by
+    by_cases hb : c.boundary = true
+    · rw [modelDomain, if_pos hb, coordinateHalfSpace]
+      change 0 ≤ z k
+      by_cases h : x ∈ Ω
+      · have h' : c.ofChart z ∈ Ω := by rw [he]; exact h
+        exact ((c.boundary_domain hb z hzQ).mp h').le
+      · have hfr : x ∈ frontier Ω := ⟨hx, fun hh => h (interior_subset hh)⟩
+        have hfr' : c.ofChart z ∈ frontier Ω := by rw [he]; exact hfr
+        exact le_of_eq ((c.boundary_frontier hb z hzQ).mp hfr').symm
+    · simp [modelDomain, hb]
+  change c.toChart x ∈ ao_workSet A i
+  rw [hzx]
+  exact ⟨fun j => (hz j).le, hzD⟩
+
+/-- Values and first derivatives of the physical cutoffs are bounded on the closure. -/
+private lemma ao_cutoff_first_bound (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k) (i : Fin A.count) :
+    ∃ B : ℝ, 1 ≤ B ∧ ∀ x ∈ closure Ω,
+      ‖A.cutoff i x‖ ≤ B ∧ ‖fderiv ℝ (A.cutoff i) x‖ ≤ B := by
+  have hc : Continuous (fun x => ‖A.cutoff i x‖ + ‖fderiv ℝ (A.cutoff i) x‖) :=
+    (A.cutoff_smooth i).continuous.norm.add
+      ((contDiff_infty_iff_fderiv.mp (A.cutoff_smooth i)).2.continuous.norm)
+  obtain ⟨B, hB⟩ := (compact_closure hΩ).bddAbove_image hc.continuousOn
+  refine ⟨max 1 B, le_max_left _ _, ?_⟩
+  intro x hx
+  have hb := (hB (mem_image_of_mem _ hx)).trans (le_max_right 1 B)
+  exact ⟨(le_add_of_nonneg_right (norm_nonneg (fderiv ℝ (A.cutoff i) x))).trans hb,
+    (le_add_of_nonneg_left (norm_nonneg (A.cutoff i x))).trans hb⟩
+
+set_option maxHeartbeats 2000000 in
+/-- P06: the uncancelled time derivative and its first spatial derivative. -/
+theorem approxOp_time_bounds (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i)) :
+    ∃ C : ℝ, 0 < C ∧
+      ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+        supNorm Ω (timeApproxOp A a t f) ≤
+            C * t ^ (-(1 : ℝ)) * supNorm Ω f ∧
+        supNorm Ω (fderiv ℝ (timeApproxOp A a t f)) ≤
+            C * t ^ (-(3 : ℝ) / 2) * supNorm Ω f := by
+  classical
+  have hL_ex (i : Fin A.count) := ao_localTime_bounds hn hΩ A a i
+  choose L hL hlocal using hL_ex
+  have hB_ex (i : Fin A.count) := ao_cutoff_first_bound hΩ A i
+  choose B hB hcut using hB_ex
+  obtain ⟨D, hD, hchart⟩ := atlas_coeff_bounds A 1
+  let cst (i : Fin A.count) := B i * L i * (D + 1)
+  have hcst (i : Fin A.count) : 0 ≤ cst i := by
+    exact mul_nonneg (mul_nonneg (zero_le_one.trans (hB i)) (hL i).le)
+      (by linarith only [hD])
+  let C := 1 + ∑ i, cst i
+  have hsum : 0 ≤ ∑ i, cst i := Finset.sum_nonneg fun i _ => hcst i
+  have hC : 0 < C := by dsimp only [C]; linarith only [hsum]
+  have hsumC : (∑ i, cst i) ≤ C := by dsimp only [C]; linarith
+  refine ⟨C, hC, ?_⟩
+  intro t ht f hf
+  have hval : 0 ≤ supNorm Ω f := by
+    unfold supNorm normValues
+    exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
+  let S := t ^ (-(1 : ℝ)) * supNorm Ω f
+  let T := t ^ (-(3 : ℝ) / 2) * supNorm Ω f
+  have hS : 0 ≤ S := mul_nonneg (Real.rpow_nonneg ht.1.le _) hval
+  have hT : 0 ≤ T := mul_nonneg (Real.rpow_nonneg ht.1.le _) hval
+  have hST : S ≤ T := mul_le_mul_of_nonneg_right
+    (Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by norm_num)) hval
+  let P (i : Fin A.count) : Scalar n := fun x =>
+    A.cutoff i x * ao_localTime A a i t f ((A.chart i).toChart x)
+  have hrep : timeApproxOp A a t f = fun x => ∑ i, P i x := by
+    funext x
+    unfold timeApproxOp approxOp pulledChartApprox
+    exact (HasDerivAt.fun_sum fun i _ =>
+      (ao_localTime_hasDeriv A a i hf ht.1 ((A.chart i).toChart x)).const_mul
+        (A.cutoff i x)).deriv
+  have hterm (x : E n) (hx : x ∈ closure Ω) (i : Fin A.count) :
+      DifferentiableAt ℝ (P i) x ∧
+        ‖P i x‖ ≤ cst i * S ∧ ‖fderiv ℝ (P i) x‖ ≤ cst i * T := by
+    let χ := A.cutoff i
+    let c := A.chart i
+    let G := ao_localTime A a i t f
+    by_cases hs : x ∈ tsupport χ
+    · have hxt : x ∈ c.target := A.cutoff_support i hs
+      let z := c.toChart x
+      have hz : z ∈ ao_workSet A i := ao_support_workSet A i hx hs
+      have hzx : c.ofChart z = x := c.right_inv x hxt
+      have hto : DifferentiableAt ℝ c.toChart x :=
+        ((contDiffOn_infty.mp c.smooth_to 1).contDiffAt
+          (c.target_open.mem_nhds hxt)).differentiableAt_one
+      have htoB : ‖fderiv ℝ c.toChart x‖ ≤ D := by
+        rw [← hzx]
+        exact (norm_iteratedFDeriv_one (𝕜 := ℝ) (x := c.ofChart z) c.toChart).ge.trans
+          (hchart i z hz.1).2.1
+      have hχd : DifferentiableAt ℝ χ x :=
+        (A.cutoff_smooth i).differentiable (by simp) x
+      have hGd : DifferentiableAt ℝ G z :=
+        (ao_localTime_hasFDeriv A a i hf ht.1 z).differentiableAt
+      have hcomp := hGd.hasFDerivAt.comp x hto.hasFDerivAt
+      have hp : HasFDerivAt (P i)
+          (χ x • ((fderiv ℝ G z).comp (fderiv ℝ c.toChart x)) +
+            G z • fderiv ℝ χ x) x := hχd.hasFDerivAt.mul hcomp
+      obtain ⟨hχ, hχ'⟩ := hcut i x hx
+      obtain ⟨hG0, hG1⟩ := hlocal i t ht.1 f hf z hz.2
+      have hG0' : ‖G z‖ ≤ L i * S := by simpa only [S, mul_assoc] using hG0
+      have hG1' : ‖fderiv ℝ G z‖ ≤ L i * T := by
+        simpa only [T, mul_assoc] using hG1
+      have hG0T : ‖G z‖ ≤ L i * T :=
+        hG0'.trans (mul_le_mul_of_nonneg_left hST (hL i).le)
+      have hBi : 0 ≤ B i := zero_le_one.trans (hB i)
+      have hLT : 0 ≤ L i * T := mul_nonneg (hL i).le hT
+      have hcompB : ‖(fderiv ℝ G z).comp (fderiv ℝ c.toChart x)‖ ≤ L i * T * D :=
+        (ContinuousLinearMap.opNorm_comp_le _ _).trans
+          (mul_le_mul hG1' htoB (norm_nonneg _) hLT)
+      refine ⟨hp.differentiableAt, ?_, ?_⟩
+      · change ‖χ x * G z‖ ≤ cst i * S
+        rw [norm_mul]
+        calc
+          _ ≤ B i * (L i * S) := mul_le_mul hχ hG0' (norm_nonneg _) hBi
+          _ ≤ B i * (L i * S) * (D + 1) := by
+            calc
+              _ = B i * (L i * S) * 1 := (mul_one _).symm
+              _ ≤ _ := mul_le_mul_of_nonneg_left (by linarith only [hD])
+                (mul_nonneg hBi (mul_nonneg (hL i).le hS))
+          _ = _ := by dsimp only [cst]; ring
+      · rw [hp.fderiv]
+        calc
+          _ ≤ ‖χ x • ((fderiv ℝ G z).comp (fderiv ℝ c.toChart x))‖ +
+              ‖G z • fderiv ℝ χ x‖ := norm_add_le _ _
+          _ ≤ B i * (L i * T * D) + (L i * T) * B i := by
+            rw [norm_smul, norm_smul]
+            exact add_le_add (mul_le_mul hχ hcompB (norm_nonneg _) hBi)
+              (mul_le_mul hG0T hχ' (norm_nonneg _) hLT)
+          _ = _ := by dsimp only [cst]; ring
+    · have he : P i =ᶠ[𝓝 x] (fun _ => (0 : ℝ)) := by
+        filter_upwards [ao_cutoff_zero_near hs] with y hy
+        change χ y * G (c.toChart y) = 0
+        rw [hy, zero_mul]
+      have hp : HasFDerivAt (P i) (0 : E n →L[ℝ] ℝ) x :=
+        (hasFDerivAt_const (0 : ℝ) x).congr_of_eventuallyEq he
+      refine ⟨hp.differentiableAt, ?_, ?_⟩
+      · have hz : P i x = 0 := he.self_of_nhds
+        rw [hz, norm_zero]
+        exact mul_nonneg (hcst i) hS
+      · rw [hp.fderiv, norm_zero]
+        exact mul_nonneg (hcst i) hT
+  have htime : supNorm Ω (timeApproxOp A a t f) ≤ C * S := by
+    apply ao_sup_le (mul_nonneg hC.le hS)
+    intro x hx
+    rw [hrep]
+    calc
+      _ ≤ ∑ i, ‖P i x‖ := norm_sum_le _ _
+      _ ≤ ∑ i, cst i * S := Finset.sum_le_sum fun i _ => (hterm x hx i).2.1
+      _ = (∑ i, cst i) * S := by rw [Finset.sum_mul]
+      _ ≤ _ := mul_le_mul_of_nonneg_right hsumC hS
+  have hspace : supNorm Ω (fderiv ℝ (timeApproxOp A a t f)) ≤ C * T := by
+    apply ao_sup_le (mul_nonneg hC.le hT)
+    intro x hx
+    rw [hrep]
+    have he : fderiv ℝ (fun y : E n => ∑ i : Fin A.count, P i y) x =
+        ∑ i : Fin A.count, fderiv ℝ (P i) x :=
+      (HasFDerivAt.fun_sum (u := Finset.univ)
+        (fun i _ => (hterm x hx i).1.hasFDerivAt)).fderiv
+    rw [he]
+    calc
+      _ ≤ ∑ i, ‖fderiv ℝ (P i) x‖ := norm_sum_le _ _
+      _ ≤ ∑ i, cst i * T := Finset.sum_le_sum fun i _ => (hterm x hx i).2.2
+      _ = (∑ i, cst i) * T := by rw [Finset.sum_mul]
+      _ ≤ _ := mul_le_mul_of_nonneg_right hsumC hT
+  exact ⟨by simpa only [S, mul_assoc] using htime,
+    by simpa only [T, mul_assoc] using hspace⟩
 
 /-- Summing a finite family of kernel-difference estimates. -/
 private lemma ao_sum_diff_le {ι V : Type*} [Fintype ι] [NormedAddCommGroup V]
