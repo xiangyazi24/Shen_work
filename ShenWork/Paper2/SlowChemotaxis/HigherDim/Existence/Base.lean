@@ -35,13 +35,20 @@ noncomputable def ambient {n : ℕ} (Ω : Set (E n)) (f : KFun Ω) : Scalar n :=
 theorem continuous_restrict {n : ℕ} {Ω : Set (E n)} {f : Scalar n}
     (hf : ContinuousOn f (closure Ω)) :
     Continuous (fun x : ↥(closure Ω) => f x) := by
-  sorry
+  exact continuousOn_iff_continuous_restrict.mp hf
 
 /-- A value bound supplies the bounded-diameter field of a bounded continuous map. -/
 theorem bounded_restrict {n : ℕ} {Ω : Set (E n)} {f : Scalar n}
     (hf : ∃ C : ℝ, ∀ x ∈ closure Ω, |f x| ≤ C) :
     ∃ C : ℝ, ∀ x y : ↥(closure Ω), dist (f x) (f y) ≤ C := by
-  sorry
+  obtain ⟨C, hC⟩ := hf
+  refine ⟨2 * C, ?_⟩
+  intro x y
+  calc
+    dist (f x) (f y) ≤ ‖f x‖ + ‖f y‖ := dist_le_norm_add_norm _ _
+    _ = |f x| + |f y| := by rw [Real.norm_eq_abs, Real.norm_eq_abs]
+    _ ≤ C + C := add_le_add (hC x x.property) (hC y y.property)
+    _ = 2 * C := (two_mul C).symm
 
 /-- Form a bounded continuous restriction using explicit proofs. -/
 noncomputable def ofAmbient {n : ℕ} (Ω : Set (E n)) (f : Scalar n)
@@ -56,7 +63,14 @@ theorem bounded_of_continuousOn {n : ℕ} {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ) {f : Scalar n}
     (hf : ContinuousOn f (closure Ω)) :
     ∃ C : ℝ, ∀ x ∈ closure Ω, |f x| ≤ C := by
-  sorry
+  have hK : IsCompact (closure Ω) := hΩ.isBounded.isCompact_closure
+  obtain ⟨C, hC⟩ := hK.bddAbove_image hf.norm
+  refine ⟨C, ?_⟩
+  intro x hx
+  have hmem : ‖f x‖ ∈ (fun y => ‖f y‖) '' closure Ω :=
+    Set.mem_image_of_mem _ hx
+  have hle : ‖f x‖ ≤ C := hC hmem
+  simpa only [Real.norm_eq_abs] using hle
 
 /-- Restrict continuous ambient data on the fixed smooth bounded domain. -/
 noncomputable def restrictContinuous {n : ℕ} {Ω : Set (E n)} {φ : Scalar n}
@@ -68,7 +82,8 @@ noncomputable def restrictContinuous {n : ℕ} {Ω : Set (E n)} {φ : Scalar n}
 theorem ambient_apply {n : ℕ} {Ω : Set (E n)} (f : KFun Ω)
     {x : E n} (hx : x ∈ closure Ω) :
     ambient Ω f x = f ⟨x, hx⟩ := by
-  sorry
+  classical
+  simp [ambient, hx]
 
 /-- Norm values, with zero inserted to make the set nonempty. -/
 def normValues {n : ℕ} {Y : Type*} [NormedAddCommGroup Y]
@@ -179,20 +194,49 @@ noncomputable def lapWithin {n : ℕ} (Ω : Set (E n)) (f : Scalar n)
 /-- The concrete value norm agrees with the existing Banach norm. -/
 theorem supNorm_ambient {n : ℕ} (Ω : Set (E n)) (f : KFun Ω) :
     ValuesBounded Ω (ambient Ω f) ∧ supNorm Ω (ambient Ω f) = ‖f‖ := by
-  sorry
+  have hb : ∀ r ∈ normValues Ω (ambient Ω f), r ≤ ‖f‖ := by
+    intro r hr
+    change r ∈ insert 0 {v | ∃ x ∈ closure Ω, v = ‖ambient Ω f x‖} at hr
+    rcases Set.mem_insert_iff.mp hr with hr | hr
+    · rw [hr]
+      exact norm_nonneg _
+    · obtain ⟨x, hx, rfl⟩ := hr
+      rw [ambient_apply f hx]
+      exact BoundedContinuousFunction.norm_coe_le_norm f ⟨x, hx⟩
+  have hbd : ValuesBounded Ω (ambient Ω f) := ⟨‖f‖, hb⟩
+  have hz : (0 : ℝ) ∈ normValues Ω (ambient Ω f) := Set.mem_insert 0 _
+  refine ⟨hbd, le_antisymm (csSup_le ⟨0, hz⟩ hb) ?_⟩
+  have hnonneg : 0 ≤ supNorm Ω (ambient Ω f) := le_csSup hbd hz
+  apply (BoundedContinuousFunction.norm_le (f := f) hnonneg).2
+  intro x
+  have hmem : ‖ambient Ω f x.1‖ ∈ normValues Ω (ambient Ω f) :=
+    Set.mem_insert_of_mem 0 ⟨x.1, x.2, rfl⟩
+  have hle : ‖ambient Ω f x.1‖ ≤ supNorm Ω (ambient Ω f) := le_csSup hbd hmem
+  simpa only [ambient_apply f x.2] using hle
 
 /-- Within and ambient first derivatives agree at interior points. -/
 theorem dWithin_eq_fderiv {n : ℕ} {Ω : Set (E n)} (hΩ : IsOpen Ω)
     (f : Scalar n) {x : E n} (hx : x ∈ Ω) :
     dWithin Ω f x = fderiv ℝ f x := by
-  sorry
+  exact fderivWithin_of_mem_nhds (mem_of_superset (hΩ.mem_nhds hx) subset_closure)
 
 /-- The within Laplacian agrees with the ordinary interior Laplacian. -/
 theorem lapWithin_eq_laplacian {n : ℕ} {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ) {f : Scalar n}
     (hf : C2Regular Ω f) {x : E n} (hx : x ∈ Ω) :
     lapWithin Ω f x = Δ f x := by
-  sorry
+  have hmem : closure Ω ∈ 𝓝 x :=
+    mem_of_superset (hΩ.isOpen.mem_nhds hx) subset_closure
+  have he : dWithin Ω f =ᶠ[𝓝 x] fderiv ℝ f := by
+    filter_upwards [hΩ.isOpen.mem_nhds hx] with y hy
+    exact dWithin_eq_fderiv hΩ.isOpen f hy
+  have h2 : d2Within Ω f x = fderiv ℝ (fderiv ℝ f) x := by
+    unfold d2Within
+    rw [fderivWithin_of_mem_nhds hmem]
+    exact he.fderiv_eq
+  rw [InnerProductSpace.laplacian_eq_iteratedFDeriv_orthonormalBasis f
+    (EuclideanSpace.basisFun (Fin n) ℝ)]
+  simp [lapWithin, h2, basisVector, iteratedFDeriv_two_apply]
 
 /-- Both within derivatives are independent of exterior values. -/
 theorem within_jets_congr {n : ℕ} {Ω : Set (E n)} {φ : Scalar n}
@@ -200,7 +244,12 @@ theorem within_jets_congr {n : ℕ} {Ω : Set (E n)} {φ : Scalar n}
     (hfg : EqOn f g (closure Ω)) :
     EqOn (dWithin Ω f) (dWithin Ω g) (closure Ω) ∧
       EqOn (d2Within Ω f) (d2Within Ω g) (closure Ω) := by
-  sorry
+  have h1 : EqOn (dWithin Ω f) (dWithin Ω g) (closure Ω) := by
+    intro x hx
+    exact fderivWithin_congr' (𝕜 := ℝ) hfg hx
+  refine ⟨h1, ?_⟩
+  intro x hx
+  exact fderivWithin_congr' (𝕜 := ℝ) h1 hx
 
 end
 
