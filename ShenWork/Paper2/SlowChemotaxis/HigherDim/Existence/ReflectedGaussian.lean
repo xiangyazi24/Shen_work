@@ -566,20 +566,6 @@ theorem modelGaussian_moments {n : ℕ} (hn : 0 < n)
       _ ≤ U + U := add_le_add hFi hGi
       _ = _ := by dsimp [U]; ring
 
-/-- P07: derivatives of the mass of a genuinely frozen kernel vanish.
-The matrix is held fixed throughout the differentiation. -/
-theorem modelGaussian_derivative_mass_zero {n : ℕ} (hn : 0 < n)
-    (k : Fin n) (boundary : Bool)
-    {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ)
-    {A : KernelMatrix n} (hA : MatrixElliptic lam Λ A)
-    (hblock : boundary = true → NormalMatrixBlock k A)
-    {p q : ℕ} (hpq0 : 0 < p + 2 * q) (hpq3 : p + 2 * q ≤ 3)
-    {t : ℝ} (ht : 0 < t) (ξ : E n) :
-    IntegrableOn (fun η => modelMixedJet k boundary p q A t ξ η)
-      (modelDomain k boundary) ∧
-    (∫ η in modelDomain k boundary, modelMixedJet k boundary p q A t ξ η) = 0 := by
-  sorry
-
 /-- The mass of a kernel whose matrix is frozen at the source point. It is not
 defined to be one and in general is not one. -/
 def sourceFrozenMass {n : ℕ} (k : Fin n) (boundary : Bool)
@@ -604,6 +590,313 @@ theorem sourceFrozenMass_derivative_formula {n : ℕ} (hn : 0 < n)
       ∫ η in modelDomain k boundary, modelMixedJet k boundary p q (A η) t ξ η := by
   sorry
 
+/-- P07: derivatives of the mass of a genuinely frozen kernel vanish.
+The matrix is held fixed throughout the differentiation. -/
+theorem modelGaussian_derivative_mass_zero {n : ℕ} (hn : 0 < n)
+    (k : Fin n) (boundary : Bool)
+    {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ)
+    {A : KernelMatrix n} (hA : MatrixElliptic lam Λ A)
+    (hblock : boundary = true → NormalMatrixBlock k A)
+    {p q : ℕ} (hpq0 : 0 < p + 2 * q) (hpq3 : p + 2 * q ≤ 3)
+    {t : ℝ} (ht : 0 < t) (ξ : E n) :
+    IntegrableOn (fun η => modelMixedJet k boundary p q A t ξ η)
+      (modelDomain k boundary) ∧
+    (∫ η in modelDomain k boundary, modelMixedJet k boundary p q A t ξ η) = 0 := by
+  obtain ⟨hi, he⟩ := sourceFrozenMass_derivative_formula hn k boundary hlam hlamΛ
+    (L := 0) le_rfl (fun _ => A) (fun _ => hA) (fun hb _ => hblock hb)
+    (fun _ _ => by simp) (p := p) (q := q) hpq3 ht ξ
+  refine ⟨hi, ?_⟩
+  rw [← he]
+  have hmass (s : ℝ) (hs : 0 < s) (z : E n) :
+      sourceFrozenMass k boundary (fun _ => A) s z = 1 :=
+    (modelGaussian_mass hn k boundary hlam hlamΛ hA hblock hs z).2
+  have hq : q = 0 ∨ q = 1 := by omega
+  rcases hq with rfl | rfl
+  · have hp : p ≠ 0 := by omega
+    simp only [iteratedDeriv_zero]
+    change iteratedFDeriv ℝ p (sourceFrozenMass k boundary (fun _ => A) t) ξ = 0
+    have hm : sourceFrozenMass k boundary (fun _ => A) t = fun _ : E n => (1 : ℝ) :=
+      funext (hmass t ht)
+    rw [hm]
+    simp only [iteratedFDeriv_const_of_ne hp, Pi.zero_apply]
+  · simp only [iteratedDeriv_one]
+    have hm : (fun z : E n =>
+        deriv (fun s : ℝ => sourceFrozenMass k boundary (fun _ => A) s z) t) =
+        fun _ : E n => (0 : ℝ) := by
+      funext z
+      have heq : (fun s : ℝ => sourceFrozenMass k boundary (fun _ => A) s z) =ᶠ[𝓝 t]
+          (fun _ => (1 : ℝ)) := by
+        filter_upwards [Ioi_mem_nhds ht] with s hs
+        exact hmass s hs z
+      rw [heq.deriv_eq, deriv_const]
+    rw [hm]
+    simp only [iteratedFDeriv_fun_zero, Pi.zero_apply]
+
+/-- An isotropic Gaussian is integrable for Euclidean volume, by the
+one-dimensional Gaussian integral and the product-volume identity. -/
+private theorem rg_radial_integrable {n : ℕ} {d : ℝ} (hd : 0 < d) :
+    Integrable (fun y : E n => Real.exp (-d * ‖y‖ ^ 2)) := by
+  let F : (Fin n → ℝ) → ℝ := fun y => ∏ i, Real.exp (-d * (y i) ^ 2)
+  have heq (y : E n) : Real.exp (-d * ‖y‖ ^ 2) = F (WithLp.ofLp y) := by
+    rw [EuclideanSpace.real_norm_sq_eq]
+    change Real.exp (-d * ∑ i, (y i) ^ 2) = ∏ i, Real.exp (-d * (y i) ^ 2)
+    rw [Finset.mul_sum, Real.exp_sum]
+  have hi : (∫ y : E n, Real.exp (-d * ‖y‖ ^ 2)) =
+      ∏ i : Fin n, Real.sqrt (Real.pi / d) := by
+    calc
+      _ = ∫ y : E n, F (WithLp.ofLp y) := integral_congr_ae (ae_of_all _ heq)
+      _ = ∫ y : Fin n → ℝ, F y :=
+        (EuclideanSpace.volume_preserving_symm_measurableEquiv_toLp (Fin n)).integral_comp' F
+      _ = _ := by
+        unfold F
+        rw [integral_fintype_prod_volume_eq_prod
+          (ι := Fin n) (E := fun _ => ℝ) (fun _ x => Real.exp (-d * x ^ 2))]
+        apply Finset.prod_congr rfl
+        intro i hi
+        exact integral_gaussian d
+  apply Integrable.of_integral_ne_zero
+  rw [hi]
+  exact ne_of_gt (Finset.prod_pos fun _ _ => Real.sqrt_pos.2 (div_pos Real.pi_pos hd))
+
+/-- All real powers between zero and two can be absorbed into half the
+Gaussian decay, with a constant independent of the exponent. -/
+private theorem rg_weight_envelope {d r ρ : ℝ} (hd : 0 < d) (hr : 0 ≤ r)
+    (hρ0 : 0 ≤ ρ) (hρ2 : ρ ≤ 2) :
+    r ^ ρ * Real.exp (-(2 * d) * r ^ 2) ≤
+      (1 + d⁻¹) * Real.exp (-d * r ^ 2) := by
+  have hp : r ^ ρ ≤ 1 + r ^ 2 := by
+    by_cases h : r ≤ 1
+    · have h1 : r ^ ρ ≤ 1 := by
+        simpa only [Real.rpow_zero] using
+          Real.rpow_le_rpow_of_exponent_ge' hr h (le_refl (0 : ℝ)) hρ0
+      linarith only [h1, sq_nonneg r]
+    · have h1 : r ^ ρ ≤ r ^ 2 := by
+        simpa only [Real.rpow_two] using
+          Real.rpow_le_rpow_of_exponent_le (le_of_lt (lt_of_not_ge h)) hρ2
+      linarith only [h1]
+  have hu : 0 ≤ d * r ^ 2 := mul_nonneg hd.le (sq_nonneg r)
+  have h1 : 1 ≤ Real.exp (d * r ^ 2) := Real.one_le_exp hu
+  have h2 : d * r ^ 2 ≤ Real.exp (d * r ^ 2) := by
+    linarith only [Real.add_one_le_exp (d * r ^ 2)]
+  have h3 : r ^ 2 ≤ d⁻¹ * Real.exp (d * r ^ 2) := by
+    calc
+      r ^ 2 = d⁻¹ * (d * r ^ 2) := by
+        rw [← mul_assoc, inv_mul_cancel₀ hd.ne', one_mul]
+      _ ≤ _ := mul_le_mul_of_nonneg_left h2 (inv_nonneg.mpr hd.le)
+  calc
+    _ ≤ (1 + r ^ 2) * Real.exp (-(2 * d) * r ^ 2) :=
+      mul_le_mul_of_nonneg_right hp (Real.exp_nonneg _)
+    _ ≤ (Real.exp (d * r ^ 2) + d⁻¹ * Real.exp (d * r ^ 2)) *
+        Real.exp (-(2 * d) * r ^ 2) :=
+      mul_le_mul_of_nonneg_right (add_le_add h1 h3) (Real.exp_nonneg _)
+    _ = (1 + d⁻¹) * (Real.exp (d * r ^ 2) *
+        Real.exp (-(2 * d) * r ^ 2)) := by ring
+    _ = _ := by
+      have he : d * r ^ 2 + -(2 * d) * r ^ 2 = -d * r ^ 2 := by ring
+      rw [← Real.exp_add, he]
+
+/-- The radial envelope for a second-order jet difference after one Lipschitz gain. -/
+private def rgCancelWeight {n : ℕ} (c t : ℝ) (z : E n) : ℝ :=
+  t ^ (-(n : ℝ) / 2 - 1) * ‖z‖ * Real.exp (-c * ‖z‖ ^ 2 / t)
+
+/-- The second-order cancellation envelope is nonnegative. -/
+private theorem rg_cancel_weight_nonneg {n : ℕ} (c : ℝ) {t : ℝ}
+    (ht : 0 < t) (z : E n) : 0 ≤ rgCancelWeight c t z := by
+  unfold rgCancelWeight
+  positivity
+
+/-- Parabolic scaling gives the integral of the radial cancellation envelope
+a uniform bound proportional to the inverse square root of time. -/
+private theorem rg_cancel_weight_mass {n : ℕ} {c : ℝ} (hc : 0 < c) :
+    ∃ K : ℝ, 0 < K ∧ ∀ t : ℝ, 0 < t →
+      Integrable (rgCancelWeight (n := n) c t) ∧
+      (∫ z : E n, rgCancelWeight c t z) ≤ K * t ^ (-(1 : ℝ) / 2) := by
+  let d : ℝ := c / 2
+  have hd : 0 < d := by dsimp only [d]; linarith only [hc]
+  have hd2 : 2 * d = c := by dsimp only [d]; ring
+  let g : E n → ℝ := fun y => ‖y‖ * Real.exp (-c * ‖y‖ ^ 2)
+  have hgc : Continuous g := by
+    dsimp only [g]
+    fun_prop
+  have hG : Integrable (fun y : E n => Real.exp (-d * ‖y‖ ^ 2)) :=
+    rg_radial_integrable hd
+  have hg : Integrable g := by
+    refine (hG.const_mul (1 + d⁻¹)).mono' hgc.aestronglyMeasurable ?_
+    refine ae_of_all _ fun y => ?_
+    change ‖‖y‖ * Real.exp (-c * ‖y‖ ^ 2)‖ ≤
+      (1 + d⁻¹) * Real.exp (-d * ‖y‖ ^ 2)
+    rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (norm_nonneg _) (Real.exp_nonneg _))]
+    simpa only [Real.rpow_one, hd2] using
+      rg_weight_envelope (ρ := 1) hd (norm_nonneg y) (by norm_num) (by norm_num)
+  let J : ℝ := ∫ y : E n, g y
+  have hJ : 0 ≤ J := integral_nonneg fun y =>
+    mul_nonneg (norm_nonneg y) (Real.exp_nonneg _)
+  refine ⟨J + 1, by linarith only [hJ], ?_⟩
+  intro t ht
+  let s : ℝ := Real.sqrt t
+  have hs : 0 < s := Real.sqrt_pos.2 ht
+  have hs2 : s ^ 2 = t := Real.sq_sqrt ht.le
+  let p : ℝ := -(n : ℝ) / 2 - 1
+  let f := rgCancelWeight (n := n) c t
+  have hscaled : (fun y : E n => f (s • y)) = fun y => (t ^ p * s) * g y := by
+    funext y
+    change t ^ p * ‖s • y‖ * Real.exp (-c * ‖s • y‖ ^ 2 / t) =
+      (t ^ p * s) * (‖y‖ * Real.exp (-c * ‖y‖ ^ 2))
+    rw [norm_smul, Real.norm_eq_abs, abs_of_pos hs]
+    have he : -c * (s * ‖y‖) ^ 2 / t = -c * ‖y‖ ^ 2 := by
+      rw [mul_pow, hs2]
+      field_simp [ht.ne'] <;> ring
+    rw [he]
+    ring
+  have hgi : Integrable (fun y : E n => f (s • y)) := by
+    rw [hscaled]
+    exact hg.const_mul _
+  have hfi : Integrable f :=
+    (integrable_comp_smul_iff (volume : Measure (E n)) f hs.ne').mp hgi
+  refine ⟨hfi, ?_⟩
+  have hscale : (∫ y : E n, f (s • y)) = (s ^ n)⁻¹ * ∫ z : E n, f z := by
+    simpa only [finrank_euclideanSpace_fin, smul_eq_mul] using
+      Measure.integral_comp_smul_of_nonneg (volume : Measure (E n)) f s (hR := hs.le)
+  have hpower : s ^ n * t ^ p * s = t ^ (-(1 : ℝ) / 2) := by
+    dsimp only [s]
+    rw [Real.sqrt_eq_rpow, ← Real.rpow_mul_natCast ht.le, ← Real.rpow_add ht,
+      ← Real.rpow_add ht]
+    congr 1
+    dsimp only [p]
+    ring
+  change (∫ z : E n, f z) ≤ (J + 1) * t ^ (-(1 : ℝ) / 2)
+  calc
+    _ = s ^ n * (∫ y : E n, f (s • y)) := by
+      rw [hscale, ← mul_assoc, mul_inv_cancel₀ (pow_ne_zero n hs.ne'), one_mul]
+    _ = s ^ n * ((t ^ p * s) * J) := by
+      rw [hscaled, integral_const_mul]
+    _ = (s ^ n * t ^ p * s) * J := by ring
+    _ = J * t ^ (-(1 : ℝ) / 2) := by rw [hpower, mul_comm]
+    _ ≤ _ := mul_le_mul_of_nonneg_right (by linarith) (Real.rpow_nonneg ht.le _)
+
+/-- A matrix difference between the source and the evaluation point contributes
+one displacement factor, also for the reflected displacement. -/
+private theorem rg_cancel_pointwise {n : ℕ} (hn : 0 < n)
+    (k : Fin n) (boundary : Bool) {lam Λ : ℝ}
+    (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) :
+    ∃ C c : ℝ, 0 < C ∧ 0 < c ∧
+      ∀ L : ℝ, 0 ≤ L → ∀ A : E n → KernelMatrix n,
+      (∀ z, MatrixElliptic lam Λ (A z)) →
+      (∀ x y, ‖A x - A y‖ ≤ L * ‖x - y‖) →
+      ∀ p q : ℕ, p + 2 * q = 2 →
+      ∀ t : ℝ, 0 < t →
+      ∀ ξ ∈ modelDomain k boundary, ∀ η ∈ modelDomain k boundary,
+        ‖modelMixedJet k boundary p q (A η) t ξ η -
+          modelMixedJet k boundary p q (A ξ) t ξ η‖ ≤
+          C * L * (rgCancelWeight c t (ξ - η) +
+            rgCancelWeight c t (ξ - coordinateReflection k η)) := by
+  obtain ⟨C, c, hC, hc, hD⟩ := gaussian_matrix_difference_majorant hn hlam hlamΛ
+  refine ⟨C, c, hC, hc, ?_⟩
+  intro L hL A hA hLip p q hpq t ht ξ hξ η hη
+  have hpq3 : p + 2 * q ≤ 3 := by omega
+  have hq : q ≤ 1 := by omega
+  have hpqR : (p : ℝ) + 2 * (q : ℝ) = 2 := by exact_mod_cast hpq
+  have hpow : -(n : ℝ) / 2 - (p : ℝ) / 2 - (q : ℝ) =
+      -(n : ℝ) / 2 - 1 := by linarith only [hpqR]
+  have hbound (z : E n) (hz : ‖ξ - η‖ ≤ ‖z‖) :
+      ‖gaussianMixedJet p q (A η) t z - gaussianMixedJet p q (A ξ) t z‖ ≤
+        C * L * rgCancelWeight c t z := by
+    have hmat : ‖A η - A ξ‖ ≤ L * ‖z‖ := by
+      calc
+        _ ≤ L * ‖η - ξ‖ := hLip η ξ
+        _ = L * ‖ξ - η‖ := by rw [norm_sub_rev η ξ]
+        _ ≤ _ := mul_le_mul_of_nonneg_left hz hL
+    have hb := hD (A η) (A ξ) (hA η) (hA ξ) p q hpq3 t ht z
+    rw [hpow] at hb
+    calc
+      _ ≤ C * ‖A η - A ξ‖ * t ^ (-(n : ℝ) / 2 - 1) *
+          Real.exp (-c * ‖z‖ ^ 2 / t) := hb
+      _ ≤ C * (L * ‖z‖) * t ^ (-(n : ℝ) / 2 - 1) *
+          Real.exp (-c * ‖z‖ ^ 2 / t) :=
+        mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hmat hC.le)
+            (Real.rpow_nonneg ht.le _)) (Real.exp_nonneg _)
+      _ = _ := by unfold rgCancelWeight; ring
+  have hfirst := hbound (ξ - η) le_rfl
+  rw [rg_model_jet hn k boundary hlam hlamΛ (hA η) ht p q hq ξ η,
+    rg_model_jet hn k boundary hlam hlamΛ (hA ξ) ht p q hq ξ η]
+  by_cases hb : boundary = true
+  · simp only [if_pos hb]
+    have hξ' : ξ ∈ coordinateHalfSpace k := by
+      simpa only [modelDomain, if_pos hb] using hξ
+    have hη' : η ∈ coordinateHalfSpace k := by
+      simpa only [modelDomain, if_pos hb] using hη
+    have hsecond := hbound (ξ - coordinateReflection k η)
+      (distance_le_reflected_distance k hξ' hη')
+    rw [add_sub_add_comm]
+    calc
+      _ ≤ _ + _ := norm_add_le _ _
+      _ ≤ C * L * rgCancelWeight c t (ξ - η) +
+          C * L * rgCancelWeight c t (ξ - coordinateReflection k η) :=
+        add_le_add hfirst hsecond
+      _ = _ := by ring
+  · simp only [if_neg hb]
+    exact hfirst.trans (mul_le_mul_of_nonneg_left
+      (le_add_of_nonneg_right (rg_cancel_weight_nonneg c ht (ξ - coordinateReflection k η)))
+      (mul_nonneg hC.le hL))
+
+/-- The integral of the second-order jet difference is bounded by the two
+translated radial envelopes, each with the same whole-space integral. -/
+private theorem rg_cancel_difference_integral {n : ℕ} (hn : 0 < n)
+    (k : Fin n) (boundary : Bool) {lam Λ : ℝ}
+    (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) :
+    ∃ B : ℝ, 0 < B ∧
+      ∀ L : ℝ, 0 ≤ L → ∀ A : E n → KernelMatrix n,
+      (∀ z, MatrixElliptic lam Λ (A z)) →
+      (∀ x y, ‖A x - A y‖ ≤ L * ‖x - y‖) →
+      ∀ p q : ℕ, p + 2 * q = 2 →
+      ∀ t : ℝ, 0 < t → ∀ ξ ∈ modelDomain k boundary,
+        ‖∫ η in modelDomain k boundary,
+          modelMixedJet k boundary p q (A η) t ξ η -
+            modelMixedJet k boundary p q (A ξ) t ξ η‖ ≤
+          B * L * t ^ (-(1 : ℝ) / 2) := by
+  obtain ⟨C, c, hC, hc, hP⟩ := rg_cancel_pointwise hn k boundary hlam hlamΛ
+  obtain ⟨K, hK, hW⟩ := rg_cancel_weight_mass (n := n) hc
+  refine ⟨2 * C * K, by positivity, ?_⟩
+  intro L hL A hA hLip p q hpq t ht ξ hξ
+  obtain ⟨hWi, hWm⟩ := hW t ht
+  let W := rgCancelWeight (n := n) c t
+  let F : E n → ℝ := fun η => W (ξ - η)
+  let R := rgReflection k
+  let G : E n → ℝ := fun η => F (R η)
+  have hF : Integrable F := hWi.comp_sub_left ξ
+  have hFi : (∫ η, F η) ≤ K * t ^ (-(1 : ℝ) / 2) := by
+    change (∫ η, W (ξ - η)) ≤ _
+    rw [integral_sub_left_eq_self W volume ξ]
+    exact hWm
+  have hG : Integrable G := (MeasureTheory.integrable_comp R F).mpr hF
+  have hGi : (∫ η, G η) ≤ K * t ^ (-(1 : ℝ) / 2) := by
+    change (∫ η, F (R η)) ≤ _
+    rw [MeasureTheory.integral_comp R F]
+    exact hFi
+  have hS : MeasurableSet (modelDomain k boundary) := by
+    by_cases hb : boundary = true
+    · simpa only [modelDomain, if_pos hb] using rg_half_measurable k
+    · simp [modelDomain, hb]
+  have hFG : Integrable (fun η => C * L * (F η + G η)) :=
+    (hF.add hG).const_mul (C * L)
+  have hFG0 (η : E n) : 0 ≤ C * L * (F η + G η) :=
+    mul_nonneg (mul_nonneg hC.le hL)
+      (add_nonneg (rg_cancel_weight_nonneg c ht (ξ - η))
+        (rg_cancel_weight_nonneg c ht (ξ - R η)))
+  calc
+    _ ≤ ∫ η in modelDomain k boundary, C * L * (F η + G η) :=
+      norm_integral_le_of_norm_le hFG.integrableOn
+        (ae_restrict_of_forall_mem hS fun η hη =>
+          hP L hL A hA hLip p q hpq t ht ξ hξ η hη)
+    _ ≤ ∫ η, C * L * (F η + G η) :=
+      setIntegral_le_integral hFG (ae_of_all _ hFG0)
+    _ = C * L * ((∫ η, F η) + ∫ η, G η) := by
+      rw [integral_const_mul, integral_add hF hG]
+    _ ≤ C * L * (K * t ^ (-(1 : ℝ) / 2) + K * t ^ (-(1 : ℝ) / 2)) :=
+      mul_le_mul_of_nonneg_left (add_le_add hFi hGi) (mul_nonneg hC.le hL)
+    _ = _ := by ring
+
 /-- P07: comparing the source-frozen matrix with the matrix at the evaluation
 point gains one spatial power. This is the residual mass cancellation estimate. -/
 theorem sourceFrozenMass_second_order_cancellation {n : ℕ} (hn : 0 < n)
@@ -620,7 +913,36 @@ theorem sourceFrozenMass_second_order_cancellation {n : ℕ} (hn : 0 < n)
         ‖iteratedFDeriv ℝ 2 (sourceFrozenMass k boundary A t) ξ‖ +
           |deriv (fun s : ℝ => sourceFrozenMass k boundary A s ξ) t| ≤
             C * L * t ^ (-(1 : ℝ) / 2) := by
-  sorry
+  obtain ⟨B, hB, hdiff⟩ := rg_cancel_difference_integral hn k boundary hlam hlamΛ
+  refine ⟨2 * B, by positivity, ?_⟩
+  intro L hL A hA hblock hLip t ht ξ hξ
+  have hbound (p q : ℕ) (hpq : p + 2 * q = 2) :
+      ‖iteratedFDeriv ℝ p
+        (fun z : E n =>
+          iteratedDeriv q (fun s : ℝ => sourceFrozenMass k boundary A s z) t) ξ‖ ≤
+        B * L * t ^ (-(1 : ℝ) / 2) := by
+    have hpq0 : 0 < p + 2 * q := by omega
+    have hpq3 : p + 2 * q ≤ 3 := by omega
+    obtain ⟨hi, he⟩ := sourceFrozenMass_derivative_formula hn k boundary hlam hlamΛ
+      hL A hA hblock hLip (p := p) (q := q) hpq3 ht ξ
+    obtain ⟨hi0, he0⟩ := modelGaussian_derivative_mass_zero hn k boundary hlam hlamΛ
+      (hA ξ) (fun hb => hblock hb ξ) (p := p) (q := q) hpq0 hpq3 ht ξ
+    have hsub :
+        (∫ η in modelDomain k boundary, modelMixedJet k boundary p q (A η) t ξ η) =
+        ∫ η in modelDomain k boundary,
+          modelMixedJet k boundary p q (A η) t ξ η -
+            modelMixedJet k boundary p q (A ξ) t ξ η := by
+      rw [integral_sub hi hi0, he0, sub_zero]
+    rw [he, hsub]
+    exact hdiff L hL A hA hLip p q hpq t ht ξ hξ
+  have hspace := hbound 2 0 (by norm_num)
+  have htime := hbound 0 1 (by norm_num)
+  simp only [iteratedDeriv_zero] at hspace
+  simp only [iteratedDeriv_one, norm_iteratedFDeriv_zero, Real.norm_eq_abs] at htime
+  calc
+    _ ≤ B * L * t ^ (-(1 : ℝ) / 2) + B * L * t ^ (-(1 : ℝ) / 2) :=
+      add_le_add hspace htime
+    _ = _ := by ring
 
 end
 
