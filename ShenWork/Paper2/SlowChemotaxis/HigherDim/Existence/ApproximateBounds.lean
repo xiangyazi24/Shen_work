@@ -60,7 +60,7 @@ theorem approxOp_holder_initial_bound (hn : 0 < n)
       ContinuousOn f (closure Ω) → HolderFinite Ω η f →
         supNorm Ω (fun x => approxOp A a t f x - f x) ≤
           C * t ^ (η / 2) * holderNorm Ω η f := by
-  sorry
+  exact approxOp_holder_initial_estimate hn hΩ A a hη0 hη1
 
 /-- The residual of the approximate heat equation. -/
 def errorOp (A : NormalAtlas Ω φ k)
