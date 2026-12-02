@@ -1179,24 +1179,6 @@ theorem evolution_first_upgrade
         dsimp only [C, X]
         nlinarith only [norm_nonneg h, hB, mul_nonneg hK hB, mul_nonneg hJ (norm_nonneg h)]
 
-/-- H06: spatial Hölder continuity makes the derivative integral genuinely
-Bochner integrable and gives continuous second spatial derivatives. -/
-theorem evolution_classical_upgrade
-    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
-    (H : NeumannHeat Ω φ)
-    {a a' b θ : ℝ} (haa' : a < a') (ha'b : a' < b)
-    (hθ0 : 0 < θ) (hθ1 : θ < 1)
-    (h : KFun Ω) (F : ℝ → KFun Ω)
-    (hFc : ContinuousOn F (Icc a b))
-    (hFθ : HolderTimeContinuous Ω θ (Icc a b) F) :
-    (∀ t ∈ Ioc a b,
-      IntegrableOn (fun s => H.dt (t - s) (F s)) (Ioo a t)) ∧
-    C2TimeContinuous Ω (Icc a' b) (evolutionFrom H a h F) ∧
-    ContinuousOn (evolutionDerivative H a h F) (Ioc a b) ∧
-    ∀ t ∈ Icc a' b,
-      NeumannBC Ω φ (ambient Ω (evolutionFrom H a h F t)) := by
-  sorry
-
 /-- Continuous bounded-interval forcing is integrable against the heat family. -/
 private lemma dh_cont_integrable (H : NeumannHeat Ω φ)
     {F : ℝ → KFun Ω} {a b t : ℝ}
@@ -1458,87 +1440,6 @@ private lemma dh_sup_nonneg {Y : Type*} [NormedAddCommGroup Y] (f : E n → Y) :
     0 ≤ supNorm Ω f := by
   unfold supNorm normValues
   exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
-
-/-- H06: the moving-endpoint differentiation formula, with a one-sided
-interpretation at the terminal endpoint. -/
-theorem evolution_hasDerivWithinAt
-    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
-    (H : NeumannHeat Ω φ)
-    {a b θ : ℝ} (hab : a < b) (hθ0 : 0 < θ) (hθ1 : θ < 1)
-    (h : KFun Ω) (F : ℝ → KFun Ω)
-    (hFc : ContinuousOn F (Icc a b))
-    (hFθ : HolderTimeContinuous Ω θ (Icc a b) F) :
-    ∀ t ∈ Ioc a b,
-      HasDerivWithinAt (evolutionFrom H a h F)
-        (evolutionDerivative H a h F t) (Icc a b) t := by
-  intro t ht
-  let c : ℝ := (a + t) / 2
-  have hac : a < c := by
-    dsimp only [c]
-    linarith only [ht.1]
-  have hct : c < t := by
-    dsimp only [c]
-    linarith only [ht.1]
-  have hcb : c < b := hct.trans_le ht.2
-  obtain ⟨hi, hC2, hDc, _⟩ :=
-    evolution_classical_upgrade hn hΩ H hac hcb hθ0 hθ1 h F hFc hFθ
-  let U : ℝ → KFun Ω := evolutionFrom H a h F
-  let D : ℝ → KFun Ω := evolutionDerivative H a h F
-  have hDcont : ContinuousOn D (Icc c b) :=
-    hDc.mono (fun _ hs => ⟨hac.trans_le hs.1, hs.2⟩)
-  have hUcont : ContinuousOn U (Icc c b) := by
-    intro v hv
-    rw [Metric.continuousWithinAt_iff]
-    intro ε hε
-    obtain ⟨δ, hδ, hbound⟩ :=
-      Metric.tendsto_nhdsWithin_nhds.mp (hC2.2 v hv) ε hε
-    refine ⟨δ, hδ, ?_⟩
-    intro s hs hdist
-    have hbnd := hbound hs hdist
-    rw [Real.dist_eq, sub_zero] at hbnd
-    have hnorm : ‖U s - U v‖ ≤ c2Norm Ω (ambient Ω (U s - U v)) := by
-      rw [← (supNorm_ambient Ω (U s - U v)).2]
-      unfold c2Norm c1Norm
-      linarith only [dh_sup_nonneg (Ω := Ω) (dWithin Ω (ambient Ω (U s - U v))),
-        dh_sup_nonneg (Ω := Ω) (d2Within Ω (ambient Ω (U s - U v)))]
-    rw [dist_eq_norm]
-    exact hnorm.trans_lt ((le_abs_self _).trans_lt hbnd)
-  -- Clamp the continuous derivative to obtain a globally continuous integrand.
-  let P : ℝ → ℝ := fun x => max c (min b x)
-  have hP : Continuous P := continuous_const.max (continuous_const.min continuous_id)
-  have hPmem (x : ℝ) : P x ∈ Icc c b :=
-    ⟨le_max_left _ _, max_le hcb.le (min_le_left _ _)⟩
-  let De : ℝ → KFun Ω := fun x => D (P x)
-  have hDe : Continuous De := by
-    apply continuousOn_univ.mp
-    exact hDcont.comp hP.continuousOn (fun x _ => hPmem x)
-  have hDeq (x : ℝ) (hx : x ∈ Icc c b) : De x = D x := by
-    dsimp only [De, P]
-    rw [min_eq_right hx.2, max_eq_right hx.1]
-  have hR (x : ℝ) (hx : x ∈ Ioo c b) :
-      HasDerivWithinAt U (De x) (Ioi x) x := by
-    rw [hDeq x ⟨hx.1.le, hx.2.le⟩]
-    exact dh_evolution_right_deriv H (hac.trans hx.1) hx.2 h hFc
-      (hi x ⟨hac.trans hx.1, hx.2.le⟩)
-  have hprim (v : ℝ) (hv : v ∈ Icc c b) :
-      U v = U c + ∫ x in c..v, De x := by
-    have he := intervalIntegral.integral_eq_sub_of_hasDeriv_right_of_le hv.1
-      (hUcont.mono (fun _ hx => ⟨hx.1, hx.2.trans hv.2⟩))
-      (fun x hx => hR x ⟨hx.1, hx.2.trans_le hv.2⟩)
-      (hDe.intervalIntegrable c v)
-    rw [he]
-    abel
-  have hp : HasDerivAt (fun v => U c + ∫ x in c..v, De x) (D t) t := by
-    have hd := (hDe.integral_hasStrictDerivAt c t).hasDerivAt
-    simpa only [zero_add, hDeq t ⟨hct.le, ht.2⟩] using
-      (hasDerivAt_const t (U c)).add hd
-  have hw : HasDerivWithinAt U (D t) (Icc c b) t :=
-    hp.hasDerivWithinAt.congr_of_mem hprim ⟨hct.le, ht.2⟩
-  apply hw.mono_of_mem_nhdsWithin
-  have hnear : Ioi c ∈ 𝓝[Icc a b] t :=
-    mem_nhdsWithin_of_mem_nhds (Ioi_mem_nhds hct)
-  filter_upwards [self_mem_nhdsWithin, hnear] with x hx hx'
-  exact ⟨(show c < x from hx').le, hx.2⟩
 
 /-- The zero ambient representative commutes with subtraction. -/
 private lemma dh_ambient_sub (f g : KFun Ω) :
@@ -1919,6 +1820,763 @@ private lemma dh_ambient_cont (f : KFun Ω) : ContinuousOn (ambient Ω f) (closu
     exact ambient_apply f x.property
   rw [he]
   exact f.continuous
+
+/-- A bounded-continuous second jet on the closed domain. -/
+private abbrev dh_SecondTrace (Ω : Set (E n)) :=
+  BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] (E n →L[ℝ] ℝ))
+
+/-- The first-jet pair with its second derivative appended. -/
+private abbrev dh_SecondPair (Ω : Set (E n)) := dh_FirstPair Ω × dh_SecondTrace Ω
+
+/-- The second-jet graph retains the Neumann condition in its first component. -/
+private def dh_secondGraph (Ω : Set (E n)) (φ : E n → ℝ) : Set (dh_SecondPair Ω) :=
+  {p | p.1 ∈ dh_firstGraph Ω φ ∧ C2Regular Ω (ambient Ω p.1.1) ∧
+    ∀ x : ↥(closure Ω), p.2 x = d2Within Ω (ambient Ω p.1.1) x}
+
+/-- Package the two derivative traces of a classical function. -/
+private def dh_secondPair (hΩ : IsSmoothBoundedDomain Ω φ) (f : KFun Ω)
+    (hf : C2Regular Ω (ambient Ω f)) : dh_SecondPair Ω := by
+  refine (dh_firstPair hΩ f (c2_controls_c1 hΩ hf).1,
+    { toFun := fun x => d2Within Ω (ambient Ω f) x
+      continuous_toFun := ?_
+      map_bounded' := ?_ })
+  · have h1 : ContDiffOn ℝ 1 (dWithin Ω (ambient Ω f)) (closure Ω) :=
+      hf.1.fderivWithin (uniqueDiffOn_closure hΩ) (by norm_num)
+    exact continuousOn_iff_continuous_restrict.mp
+      (h1.continuousOn_fderivWithin (uniqueDiffOn_closure hΩ) le_rfl)
+  · refine ⟨2 * supNorm Ω (d2Within Ω (ambient Ω f)), ?_⟩
+    intro x y
+    calc
+      dist _ _ ≤ ‖d2Within Ω (ambient Ω f) x‖ +
+          ‖d2Within Ω (ambient Ω f) y‖ := dist_le_norm_add_norm _ _
+      _ ≤ _ := by
+        linarith only [dh_norm_le_sup hf.2.2.2 x.property,
+          dh_norm_le_sup hf.2.2.2 y.property]
+
+/-- The canonical second-jet pair lies in the graph. -/
+private lemma dh_secondPair_mem (hΩ : IsSmoothBoundedDomain Ω φ) {f : KFun Ω}
+    (hf : C2Regular Ω (ambient Ω f)) (hb : NeumannBC Ω φ (ambient Ω f)) :
+    dh_secondPair hΩ f hf ∈ dh_secondGraph Ω φ :=
+  ⟨dh_firstPair_mem hΩ (c2_controls_c1 hΩ hf).1 hb, hf, fun _ => rfl⟩
+
+/-- The second-jet graph is stable under addition. -/
+private lemma dh_secondGraph_add (hΩ : IsSmoothBoundedDomain Ω φ)
+    {p q : dh_SecondPair Ω} (hp : p ∈ dh_secondGraph Ω φ)
+    (hq : q ∈ dh_secondGraph Ω φ) : p + q ∈ dh_secondGraph Ω φ := by
+  have hfirst : (p + q).1 ∈ dh_firstGraph Ω φ := dh_firstGraph_add hΩ hp.1 hq.1
+  have he : ambient Ω ((p + q).1.1) = ambient Ω p.1.1 + ambient Ω q.1.1 := by
+    classical
+    funext x
+    by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+  have hc : ContDiffOn ℝ 2 (ambient Ω ((p + q).1.1)) (closure Ω) := by
+    rw [he]
+    exact hp.2.1.1.add hq.2.1.1
+  have hd : EqOn (dWithin Ω (ambient Ω ((p + q).1.1)))
+      (dWithin Ω (ambient Ω p.1.1) + dWithin Ω (ambient Ω q.1.1)) (closure Ω) := by
+    intro x hx
+    let y : ↥(closure Ω) := ⟨x, hx⟩
+    have h := hfirst.2.2 y
+    change p.1.2 y + q.1.2 y = dWithin Ω (ambient Ω ((p + q).1.1)) x at h
+    rw [hp.1.2.2 y, hq.1.2.2 y] at h
+    exact h.symm
+  have hu := uniqueDiffOn_closure hΩ
+  have hp' : ContDiffOn ℝ 1 (dWithin Ω (ambient Ω p.1.1)) (closure Ω) :=
+    hp.2.1.1.fderivWithin hu (by norm_num)
+  have hq' : ContDiffOn ℝ 1 (dWithin Ω (ambient Ω q.1.1)) (closure Ω) :=
+    hq.2.1.1.fderivWithin hu (by norm_num)
+  refine ⟨hfirst, c2Regular_of_contDiffOn hΩ hc, ?_⟩
+  intro x
+  change p.2 x + q.2 x = fderivWithin ℝ
+    (dWithin Ω (ambient Ω ((p + q).1.1))) (closure Ω) x
+  rw [hp.2.2 x, hq.2.2 x, fderivWithin_congr' hd x.property]
+  exact (fderivWithin_add (hu x x.property)
+    (hp'.differentiableOn (by norm_num) x x.property)
+    (hq'.differentiableOn (by norm_num) x x.property)).symm
+
+/-- The second-jet graph is stable under scalar multiplication. -/
+private lemma dh_secondGraph_smul (hΩ : IsSmoothBoundedDomain Ω φ)
+    (c : ℝ) {p : dh_SecondPair Ω} (hp : p ∈ dh_secondGraph Ω φ) :
+    c • p ∈ dh_secondGraph Ω φ := by
+  have hfirst : (c • p).1 ∈ dh_firstGraph Ω φ := dh_firstGraph_smul hΩ c hp.1
+  have he : ambient Ω ((c • p).1.1) = c • ambient Ω p.1.1 := by
+    classical
+    funext x
+    by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+  have hc : ContDiffOn ℝ 2 (ambient Ω ((c • p).1.1)) (closure Ω) := by
+    rw [he]
+    exact contDiffOn_const.smul hp.2.1.1
+  have hd : EqOn (dWithin Ω (ambient Ω ((c • p).1.1)))
+      (c • dWithin Ω (ambient Ω p.1.1)) (closure Ω) := by
+    intro x hx
+    let y : ↥(closure Ω) := ⟨x, hx⟩
+    have h := hfirst.2.2 y
+    change c • p.1.2 y = dWithin Ω (ambient Ω ((c • p).1.1)) x at h
+    rw [hp.1.2.2 y] at h
+    exact h.symm
+  have hu := uniqueDiffOn_closure hΩ
+  have hp' : ContDiffOn ℝ 1 (dWithin Ω (ambient Ω p.1.1)) (closure Ω) :=
+    hp.2.1.1.fderivWithin hu (by norm_num)
+  refine ⟨hfirst, c2Regular_of_contDiffOn hΩ hc, ?_⟩
+  intro x
+  change c • p.2 x = fderivWithin ℝ
+    (dWithin Ω (ambient Ω ((c • p).1.1))) (closure Ω) x
+  rw [hp.2.2 x, fderivWithin_congr' hd x.property]
+  exact (fderivWithin_const_smul (hu x x.property)
+    (hp'.differentiableOn (by norm_num) x x.property) c).symm
+
+/-- Linearity implies convexity of the second-jet graph. -/
+private lemma dh_secondGraph_convex (hΩ : IsSmoothBoundedDomain Ω φ) :
+    Convex ℝ (dh_secondGraph Ω φ) := by
+  intro p hp q hq c d _ _ _
+  exact dh_secondGraph_add hΩ (dh_secondGraph_smul hΩ c hp) (dh_secondGraph_smul hΩ d hq)
+
+/-- The product distance and the concrete C² distance control one another. -/
+private lemma dh_secondGraph_dist (hΩ : IsSmoothBoundedDomain Ω φ)
+    {p q : dh_SecondPair Ω} (hp : p ∈ dh_secondGraph Ω φ)
+    (hq : q ∈ dh_secondGraph Ω φ) :
+    c2Norm Ω (ambient Ω (p.1.1 - q.1.1)) ≤ 3 * dist p q ∧
+      dist p q ≤ c2Norm Ω (ambient Ω (p.1.1 - q.1.1)) := by
+  obtain ⟨hreg, _, hd⟩ := dh_sub_jets hΩ hp.2.1 hq.2.1
+  have hpoint (x : ↥(closure Ω)) :
+      (p.2 - q.2) x = d2Within Ω (ambient Ω (p.1.1 - q.1.1)) x := by
+    change p.2 x - q.2 x = _
+    rw [hp.2.2 x, hq.2.2 x, hd x.property] <;> rfl
+  have hsup : supNorm Ω (d2Within Ω (ambient Ω (p.1.1 - q.1.1))) = ‖p.2 - q.2‖ := by
+    apply le_antisymm
+    · apply dh_sup_le (norm_nonneg _)
+      intro x hx
+      rw [← hpoint (⟨x, hx⟩ : ↥(closure Ω))]
+      exact BoundedContinuousFunction.norm_coe_le_norm _ _
+    · apply (BoundedContinuousFunction.norm_le (dh_sup_nonneg _)).2
+      intro x
+      rw [hpoint x]
+      exact dh_norm_le_sup hreg.2.2.2 x.property
+  obtain ⟨h1, h2⟩ := dh_firstGraph_dist hΩ hp.1 hq.1
+  rw [dist_eq_norm] at h1 h2
+  rw [c2Norm, hsup, dist_eq_norm, Prod.norm_def]
+  change c1Norm Ω (ambient Ω (p.1.1 - q.1.1)) + ‖p.2 - q.2‖ ≤
+      3 * max ‖p.1 - q.1‖ ‖p.2 - q.2‖ ∧
+    max ‖p.1 - q.1‖ ‖p.2 - q.2‖ ≤
+      c1Norm Ω (ambient Ω (p.1.1 - q.1.1)) + ‖p.2 - q.2‖
+  refine ⟨?_, max_le (h2.trans (le_add_of_nonneg_right (norm_nonneg _)))
+    (le_add_of_nonneg_left ((norm_nonneg _).trans h2))⟩
+  linarith only [h1, le_max_left ‖p.1 - q.1‖ ‖p.2 - q.2‖,
+    le_max_right ‖p.1 - q.1‖ ‖p.2 - q.2‖]
+
+set_option maxHeartbeats 1500000 in
+-- The sequential closedness proof elaborates distances in the nested jet product.
+/-- Completeness of the C² norm and closure of the Neumann condition
+make the second-jet graph closed in the product of Banach spaces. -/
+private lemma dh_secondGraph_closed (hΩ : IsSmoothBoundedDomain Ω φ) :
+    IsClosed (dh_secondGraph Ω φ) := by
+  apply isClosed_of_closure_subset
+  intro p hp
+  obtain ⟨u, hu, hlim⟩ := mem_closure_iff_seq_limit.mp hp
+  let f : ℕ → KFun Ω := fun j => (u j).1.1
+  have hf (j : ℕ) : C2Regular Ω (ambient Ω (f j)) := (hu j).2.1
+  have hC : CauchyFor (fun v w => c2Norm Ω (ambient Ω (v - w))) f := by
+    intro ε hε
+    obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp hlim (ε / 6) (by positivity)
+    refine ⟨N, ?_⟩
+    intro i hi j hj
+    have htri := dist_triangle (u i) p (u j)
+    rw [dist_comm p (u j)] at htri
+    have hb := (dh_secondGraph_dist hΩ (hu i) (hu j)).1
+    change c2Norm Ω (ambient Ω (f i - f j)) ≤ 3 * dist (u i) (u j) at hb
+    linarith only [hb, htri, hN i hi, hN j hj]
+  obtain ⟨g, hg, hconv⟩ := c2_complete hΩ hf hC
+  have hconv1 : ConvergesFor (fun v w => c1Norm Ω (ambient Ω (v - w))) f g := by
+    intro ε hε
+    obtain ⟨N, hN⟩ := hconv ε hε
+    refine ⟨N, ?_⟩
+    intro j hj
+    exact (c2_controls_c1 hΩ (dh_sub_jets hΩ (hf j) hg).1).2.trans_lt (hN j hj)
+  have hbc := neumann_closed_c1 hΩ (fun j => (c2_controls_c1 hΩ (hf j)).1)
+    (c2_controls_c1 hΩ hg).1 (fun j => (hu j).1.2.1) hconv1
+  let q := dh_secondPair hΩ g hg
+  have hq : q ∈ dh_secondGraph Ω φ := dh_secondPair_mem hΩ hg hbc
+  have hlim' : Tendsto u atTop (𝓝 q) := by
+    apply Metric.tendsto_atTop.mpr
+    intro ε hε
+    obtain ⟨N, hN⟩ := hconv ε hε
+    refine ⟨N, ?_⟩
+    intro j hj
+    exact (dh_secondGraph_dist hΩ (hu j) hq).2.trans_lt (hN j hj)
+  have hpq : p = q := by
+    apply eq_of_forall_dist_le
+    intro ε hε
+    obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp hlim (ε / 2) (by positivity)
+    obtain ⟨M, hM⟩ := Metric.tendsto_atTop.mp hlim' (ε / 2) (by positivity)
+    have hNp := hN (max N M) (le_max_left N M)
+    have hMq := hM (max N M) (le_max_right N M)
+    have htri := dist_triangle p (u (max N M)) q
+    rw [dist_comm p (u (max N M))] at htri
+    linarith only [htri, hNp, hMq]
+  rw [hpq]
+  exact hq
+
+/-- The heat family lifted into the closed second-jet graph. -/
+private def dh_secondHeat (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    (r : ℝ) (f : KFun Ω) : dh_SecondPair Ω :=
+  if hr : 0 < r then dh_secondPair hΩ (H.op r f) ((H.spec.classical f).1 r hr)
+  else 0
+
+/-- At a positive lag the heat lift belongs to the graph. -/
+private lemma dh_secondHeat_mem (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {r : ℝ} (hr : 0 < r) (f : KFun Ω) :
+    dh_secondHeat hΩ H r f ∈ dh_secondGraph Ω φ := by
+  simp only [dh_secondHeat, dif_pos hr]
+  exact dh_secondPair_mem hΩ _ (H.spec.neumann r hr f)
+
+/-- The value coordinate of the heat lift is the heat output itself. -/
+private lemma dh_secondHeat_fst (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {r : ℝ} (hr : 0 < r) (f : KFun Ω) :
+    (dh_secondHeat hΩ H r f).1.1 = H.op r f := by
+  simp only [dh_secondHeat, dif_pos hr]
+  rfl
+
+/-- The value coordinate uniquely determines an element of the second-jet graph. -/
+private lemma dh_secondGraph_eq (hΩ : IsSmoothBoundedDomain Ω φ)
+    {p q : dh_SecondPair Ω} (hp : p ∈ dh_secondGraph Ω φ)
+    (hq : q ∈ dh_secondGraph Ω φ) (he : p.1.1 = q.1.1) : p = q := by
+  apply Prod.ext (dh_firstGraph_eq hΩ hp.1 hq.1 he)
+  apply BoundedContinuousFunction.ext
+  intro x
+  rw [hp.2.2 x, hq.2.2 x, he]
+
+/-- A fixed positive heat lag acts continuously into the second-jet product. -/
+private lemma dh_secondHeat_lip (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (H : NeumannHeat Ω φ) {r : ℝ} (hr : r ∈ Ioc (0 : ℝ) 1) :
+    Continuous (dh_secondHeat hΩ H r) := by
+  obtain ⟨C, hC, hbasic⟩ := heat_basic_estimates hn hΩ H
+  let L := C * r ^ (-1 : ℝ)
+  have hL : 0 ≤ L := mul_nonneg hC.le (Real.rpow_nonneg hr.1.le _)
+  have hLip : LipschitzWith ⟨L, hL⟩ (dh_secondHeat hΩ H r) := by
+    apply LipschitzWith.of_dist_le_mul
+    intro f g
+    have hb := (dh_secondGraph_dist hΩ
+      (dh_secondHeat_mem hΩ H hr.1 f) (dh_secondHeat_mem hΩ H hr.1 g)).2
+    rw [dh_secondHeat_fst hΩ H hr.1 f, dh_secondHeat_fst hΩ H hr.1 g, ← map_sub] at hb
+    calc
+      _ ≤ c2Norm Ω (ambient Ω (H.op r (f - g))) := hb
+      _ ≤ c2Norm Ω (ambient Ω (H.op r (f - g))) + ‖H.dt r (f - g)‖ :=
+        le_add_of_nonneg_right (norm_nonneg _)
+      _ ≤ C * r ^ (-1 : ℝ) * ‖f - g‖ := (hbasic r hr (f - g)).2
+      _ = L * dist f g := by rw [dist_eq_norm]
+  exact hLip.continuous
+
+set_option maxHeartbeats 1000000 in
+-- The component norm bounds elaborate in a nested jet product.
+set_option synthInstance.maxHeartbeats 200000 in
+-- The second trace takes values in a space of continuous linear maps into continuous linear maps.
+/-- The norm of the heat lift is bounded by the concrete C² norm. -/
+private lemma dh_secondHeat_norm (hΩ : IsSmoothBoundedDomain Ω φ)
+    (H : NeumannHeat Ω φ) {r : ℝ} (hr : 0 < r) (f : KFun Ω) :
+    ‖dh_secondHeat hΩ H r f‖ ≤ c2Norm Ω (ambient Ω (H.op r f)) := by
+  let p := dh_secondHeat hΩ H r f
+  have hp : p ∈ dh_secondGraph Ω φ := dh_secondHeat_mem hΩ H hr f
+  let K := c2Norm Ω (ambient Ω p.1.1)
+  have hK : 0 ≤ K := by
+    dsimp only [K, c2Norm, c1Norm]
+    exact add_nonneg (add_nonneg (dh_sup_nonneg _) (dh_sup_nonneg _)) (dh_sup_nonneg _)
+  have h0 : ‖p.1.1‖ ≤ K := by
+    apply (BoundedContinuousFunction.norm_le hK).2
+    intro x
+    simpa only [ambient_apply p.1.1 x.property] using
+      (dh_point_jets hp.2.1 x.property).1
+  have h1 : ‖p.1.2‖ ≤ K := by
+    apply (BoundedContinuousFunction.norm_le hK).2
+    intro x
+    rw [hp.1.2.2 x]
+    exact (dh_point_jets hp.2.1 x.property).2.1
+  have h2 : ‖p.2‖ ≤ K := by
+    apply (BoundedContinuousFunction.norm_le hK).2
+    intro x
+    rw [hp.2.2 x]
+    exact (dh_point_jets hp.2.1 x.property).2.2
+  have h01 : ‖p.1‖ ≤ K := by
+    rw [Prod.norm_def]
+    exact max_le h0 h1
+  have hb : ‖p‖ ≤ K := by
+    rw [Prod.norm_def]
+    exact max_le h01 h2
+  have hv : p.1.1 = H.op r f := dh_secondHeat_fst hΩ H hr f
+  change ‖p‖ ≤ c2Norm Ω (ambient Ω (H.op r f))
+  rw [← hv]
+  exact hb
+
+open scoped BigOperators in
+/-- Hölder continuity in time gives a bounded spatial Hölder norm on a compact interval. -/
+private lemma dh_holder_uniform {a b θ : ℝ} {F : ℝ → KFun Ω}
+    (hFθ : HolderTimeContinuous Ω θ (Icc a b) F) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ s ∈ Icc a b, holderNorm Ω θ (ambient Ω (F s)) ≤ B := by
+  classical
+  let W (s : ℝ) := holderNorm Ω θ (ambient Ω (F s))
+  have hW (s : ℝ) (hs : s ∈ Icc a b) : 0 ≤ W s := by
+    dsimp only [W, holderNorm]
+    exact add_nonneg (dh_sup_nonneg _) (le_csSup (hFθ.1 s hs) (Set.mem_insert 0 _))
+  have hlocal (t : ↥(Icc a b)) : ∃ δ : ℝ, 0 < δ ∧
+      ∀ s ∈ Icc a b, dist s (t : ℝ) < δ → W s ≤ 1 + W t := by
+    obtain ⟨δ, hδ, hclose⟩ :=
+      Metric.tendsto_nhdsWithin_nhds.mp (hFθ.2 t t.property) 1 zero_lt_one
+    refine ⟨δ, hδ, ?_⟩
+    intro s hs hd
+    have h := hclose hs hd
+    rw [Real.dist_eq, sub_zero] at h
+    have htri := dh_holder_triangle (hFθ.1 s hs) (hFθ.1 t t.property)
+    change W s ≤ holderNorm Ω θ (ambient Ω (F s - F t)) + W t at htri
+    linarith only [htri, (le_abs_self _).trans_lt h]
+  choose δ hδ hclose using hlocal
+  have hcover : Icc a b ⊆ ⋃ t : ↥(Icc a b), Metric.ball (t : ℝ) (δ t) := by
+    intro s hs
+    exact mem_iUnion.mpr ⟨⟨s, hs⟩, Metric.mem_ball_self (hδ ⟨s, hs⟩)⟩
+  obtain ⟨J, hJ⟩ := isCompact_Icc.elim_finite_subcover
+    (fun t : ↥(Icc a b) => Metric.ball (t : ℝ) (δ t)) (fun _ => Metric.isOpen_ball) hcover
+  let B := ∑ t ∈ J, (1 + W t)
+  have hb (t : ↥(Icc a b)) : 0 ≤ 1 + W t :=
+    add_nonneg zero_le_one (hW t t.property)
+  refine ⟨B, Finset.sum_nonneg (fun t _ => hb t), ?_⟩
+  intro s hs
+  have hmem := hJ hs
+  simp only [mem_iUnion] at hmem
+  obtain ⟨t, ht, hst⟩ := hmem
+  exact (hclose t s hs (Metric.mem_ball.mp hst)).trans
+    (Finset.single_le_sum (fun j _ => hb j) ht)
+
+/-- A single all-positive-lag estimate controls both the spatial second jet
+and the time derivative for spatially Hölder data. -/
+private lemma dh_second_holder_all (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (H : NeumannHeat Ω φ) {θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ < 1) :
+    ∃ C : ℝ, 0 < C ∧ ∀ r : ℝ, 0 < r → ∀ f : KFun Ω,
+      HolderFinite Ω θ (ambient Ω f) →
+      c2Norm Ω (ambient Ω (H.op r f)) + ‖H.dt r f‖ ≤
+        C * (1 + r ^ (-(1 - θ / 2))) * holderNorm Ω θ (ambient Ω f) := by
+  obtain ⟨C₀, hC₀, hsmall⟩ := heat_holder_second_estimate hn hΩ H hθ0 hθ1
+  obtain ⟨C₁, hC₁, hlarge⟩ := heat_large_time_estimates hn hΩ H hθ0 hθ1
+  refine ⟨C₀ + C₁, add_pos hC₀ hC₁, ?_⟩
+  intro r hr f hf
+  let W := holderNorm Ω θ (ambient Ω f)
+  have hWf : ‖f‖ ≤ W := by
+    unfold W holderNorm
+    rw [(supNorm_ambient Ω f).2]
+    exact le_add_of_nonneg_right (le_csSup hf (Set.mem_insert 0 _))
+  have hW : 0 ≤ W := (norm_nonneg _).trans hWf
+  have hp : 0 ≤ r ^ (-(1 - θ / 2)) := Real.rpow_nonneg hr.le _
+  by_cases h : r ≤ 1
+  · have he : -1 + θ / 2 = -(1 - θ / 2) := by ring
+    have hb := hsmall r ⟨hr, h⟩ f hf
+    rw [he] at hb
+    exact hb.trans (mul_le_mul_of_nonneg_right
+      (mul_le_mul (le_add_of_nonneg_right hC₁.le)
+        (le_add_of_nonneg_left zero_le_one) hp (add_nonneg hC₀.le hC₁.le)) hW)
+  · obtain ⟨hfin, hb⟩ := hlarge r (le_of_not_ge h) f
+    have hnon : 0 ≤ c1HolderNorm Ω θ (ambient Ω (H.op r f)) := by
+      unfold c1HolderNorm c1Norm
+      exact add_nonneg (add_nonneg (dh_sup_nonneg _) (dh_sup_nonneg _))
+        (le_csSup hfin (Set.mem_insert 0 _))
+    calc
+      _ ≤ c2Norm Ω (ambient Ω (H.op r f)) + ‖H.dt r f‖ +
+          c1HolderNorm Ω θ (ambient Ω (H.op r f)) := le_add_of_nonneg_right hnon
+      _ ≤ C₁ * ‖f‖ := hb
+      _ ≤ C₁ * W := mul_le_mul_of_nonneg_left hWf hC₁.le
+      _ ≤ _ := mul_le_mul_of_nonneg_right
+        (calc
+          C₁ = C₁ * 1 := (mul_one _).symm
+          _ ≤ (C₀ + C₁) * (1 + r ^ (-(1 - θ / 2))) :=
+            mul_le_mul (le_add_of_nonneg_left hC₀.le)
+              (le_add_of_nonneg_right hp) zero_le_one (add_nonneg hC₀.le hC₁.le)) hW
+
+/-- The second-jet lift depends continuously on positive lag and the varying input. -/
+private lemma dh_secondHeat_cont {X : Type*} [TopologicalSpace X]
+    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {S : Set X} {r : X → ℝ} {f : X → KFun Ω}
+    (hr : ContinuousOn r S) (hf : ContinuousOn f S) (hp : ∀ x ∈ S, 0 < r x) :
+    ContinuousOn (fun x => dh_secondHeat hΩ H (r x) (f x)) S := by
+  intro x hx
+  let d := min 1 (r x / 2)
+  have hd : 0 < d := lt_min zero_lt_one (by linarith only [hp x hx])
+  have hd1 : d ≤ 1 := min_le_left _ _
+  have hdx : d < r x :=
+    (min_le_right (1 : ℝ) (r x / 2)).trans_lt (by linarith only [hp x hx])
+  let V : Set X := S ∩ {y | d < r y}
+  have hVx : x ∈ V := ⟨hx, hdx⟩
+  have hrt : Tendsto r (𝓝[S] x) (𝓝 (r x)) := hr x hx
+  have hnear : {y | d < r y} ∈ 𝓝[S] x := hrt (Ioi_mem_nhds hdx)
+  have hV : V ∈ 𝓝[S] x := inter_mem self_mem_nhdsWithin hnear
+  have hsub : V ⊆ S := inter_subset_left
+  have hrV : ContinuousOn r V := hr.mono hsub
+  have hlag : ContinuousOn (fun y => r y - d) V := hrV.sub continuousOn_const
+  have hmaps : MapsTo (fun y => r y - d) V (Ioi (0 : ℝ)) := by
+    intro y hy
+    have hdy : d < r y := hy.2
+    exact sub_pos.mpr hdy
+  have hOc : ContinuousOn (fun y => H.op (r y - d)) V :=
+    H.spec.norm_continuous.comp' hlag hmaps
+  have hc : ContinuousOn (fun y => H.op (r y - d) (f y)) V :=
+    hOc.clm_apply (hf.mono hsub)
+  have hloc : ContinuousOn (fun y => dh_secondHeat hΩ H (r y) (f y)) V := by
+    apply ((dh_secondHeat_lip hn hΩ H ⟨hd, hd1⟩).comp_continuousOn hc).congr
+    intro y hy
+    have hdy : d < r y := hy.2
+    have hry : 0 < r y := hd.trans hdy
+    change dh_secondHeat hΩ H (r y) (f y) =
+      dh_secondHeat hΩ H d (H.op (r y - d) (f y))
+    apply dh_secondGraph_eq hΩ (dh_secondHeat_mem hΩ H hry (f y))
+      (dh_secondHeat_mem hΩ H hd (H.op (r y - d) (f y)))
+    rw [dh_secondHeat_fst hΩ H hry, dh_secondHeat_fst hΩ H hd]
+    have he : d + (r y - d) = r y := by ring
+    calc
+      H.op (r y) (f y) = H.op (d + (r y - d)) (f y) := by rw [he]
+      _ = H.op d (H.op (r y - d) (f y)) := by
+        rw [H.spec.add d (r y - d) hd.le (sub_nonneg.mpr hdy.le),
+          ContinuousLinearMap.comp_apply]
+  exact (hloc x hVx).mono_of_mem_nhdsWithin hV
+
+set_option maxHeartbeats 2500000 in
+set_option synthInstance.maxHeartbeats 300000 in
+/-- On every closed positive-time window the spatial and time jet integrals
+are continuous, using the same integrable majorant on the rescaled interval. -/
+private lemma dh_classical_window
+    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {a a' b θ : ℝ} (haa' : a < a') (ha'b : a' < b)
+    (hθ0 : 0 < θ) (hθ1 : θ < 1)
+    (h : KFun Ω) (F : ℝ → KFun Ω)
+    (hFc : ContinuousOn F (Icc a b))
+    (hFθ : HolderTimeContinuous Ω θ (Icc a b) F) :
+    (∀ t ∈ Icc a' b, IntegrableOn (fun s => H.dt (t - s) (F s)) (Ioo a t)) ∧
+      C2TimeContinuous Ω (Icc a' b) (evolutionFrom H a h F) ∧
+      ContinuousOn (evolutionDerivative H a h F) (Icc a' b) ∧
+      ∀ t ∈ Icc a' b, NeumannBC Ω φ (ambient Ω (evolutionFrom H a h F t)) := by
+  letI : SecondCountableTopologyEither ℝ (dh_SecondPair Ω) :=
+    ⟨Or.inl (inferInstance : SecondCountableTopology ℝ)⟩
+  letI : CompleteSpace (BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ)) :=
+    BoundedContinuousFunction.instCompleteSpace
+  letI : CompleteSpace (dh_SecondTrace Ω) := BoundedContinuousFunction.instCompleteSpace
+  letI : CompleteSpace (dh_SecondPair Ω) := inferInstance
+  obtain ⟨C, hC, hheat⟩ := dh_second_holder_all hn hΩ H hθ0 hθ1
+  obtain ⟨B, hB, hFb⟩ := dh_holder_uniform hFθ
+  let p : ℝ := 1 - θ / 2
+  let d := a' - a
+  let T := b - a
+  let S := Ioo (0 : ℝ) 1
+  let I := Icc a' b
+  have hd : 0 < d := sub_pos.mpr haa'
+  have hT : 0 < T := sub_pos.mpr (haa'.trans ha'b)
+  have hp0 : 0 ≤ p := by dsimp only [p]; linarith only [hθ1]
+  have hp1 : p < 1 := by dsimp only [p]; linarith only [hθ0]
+  have hdt (t : ℝ) (ht : t ∈ I) : d ≤ t - a ∧ t - a ≤ T :=
+    ⟨sub_le_sub_right ht.1 _, sub_le_sub_right ht.2 _⟩
+  have htpos (t : ℝ) (ht : t ∈ I) : 0 < t - a := hd.trans_le (hdt t ht).1
+  have hpoint (r : ℝ) (hr : 0 < r) (s : ℝ) (hs : s ∈ Icc a b) :
+      ‖dh_secondHeat hΩ H r (F s)‖ ≤ C * (1 + r ^ (-p)) * B ∧
+      ‖H.dt r (F s)‖ ≤ C * (1 + r ^ (-p)) * B := by
+    have hb := (hheat r hr (F s) (hFθ.1 s hs)).trans
+      (mul_le_mul_of_nonneg_left (hFb s hs)
+        (mul_nonneg hC.le (add_nonneg zero_le_one (Real.rpow_nonneg hr.le _))))
+    have hnon : 0 ≤ c2Norm Ω (ambient Ω (H.op r (F s))) := by
+      unfold c2Norm c1Norm
+      exact add_nonneg (add_nonneg (dh_sup_nonneg _) (dh_sup_nonneg _)) (dh_sup_nonneg _)
+    exact ⟨(dh_secondHeat_norm hΩ H hr (F s)).trans
+      ((le_add_of_nonneg_right (norm_nonneg _)).trans hb),
+      (le_add_of_nonneg_left hnon).trans hb⟩
+  have hi (t : ℝ) (ht : t ∈ I) :
+      IntegrableOn (fun s => H.dt (t - s) (F s)) (Ioo a t) := by
+    have hat := sub_pos.mp (htpos t ht)
+    have hpow : IntervalIntegrable (fun s : ℝ => (t - s) ^ (-p)) volume a t := by
+      have h : IntervalIntegrable (fun u : ℝ => u ^ (-p)) volume (t - t) (t - a) :=
+        ShenWork.PDE.rpow_neg_intervalIntegrable hp1
+      simpa only [sub_sub_cancel] using (h.comp_sub_left t).symm
+    have hc : IntervalIntegrable (fun _ : ℝ => (1 : ℝ)) volume a t :=
+      intervalIntegrable_const
+    have hMi : IntegrableOn (fun s : ℝ => C * (1 + (t - s) ^ (-p)) * B)
+        (Ioo a t) volume :=
+      (intervalIntegrable_iff_integrableOn_Ioo_of_le hat.le).mp
+        (((hc.add hpow).const_mul C).mul_const B)
+    have hDc : ContinuousOn (fun s : ℝ => H.dt (t - s) (F s)) (Ioo a t) :=
+      (H.spec.dt_continuous.comp' (continuous_const.sub continuous_id).continuousOn
+        (fun _ hs => sub_pos.mpr hs.2)).clm_apply
+          (hFc.mono (fun _ hs => ⟨hs.1.le, hs.2.le.trans ht.2⟩))
+    exact hMi.mono' (hDc.aestronglyMeasurable measurableSet_Ioo)
+      (ae_restrict_of_forall_mem measurableSet_Ioo fun s hs =>
+        (hpoint (t - s) (sub_pos.mpr hs.2) s ⟨hs.1.le, hs.2.le.trans ht.2⟩).2)
+  let v (t u : ℝ) := a + (t - a) * u
+  let r (t u : ℝ) := t - v t u
+  have hsrc (t : ℝ) (ht : t ∈ I) (u : ℝ) (hu : u ∈ S) :
+      v t u ∈ Icc a b ∧ 0 < r t u := by
+    have ht0 := htpos t ht
+    have hlt : (t - a) * u < t - a := by
+      simpa only [mul_one] using mul_lt_mul_of_pos_left hu.2 ht0
+    dsimp only [v, r]
+    exact ⟨⟨by linarith only [mul_pos ht0 hu.1], by linarith only [hlt, ht.2]⟩,
+      by linarith only [hlt]⟩
+  let W (u : ℝ) := C * (1 + d ^ (-p) * (1 - u) ^ (-p))
+  let M (u : ℝ) := T * (W u * B)
+  have hW (u : ℝ) (hu : u ∈ S) : 0 ≤ W u :=
+    mul_nonneg hC.le (add_nonneg zero_le_one (mul_nonneg
+      (Real.rpow_nonneg hd.le _) (Real.rpow_nonneg (sub_nonneg.mpr hu.2.le) _)))
+  have hMi : IntegrableOn M S volume := by
+    have hpw : IntegrableOn (fun u : ℝ => (1 - u) ^ (-p)) S volume := by
+      have hβ := singularBeta_scaling (p := p) (q := 0) hp0 hp1
+        (by norm_num) (by norm_num) zero_lt_one
+      simpa only [neg_zero, Real.rpow_zero, mul_one] using hβ.1
+    have hc : IntegrableOn (fun _ : ℝ => (1 : ℝ)) S volume :=
+      (intervalIntegrable_iff_integrableOn_Ioo_of_le zero_le_one).mp intervalIntegrable_const
+    exact ((((hc.add (hpw.const_mul (d ^ (-p)))).const_mul C).mul_const B).const_mul T)
+  let G (t u : ℝ) := (t - a) • dh_secondHeat hΩ H (r t u) (F (v t u))
+  let D (t u : ℝ) := (t - a) • H.dt (r t u) (F (v t u))
+  have hcontrol (t : ℝ) (ht : t ∈ I) (u : ℝ) (hu : u ∈ S) :
+      ‖G t u‖ ≤ M u ∧ ‖D t u‖ ≤ M u := by
+    obtain ⟨hv, hr⟩ := hsrc t ht u hu
+    have hrd : d * (1 - u) ≤ r t u := by
+      have he : r t u = (t - a) * (1 - u) := by dsimp only [r, v]; ring
+      rw [he]
+      exact mul_le_mul_of_nonneg_right (hdt t ht).1 (sub_nonneg.mpr hu.2.le)
+    have hpow : (r t u) ^ (-p) ≤ d ^ (-p) * (1 - u) ^ (-p) := by
+      rw [← Real.mul_rpow hd.le (sub_nonneg.mpr hu.2.le)]
+      exact Real.rpow_le_rpow_of_nonpos (mul_pos hd (sub_pos.mpr hu.2))
+        hrd (neg_nonpos.mpr hp0)
+    have hbound : C * (1 + (r t u) ^ (-p)) * B ≤ W u * B :=
+      mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left (add_le_add (le_refl (1 : ℝ)) hpow) hC.le) hB
+    have hscale : (t - a) * (W u * B) ≤ M u :=
+      mul_le_mul_of_nonneg_right (hdt t ht).2 (mul_nonneg (hW u hu) hB)
+    obtain ⟨hg, hD⟩ := hpoint (r t u) hr (v t u) hv
+    dsimp only [G, D]
+    simp only [norm_smul, Real.norm_of_nonneg (htpos t ht).le]
+    exact ⟨(mul_le_mul_of_nonneg_left (hg.trans hbound) (htpos t ht).le).trans hscale,
+      (mul_le_mul_of_nonneg_left (hD.trans hbound) (htpos t ht).le).trans hscale⟩
+  have hGc (t : ℝ) (ht : t ∈ I) : ContinuousOn (G t) S := by
+    apply continuousOn_const.smul
+    apply dh_secondHeat_cont hn hΩ H
+    · dsimp only [r, v]
+      fun_prop
+    · exact hFc.comp' (by dsimp only [v]; fun_prop)
+        (fun u hu => (hsrc t ht u hu).1)
+    · exact fun u hu => (hsrc t ht u hu).2
+  have hGtc (u : ℝ) (hu : u ∈ S) : ContinuousOn (fun t => G t u) I := by
+    apply (continuous_id.sub continuous_const).continuousOn.smul
+    apply dh_secondHeat_cont hn hΩ H
+    · dsimp only [r, v]
+      fun_prop
+    · exact hFc.comp' (by dsimp only [v]; fun_prop)
+        (fun t ht => (hsrc t ht u hu).1)
+    · exact fun t ht => (hsrc t ht u hu).2
+  have hDc (t : ℝ) (ht : t ∈ I) : ContinuousOn (D t) S := by
+    apply continuousOn_const.smul
+    exact (H.spec.dt_continuous.comp' (by dsimp only [r, v]; fun_prop)
+      (fun u hu => (hsrc t ht u hu).2)).clm_apply
+        (hFc.comp' (by dsimp only [v]; fun_prop) (fun u hu => (hsrc t ht u hu).1))
+  have hDtc (u : ℝ) (hu : u ∈ S) : ContinuousOn (fun t => D t u) I := by
+    apply (continuous_id.sub continuous_const).continuousOn.smul
+    exact (H.spec.dt_continuous.comp' (by dsimp only [r, v]; fun_prop)
+      (fun t ht => (hsrc t ht u hu).2)).clm_apply
+        (hFc.comp' (by dsimp only [v]; fun_prop) (fun t ht => (hsrc t ht u hu).1))
+  let Q (t : ℝ) : dh_SecondPair Ω := ∫ u in S, G t u
+  let R (t : ℝ) : KFun Ω := ∫ u in S, D t u
+  have hGi (t : ℝ) (ht : t ∈ I) : IntegrableOn (G t) S volume :=
+    hMi.mono' ((hGc t ht).aestronglyMeasurable measurableSet_Ioo)
+      (ae_restrict_of_forall_mem measurableSet_Ioo fun u hu => (hcontrol t ht u hu).1)
+  have hQc : ContinuousOn Q I :=
+    continuousOn_of_dominated
+      (fun t ht => (hGc t ht).aestronglyMeasurable measurableSet_Ioo)
+      (fun t ht => ae_restrict_of_forall_mem measurableSet_Ioo
+        (fun u hu => (hcontrol t ht u hu).1))
+      hMi (ae_restrict_of_forall_mem measurableSet_Ioo hGtc)
+  have hRc : ContinuousOn R I :=
+    continuousOn_of_dominated
+      (fun t ht => (hDc t ht).aestronglyMeasurable measurableSet_Ioo)
+      (fun t ht => ae_restrict_of_forall_mem measurableSet_Ioo
+        (fun u hu => (hcontrol t ht u hu).2))
+      hMi (ae_restrict_of_forall_mem measurableSet_Ioo hDtc)
+  have hQmem (t : ℝ) (ht : t ∈ I) : Q t ∈ dh_secondGraph Ω φ := by
+    letI : IsProbabilityMeasure (volume.restrict S) := ⟨by
+      rw [Measure.restrict_apply_univ]
+      simp [S, Real.volume_Ioo]⟩
+    have hae : ∀ᵐ u ∂(volume.restrict S), G t u ∈ dh_secondGraph Ω φ := by
+      refine ae_restrict_of_forall_mem measurableSet_Ioo ?_
+      intro u hu
+      exact dh_secondGraph_smul hΩ (t - a)
+        (dh_secondHeat_mem hΩ H (hsrc t ht u hu).2 (F (v t u)))
+    exact (dh_secondGraph_convex hΩ).integral_mem (dh_secondGraph_closed hΩ) hae (hGi t ht)
+  let L : dh_SecondPair Ω →L[ℝ] KFun Ω :=
+    (ContinuousLinearMap.fst ℝ (KFun Ω)
+      (BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ))).comp
+        (ContinuousLinearMap.fst ℝ (dh_FirstPair Ω) (dh_SecondTrace Ω))
+  have hQval (t : ℝ) (ht : t ∈ I) : (Q t).1.1 = duhamelFrom H a F t := by
+    change L (∫ u in S, G t u) = _
+    calc
+      _ = ∫ u in S, L (G t u) := (L.integral_comp_comm (hGi t ht)).symm
+      _ = ∫ u in S, (t - a) • H.op (r t u) (F (v t u)) := by
+        apply setIntegral_congr_fun measurableSet_Ioo
+        intro u hu
+        change (t - a) • (dh_secondHeat hΩ H (r t u) (F (v t u))).1.1 = _
+        rw [dh_secondHeat_fst hΩ H (hsrc t ht u hu).2]
+      _ = (t - a) • (∫ u in S, H.op (r t u) (F (v t u))) := integral_smul _ _
+      _ = _ := (dh_affine_rescale (fun s => H.op (t - s) (F s))
+        (sub_pos.mp (htpos t ht))).symm
+  have hRval (t : ℝ) (ht : t ∈ I) :
+      R t = ∫ s in Ioo a t, H.dt (t - s) (F s) := by
+    dsimp only [R, D]
+    rw [integral_smul]
+    exact (dh_affine_rescale (fun s => H.dt (t - s) (F s))
+      (sub_pos.mp (htpos t ht))).symm
+  let P (t : ℝ) := dh_secondHeat hΩ H (t - a) h + Q t
+  have hPc : ContinuousOn P I :=
+    (dh_secondHeat_cont hn hΩ H (continuous_id.sub continuous_const).continuousOn
+      continuousOn_const htpos).add hQc
+  have hPmem (t : ℝ) (ht : t ∈ I) : P t ∈ dh_secondGraph Ω φ :=
+    dh_secondGraph_add hΩ (dh_secondHeat_mem hΩ H (htpos t ht) h) (hQmem t ht)
+  have hPval (t : ℝ) (ht : t ∈ I) : (P t).1.1 = evolutionFrom H a h F t := by
+    change (dh_secondHeat hΩ H (t - a) h).1.1 + (Q t).1.1 = _
+    rw [dh_secondHeat_fst hΩ H (htpos t ht), hQval t ht]
+    rfl
+  refine ⟨hi, ⟨?_, ?_⟩, ?_, ?_⟩
+  · intro t ht
+    rw [← hPval t ht]
+    exact (hPmem t ht).2.1
+  · intro t ht
+    have hl := tendsto_iff_norm_sub_tendsto_zero.mp (hPc t ht)
+    have hlim : Tendsto (fun s => 3 * ‖P s - P t‖) (𝓝[I] t) (𝓝 0) := by
+      simpa only [mul_zero] using tendsto_const_nhds.mul hl
+    apply squeeze_zero' (Eventually.of_forall fun s =>
+      add_nonneg (add_nonneg (dh_sup_nonneg _) (dh_sup_nonneg _)) (dh_sup_nonneg _)) ?_ hlim
+    filter_upwards [self_mem_nhdsWithin] with s hs
+    have hb := (dh_secondGraph_dist hΩ (hPmem s hs) (hPmem t ht)).1
+    rw [hPval s hs, hPval t ht, dist_eq_norm] at hb
+    exact hb
+  · have hc : ContinuousOn (fun t => H.dt (t - a) h) I :=
+      (H.spec.dt_continuous.comp' (continuous_id.sub continuous_const).continuousOn
+        htpos).clm_apply continuousOn_const
+    apply ((hc.add (hFc.mono (fun _ ht => ⟨haa'.le.trans ht.1, ht.2⟩))).add hRc).congr
+    intro t ht
+    change evolutionDerivative H a h F t = H.dt (t - a) h + F t + R t
+    rw [hRval t ht, evolutionDerivative]
+  · intro t ht
+    rw [← hPval t ht]
+    exact (hPmem t ht).1.2.1
+
+set_option maxHeartbeats 1500000 in
+-- Passing from compact windows to the full time interval uses the second-jet estimates.
+/-- H06: spatial Hölder continuity makes the derivative integral genuinely
+Bochner integrable and gives continuous second spatial derivatives. -/
+theorem evolution_classical_upgrade
+    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (H : NeumannHeat Ω φ)
+    {a a' b θ : ℝ} (haa' : a < a') (ha'b : a' < b)
+    (hθ0 : 0 < θ) (hθ1 : θ < 1)
+    (h : KFun Ω) (F : ℝ → KFun Ω)
+    (hFc : ContinuousOn F (Icc a b))
+    (hFθ : HolderTimeContinuous Ω θ (Icc a b) F) :
+    (∀ t ∈ Ioc a b,
+      IntegrableOn (fun s => H.dt (t - s) (F s)) (Ioo a t)) ∧
+    C2TimeContinuous Ω (Icc a' b) (evolutionFrom H a h F) ∧
+    ContinuousOn (evolutionDerivative H a h F) (Ioc a b) ∧
+    ∀ t ∈ Icc a' b,
+      NeumannBC Ω φ (ambient Ω (evolutionFrom H a h F t)) := by
+  obtain ⟨_, hC2, _, hbc⟩ :=
+    dh_classical_window hn hΩ H haa' ha'b hθ0 hθ1 h F hFc hFθ
+  have hlocal (t : ℝ) (ht : t ∈ Ioc a b) :
+      let c := (a + t) / 2
+      IntegrableOn (fun s => H.dt (t - s) (F s)) (Ioo a t) ∧
+        ContinuousOn (evolutionDerivative H a h F) (Icc c b) := by
+    dsimp only
+    let c := (a + t) / 2
+    have hac : a < c := by dsimp only [c]; linarith only [ht.1]
+    have hct : c < t := by dsimp only [c]; linarith only [ht.1]
+    obtain ⟨hi, _, hc, _⟩ :=
+      dh_classical_window hn hΩ H hac (hct.trans_le ht.2) hθ0 hθ1 h F hFc hFθ
+    exact ⟨hi t ⟨hct.le, ht.2⟩, hc⟩
+  refine ⟨fun t ht => (hlocal t ht).1, hC2, ?_, hbc⟩
+  intro t ht
+  let c := (a + t) / 2
+  have hct : c < t := by dsimp only [c]; linarith only [ht.1]
+  have hc : ContinuousOn (evolutionDerivative H a h F) (Icc c b) := (hlocal t ht).2
+  apply (hc t ⟨hct.le, ht.2⟩).mono_of_mem_nhdsWithin
+  have hnear : Ioi c ∈ 𝓝[Ioc a b] t :=
+    mem_nhdsWithin_of_mem_nhds (Ioi_mem_nhds hct)
+  filter_upwards [self_mem_nhdsWithin, hnear] with s hs hs'
+  exact ⟨(show c < s from hs').le, hs.2⟩
+
+/-- H06: the moving-endpoint differentiation formula, with a one-sided
+interpretation at the terminal endpoint. -/
+theorem evolution_hasDerivWithinAt
+    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (H : NeumannHeat Ω φ)
+    {a b θ : ℝ} (hab : a < b) (hθ0 : 0 < θ) (hθ1 : θ < 1)
+    (h : KFun Ω) (F : ℝ → KFun Ω)
+    (hFc : ContinuousOn F (Icc a b))
+    (hFθ : HolderTimeContinuous Ω θ (Icc a b) F) :
+    ∀ t ∈ Ioc a b,
+      HasDerivWithinAt (evolutionFrom H a h F)
+        (evolutionDerivative H a h F t) (Icc a b) t := by
+  intro t ht
+  let c : ℝ := (a + t) / 2
+  have hac : a < c := by
+    dsimp only [c]
+    linarith only [ht.1]
+  have hct : c < t := by
+    dsimp only [c]
+    linarith only [ht.1]
+  have hcb : c < b := hct.trans_le ht.2
+  obtain ⟨hi, hC2, hDc, _⟩ :=
+    evolution_classical_upgrade hn hΩ H hac hcb hθ0 hθ1 h F hFc hFθ
+  let U : ℝ → KFun Ω := evolutionFrom H a h F
+  let D : ℝ → KFun Ω := evolutionDerivative H a h F
+  have hDcont : ContinuousOn D (Icc c b) :=
+    hDc.mono (fun _ hs => ⟨hac.trans_le hs.1, hs.2⟩)
+  have hUcont : ContinuousOn U (Icc c b) := by
+    intro v hv
+    rw [Metric.continuousWithinAt_iff]
+    intro ε hε
+    obtain ⟨δ, hδ, hbound⟩ :=
+      Metric.tendsto_nhdsWithin_nhds.mp (hC2.2 v hv) ε hε
+    refine ⟨δ, hδ, ?_⟩
+    intro s hs hdist
+    have hbnd := hbound hs hdist
+    rw [Real.dist_eq, sub_zero] at hbnd
+    have hnorm : ‖U s - U v‖ ≤ c2Norm Ω (ambient Ω (U s - U v)) := by
+      rw [← (supNorm_ambient Ω (U s - U v)).2]
+      unfold c2Norm c1Norm
+      linarith only [dh_sup_nonneg (Ω := Ω) (dWithin Ω (ambient Ω (U s - U v))),
+        dh_sup_nonneg (Ω := Ω) (d2Within Ω (ambient Ω (U s - U v)))]
+    rw [dist_eq_norm]
+    exact hnorm.trans_lt ((le_abs_self _).trans_lt hbnd)
+  -- Clamp the continuous derivative to obtain a globally continuous integrand.
+  let P : ℝ → ℝ := fun x => max c (min b x)
+  have hP : Continuous P := continuous_const.max (continuous_const.min continuous_id)
+  have hPmem (x : ℝ) : P x ∈ Icc c b :=
+    ⟨le_max_left _ _, max_le hcb.le (min_le_left _ _)⟩
+  let De : ℝ → KFun Ω := fun x => D (P x)
+  have hDe : Continuous De := by
+    apply continuousOn_univ.mp
+    exact hDcont.comp hP.continuousOn (fun x _ => hPmem x)
+  have hDeq (x : ℝ) (hx : x ∈ Icc c b) : De x = D x := by
+    dsimp only [De, P]
+    rw [min_eq_right hx.2, max_eq_right hx.1]
+  have hR (x : ℝ) (hx : x ∈ Ioo c b) :
+      HasDerivWithinAt U (De x) (Ioi x) x := by
+    rw [hDeq x ⟨hx.1.le, hx.2.le⟩]
+    exact dh_evolution_right_deriv H (hac.trans hx.1) hx.2 h hFc
+      (hi x ⟨hac.trans hx.1, hx.2.le⟩)
+  have hprim (v : ℝ) (hv : v ∈ Icc c b) :
+      U v = U c + ∫ x in c..v, De x := by
+    have he := intervalIntegral.integral_eq_sub_of_hasDeriv_right_of_le hv.1
+      (hUcont.mono (fun _ hx => ⟨hx.1, hx.2.trans hv.2⟩))
+      (fun x hx => hR x ⟨hx.1, hx.2.trans_le hv.2⟩)
+      (hDe.intervalIntegrable c v)
+    rw [he]
+    abel
+  have hp : HasDerivAt (fun v => U c + ∫ x in c..v, De x) (D t) t := by
+    have hd := (hDe.integral_hasStrictDerivAt c t).hasDerivAt
+    simpa only [zero_add, hDeq t ⟨hct.le, ht.2⟩] using
+      (hasDerivAt_const t (U c)).add hd
+  have hw : HasDerivWithinAt U (D t) (Icc c b) t :=
+    hp.hasDerivWithinAt.congr_of_mem hprim ⟨hct.le, ht.2⟩
+  apply hw.mono_of_mem_nhdsWithin
+  have hnear : Ioi c ∈ 𝓝[Icc a b] t :=
+    mem_nhdsWithin_of_mem_nhds (Ioi_mem_nhds hct)
+  filter_upwards [self_mem_nhdsWithin, hnear] with x hx hx'
+  exact ⟨(show c < x from hx').le, hx.2⟩
 
 /-- H06: at interior times the derivative is two-sided and satisfies the
 inhomogeneous heat equation, including its continuous boundary trace. -/
