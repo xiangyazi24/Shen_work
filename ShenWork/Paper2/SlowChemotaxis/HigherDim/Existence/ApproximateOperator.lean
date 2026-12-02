@@ -1295,20 +1295,6 @@ theorem approxOp_initial_tendsto (hn : 0 < n)
         exact hpt x hx
     exact hsup.trans_lt hδcount
 
-/-- P06: the uncancelled spatial bounds through order three. The order-zero case
-also supplies uniform boundedness of the approximate operator. -/
-theorem approxOp_spatial_bounds (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
-    (a : ∀ i : Fin A.count,
-      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i)) :
-    ∃ C : ℝ, 0 < C ∧
-      ∀ t ∈ Ioc (0 : ℝ) 1,
-      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
-      ∀ p : ℕ, p ≤ 3 →
-        supNorm Ω (iteratedFDeriv ℝ p (approxOp A a t f)) ≤
-          C * t ^ (-(p : ℝ) / 2) * supNorm Ω f := by
-  sorry
-
 /-- The cutoff in the output variable removes the chart-edge singularity. -/
 private def ao_patched_kernel (A : NormalAtlas Ω φ k)
     (a : ∀ i : Fin A.count,
@@ -2370,6 +2356,427 @@ theorem approxOp_time_bounds (hn : 0 < n)
     mul_nonneg (mul_nonneg hD.le (Real.rpow_nonneg ht.1.le _)) hnrm
   exact ⟨ao_sup_le hB₀ h0, ao_sup_le hB₁ h1⟩
 
+
+/-- The norm of the second ordinary derivative agrees with the two-jet norm. -/
+private lemma ao_spatial_norm_two (f : Scalar n) (x : E n) :
+    ‖iteratedFDeriv ℝ 2 f x‖ = ‖fderiv ℝ (fderiv ℝ f) x‖ := by
+  rw [← norm_iteratedFDeriv_fderiv (n := 1), norm_iteratedFDeriv_one]
+
+/-- The norm of the third ordinary derivative agrees with the three-jet norm. -/
+private lemma ao_spatial_norm_three (f : Scalar n) (x : E n) :
+    ‖iteratedFDeriv ℝ 3 f x‖ = ‖fderiv ℝ (fderiv ℝ (fderiv ℝ f)) x‖ := by
+  rw [← norm_iteratedFDeriv_fderiv (n := 2),
+    ← norm_iteratedFDeriv_fderiv (n := 1), norm_iteratedFDeriv_one]
+
+/-- Spatial Gaussian jets on the model domain have a common radial majorant.
+Translation preserves the jets, and reflection does not increase the envelope. -/
+private lemma ao_spatial_model_majorants (hn : 0 < n) (k : Fin n) (b : Bool)
+    {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) :
+    ∃ C d : ℝ, 0 < C ∧ 0 < d ∧
+      ∀ M : KernelMatrix n, MatrixElliptic lam Λ M →
+      ∀ t : ℝ, 0 < t → ∀ ξ ∈ modelDomain k b, ∀ y ∈ modelDomain k b,
+      ∀ p : ℕ, p ≤ 3 →
+        ‖iteratedFDeriv ℝ p (fun z => modelGaussian k b M t z y) ξ‖ ≤
+          C * t ^ (-(p : ℝ) / 2) * ao_initialEnvelope d t (ξ - y) := by
+  obtain ⟨C, d, hC, hd, hmaj⟩ := gaussian_mixed_majorants (n := n) hn hlam hlamΛ
+  refine ⟨2 * C, d, by positivity, hd, ?_⟩
+  intro M hM t ht ξ hξ y hy p hp
+  let g : E n → ℝ := matrixGaussian M t
+  let T : ℝ := t ^ (-(p : ℝ) / 2)
+  have hT : 0 ≤ T := Real.rpow_nonneg ht.le _
+  have hgmap : ContDiff ℝ ∞ (fun z : E n => (M, (t, z))) :=
+    contDiff_const.prodMk (contDiff_const.prodMk contDiff_id)
+  have hg : ContDiff ℝ ∞ g :=
+    matrixGaussian_joint_contDiff.comp_contDiff hgmap
+      (fun _ => ⟨matrixElliptic_det_pos hlam hlamΛ hM, ht⟩)
+  have hgB (z : E n) : ‖iteratedFDeriv ℝ p g z‖ ≤
+      C * T * ao_initialEnvelope d t z := by
+    have hh := (hmaj M hM p 0 (by omega) t ht z).2
+    have hh' := (le_add_of_nonneg_right (ContinuousLinearMap.opNorm_nonneg
+      (fderiv ℝ (fun B : KernelMatrix n => gaussianMixedJet p 0 B t z) M))).trans hh
+    have hbound : ‖iteratedFDeriv ℝ p g z‖ ≤
+        C * t ^ (-(n : ℝ) / 2 - (p : ℝ) / 2) *
+          Real.exp (-d * ‖z‖ ^ 2 / t) := by
+      simpa only [g, gaussianMixedJet, iteratedDeriv_zero, Nat.cast_zero, sub_zero] using hh'
+    have he : t ^ (-(n : ℝ) / 2 - (p : ℝ) / 2) =
+        T * t ^ (-(n : ℝ) / 2) := by
+      dsimp only [T]
+      rw [← Real.rpow_add ht]
+      congr 1 <;> ring
+    exact hbound.trans_eq (by rw [he]; unfold ao_initialEnvelope; ring)
+  have hshift (v : E n) : ContDiff ℝ ∞ (fun z => g (z - v)) :=
+    hg.comp (contDiff_id.sub contDiff_const)
+  have hbshift (v : E n) : ‖iteratedFDeriv ℝ p (fun z => g (z - v)) ξ‖ ≤
+      C * T * ao_initialEnvelope d t (ξ - v) := by
+    rw [iteratedFDeriv_comp_sub]
+    exact hgB _
+  by_cases hb : b = true
+  · have hξ' : ξ ∈ coordinateHalfSpace k := by
+      simpa only [modelDomain, if_pos hb] using hξ
+    have hy' : y ∈ coordinateHalfSpace k := by
+      simpa only [modelDomain, if_pos hb] using hy
+    have henv := ao_initialEnvelope_le hd.le (le_refl d) ht
+      (distance_le_reflected_distance k hξ' hy')
+    have he : (fun z => modelGaussian k b M t z y) =
+        (fun z => g (z - y)) + (fun z => g (z - coordinateReflection k y)) := by
+      funext z
+      simp only [modelGaussian, if_pos hb, reflectedGaussian, g, Pi.add_apply]
+    rw [he, iteratedFDeriv_add_apply
+      ((contDiff_infty.mp (hshift y) p).contDiffAt)
+      ((contDiff_infty.mp (hshift (coordinateReflection k y)) p).contDiffAt)]
+    calc
+      _ ≤ ‖iteratedFDeriv ℝ p (fun z => g (z - y)) ξ‖ +
+          ‖iteratedFDeriv ℝ p (fun z => g (z - coordinateReflection k y)) ξ‖ :=
+        norm_add_le _ _
+      _ ≤ C * T * ao_initialEnvelope d t (ξ - y) +
+          C * T * ao_initialEnvelope d t (ξ - y) :=
+        add_le_add (hbshift _) ((hbshift _).trans
+          (mul_le_mul_of_nonneg_left henv (mul_nonneg hC.le hT)))
+      _ = _ := by ring
+  · have he : (fun z => modelGaussian k b M t z y) = fun z => g (z - y) := by
+      funext z
+      simp only [modelGaussian, if_neg hb, g]
+    rw [he]
+    exact (hbshift y).trans (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_right (by linarith only [hC]) hT)
+      (ao_initialEnvelope_nonneg d ht _))
+
+/-- The first three spatial partials of a smooth joint kernel are precisely
+the first three ordinary derivatives of its spatial slice. -/
+private lemma ao_spatial_partial_norms
+    {F : (ℝ × E n) × E n → ℝ}
+    (hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    {t : ℝ} (ht : 0 < t) (x y : E n) :
+    ‖F ((t, x), y)‖ = ‖iteratedFDeriv ℝ 0 (fun z => F ((t, z), y)) x‖ ∧
+      ‖ao_spacePartial F ((t, x), y)‖ =
+        ‖iteratedFDeriv ℝ 1 (fun z => F ((t, z), y)) x‖ ∧
+      ‖ao_spacePartial (ao_spacePartial F) ((t, x), y)‖ =
+        ‖iteratedFDeriv ℝ 2 (fun z => F ((t, z), y)) x‖ ∧
+      ‖ao_spacePartial (ao_spacePartial (ao_spacePartial F)) ((t, x), y)‖ =
+        ‖iteratedFDeriv ℝ 3 (fun z => F ((t, z), y)) x‖ := by
+  let g : Scalar n := fun z => F ((t, z), y)
+  have h1 : (fun z => ao_spacePartial F ((t, z), y)) = fderiv ℝ g :=
+    funext fun z => ao_spacePartial_eq_fderiv hF ht z y
+  have h2 : (fun z => ao_spacePartial (ao_spacePartial F) ((t, z), y)) =
+      fderiv ℝ (fderiv ℝ g) := by
+    funext z
+    rw [ao_spacePartial_eq_fderiv (ao_spacePartial_smooth hF) ht z y, h1]
+  have h3 : ao_spacePartial (ao_spacePartial (ao_spacePartial F)) ((t, x), y) =
+      fderiv ℝ (fderiv ℝ (fderiv ℝ g)) x := by
+    rw [ao_spacePartial_eq_fderiv
+      (ao_spacePartial_smooth (ao_spacePartial_smooth hF)) ht x y, h2]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [norm_iteratedFDeriv_zero]
+  · rw [ao_spacePartial_eq_fderiv hF ht x y, norm_iteratedFDeriv_one]
+  · change ‖(fun z => ao_spacePartial (ao_spacePartial F) ((t, z), y)) x‖ = _
+    rw [h2, ao_spatial_norm_two]
+  · rw [h3, ao_spatial_norm_three]
+
+/-- The coordinate-space approximate operator inherits the Gaussian derivative
+bounds by integration of the source-independent envelope. -/
+private lemma ao_coordinate_spatial_bounds (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ t : ℝ, 0 < t →
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ modelDomain k (A.chart i).boundary, ∀ p : ℕ, p ≤ 3 →
+        ‖iteratedFDeriv ℝ p (chartApprox (A.chart i) (a i) (A.cutoff i) t f) x‖ ≤
+          C * t ^ (-(p : ℝ) / 2) * supNorm Ω f := by
+  let c := A.chart i
+  obtain ⟨D, d, hD, hd, hmajor⟩ := ao_spatial_model_majorants hn k c.boundary
+    (a i).lower_pos (a i).lower_le_upper
+  obtain ⟨B, hB, hweight⟩ := ao_input_weight_bound hΩ A i
+  obtain ⟨M, _, hM, _, hmom⟩ := ao_initial_moments (n := n) hd
+  refine ⟨B * D * M, mul_nonneg (mul_nonneg hB hD.le) hM, ?_⟩
+  intro t ht f hf x hx
+  obtain ⟨hval, hwB⟩ := hweight f hf
+  obtain ⟨hi, _, hm, _⟩ := hmom t ht x
+  let K := ao_workSet A i
+  let w := chartCoordinateInput c (A.cutoff i) f
+  let F : (ℝ × E n) × E n → ℝ :=
+    fun q => chartKernel c (a i) q.1.1 q.1.2 q.2
+  let g := chartApprox c (a i) (A.cutoff i) t f
+  let J₁ := ao_spacePartial F
+  let J₂ := ao_spacePartial J₁
+  let J₃ := ao_spacePartial J₂
+  have hK := ao_workSet_compact A i
+  have hw := ao_workInput_cont A i hf
+  have hF := ao_kernel_smooth c (a i)
+  have h0 : g = ao_jetIntegral K w F t :=
+    funext fun z => ao_chart_restrict A a i t f z
+  have h1 : fderiv ℝ g = ao_jetIntegral K w J₁ t := by
+    rw [h0]
+    funext z
+    exact (ao_jetIntegral_space_deriv hK hw hF ht z).fderiv
+  have h2 : fderiv ℝ (fderiv ℝ g) = ao_jetIntegral K w J₂ t := by
+    rw [h1]
+    funext z
+    exact (ao_jetIntegral_space_deriv hK hw (ao_spacePartial_smooth hF) ht z).fderiv
+  have h3 : fderiv ℝ (fderiv ℝ (fderiv ℝ g)) = ao_jetIntegral K w J₃ t := by
+    rw [h2]
+    funext z
+    exact (ao_jetIntegral_space_deriv hK hw
+      (ao_spacePartial_smooth (ao_spacePartial_smooth hF)) ht z).fderiv
+  have hkernel (p : ℕ) (hp : p ≤ 3) (y : E n) (hy : y ∈ K) :
+      ‖iteratedFDeriv ℝ p (fun z => F ((t, z), y)) x‖ ≤
+        D * t ^ (-(p : ℝ) / 2) * ao_initialEnvelope d t (x - y) :=
+    hmajor ((a i).matrix y) ((a i).elliptic y) t ht x hx y hy.2 p hp
+  have hint {V : Type} [NormedAddCommGroup V] [NormedSpace ℝ V]
+      (J : (ℝ × E n) × E n → V) (p : ℕ)
+      (hJ : ∀ y ∈ K, ‖J ((t, x), y)‖ ≤
+        D * t ^ (-(p : ℝ) / 2) * ao_initialEnvelope d t (x - y)) :
+      ‖ao_jetIntegral K w J t x‖ ≤ B * D * M * t ^ (-(p : ℝ) / 2) * supNorm Ω f := by
+    have h := ao_weighted_envelope_integral_le hK w J t ht x x
+      (B := B * supNorm Ω f) (D := D * t ^ (-(p : ℝ) / 2))
+      (mul_nonneg hB hval) (mul_nonneg hD.le (Real.rpow_nonneg ht.le _))
+      hwB hJ hi hm
+    exact h.trans_eq (by ring)
+  intro p hp
+  change ‖iteratedFDeriv ℝ p g x‖ ≤ _
+  interval_cases p
+  · rw [norm_iteratedFDeriv_zero, h0]
+    exact hint F 0 (fun y hy => ((ao_spatial_partial_norms hF ht x y).1).le.trans
+      (hkernel 0 (by decide) y hy))
+  · rw [norm_iteratedFDeriv_one, h1]
+    exact hint J₁ 1 (fun y hy => ((ao_spatial_partial_norms hF ht x y).2.1).le.trans
+      (hkernel 1 (by decide) y hy))
+  · rw [ao_spatial_norm_two, h2]
+    exact hint J₂ 2 (fun y hy => ((ao_spatial_partial_norms hF ht x y).2.2.1).le.trans
+      (hkernel 2 (by decide) y hy))
+  · rw [ao_spatial_norm_three, h3]
+    exact hint J₃ 3 (fun y hy => ((ao_spatial_partial_norms hF ht x y).2.2.2).le.trans
+      (hkernel 3 (by decide) y hy))
+
+/-- The output cutoff makes each pulled-back chart contribution smooth even
+at points outside the chart target. -/
+private lemma ao_spatial_patch_smooth (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) {f : Scalar n} (hf : ContinuousOn f (closure Ω))
+    {t : ℝ} (ht : 0 < t) :
+    ContDiff ℝ ∞
+      (fun x => A.cutoff i x * pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f x) := by
+  apply contDiff_iff_contDiffAt.mpr
+  intro x
+  by_cases hx : x ∈ (A.chart i).target
+  · exact (A.cutoff_smooth i).contDiffAt.mul
+      ((ao_pulled_smooth A a i hf ht).contDiffAt ((A.chart i).target_open.mem_nhds hx))
+  · have hs : x ∉ tsupport (A.cutoff i) := fun h => hx (A.cutoff_support i h)
+    have he : (fun z => A.cutoff i z *
+        pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f z) =ᶠ[𝓝 x]
+        (fun _ => (0 : ℝ)) := by
+      filter_upwards [ao_cutoff_zero_near hs] with z hz
+      rw [hz, zero_mul]
+    exact contDiffAt_const.congr_of_eventuallyEq he
+
+/-- A common bound for the first four cutoff jets and the chart inverse jets
+on the compact working support of a fixed atlas element. -/
+private lemma ao_spatial_chart_constants (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k) (i : Fin A.count) :
+    ∃ L : ℝ, 1 ≤ L ∧
+      (∀ p : ℕ, p ≤ 3 → ∀ x ∈ closure Ω,
+        ‖iteratedFDeriv ℝ p (A.cutoff i) x‖ ≤ L) ∧
+      ∀ p : ℕ, p ≤ 3 → ∀ z ∈ closedCoordBox n (A.workRadius i),
+        ‖iteratedFDeriv ℝ p (A.chart i).toChart ((A.chart i).ofChart z)‖ ≤ L := by
+  classical
+  have hcut (p : ℕ) : ∃ B : ℝ, 0 ≤ B ∧ ∀ x ∈ closure Ω,
+      ‖iteratedFDeriv ℝ p (A.cutoff i) x‖ ≤ B := by
+    have hc := (contDiff_infty.mp (A.cutoff_smooth i) p).continuous_iteratedFDeriv'.norm
+    obtain ⟨B, hB⟩ := (compact_closure hΩ).bddAbove_image hc.continuousOn
+    exact ⟨max 0 B, le_max_left _ _, fun x hx =>
+      (hB (mem_image_of_mem _ hx)).trans (le_max_right _ _)⟩
+  choose B hB hb using hcut
+  choose C hC hc using (fun p : ℕ => atlas_coeff_bounds A p)
+  let L := 1 + ∑ j : Fin 4, (B j.1 + C j.1)
+  have hterm (j : Fin 4) : 0 ≤ B j.1 + C j.1 :=
+    add_nonneg (hB j.1) (zero_le_one.trans (hC j.1))
+  have hL : 1 ≤ L := le_add_of_nonneg_right (Finset.sum_nonneg (fun j _ => hterm j))
+  have hBC (p : ℕ) (hp : p ≤ 3) : B p ≤ L ∧ C p ≤ L := by
+    let j : Fin 4 := ⟨p, by omega⟩
+    have hj : B p + C p ≤ ∑ l : Fin 4, (B l.1 + C l.1) :=
+      Finset.single_le_sum (f := fun l : Fin 4 => B l.1 + C l.1)
+        (fun l _ => hterm l) (Finset.mem_univ j)
+    dsimp only [L]
+    constructor <;> linarith only [hj, hB p, hC p]
+  exact ⟨L, hL, fun p hp x hx => (hb p x hx).trans (hBC p hp).1,
+    fun p hp z hz => ((hc p i z hz).2.1).trans (hBC p hp).2⟩
+
+/-- The product and composition estimates for iterated derivatives transfer
+the coordinate bounds to one cutoff-patched contribution. -/
+private lemma ao_spatial_patch_bounds (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ D : ℝ, 0 ≤ D ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω, ∀ p : ℕ, p ≤ 3 →
+        ‖iteratedFDeriv ℝ p
+          (fun z => A.cutoff i z * pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f z) x‖ ≤
+          D * t ^ (-(p : ℝ) / 2) * supNorm Ω f := by
+  let c := A.chart i
+  let χ := A.cutoff i
+  obtain ⟨C, hC, hcoord⟩ := ao_coordinate_spatial_bounds hn hΩ A a i
+  obtain ⟨L, hL, hcut, hchart⟩ := ao_spatial_chart_constants hΩ A i
+  have hL0 : 0 ≤ L := zero_le_one.trans hL
+  let D := 48 * L ^ 4 * C
+  have hD : 0 ≤ D := by dsimp only [D]; positivity
+  refine ⟨D, hD, ?_⟩
+  intro t ht f hf x hx p hp
+  let G := chartApprox c (a i) χ t f
+  let J : Scalar n := fun z => χ z * G (c.toChart z)
+  let T := t ^ (-(p : ℝ) / 2)
+  let N := supNorm Ω f
+  have hT : 0 ≤ T := Real.rpow_nonneg ht.1.le _
+  have hN : 0 ≤ N := by
+    unfold N supNorm normValues
+    exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
+  let W := C * T * N
+  have hW : 0 ≤ W := mul_nonneg (mul_nonneg hC hT) hN
+  change ‖iteratedFDeriv ℝ p J x‖ ≤ D * T * N
+  by_cases hs : x ∈ tsupport χ
+  · obtain ⟨z, hz, hzx⟩ := A.cutoff_working i hs
+    have hzQ : z ∈ coordBox n c.radius := fun j => (hz j).trans (A.workRadius_lt i)
+    have hzW : z ∈ closedCoordBox n (A.workRadius i) := fun j => (hz j).le
+    have hxt : x ∈ c.target := A.cutoff_support i hs
+    have hξ : c.toChart x ∈ modelDomain k c.boundary := by
+      rw [← hzx, c.left_inv z hzQ]
+      by_cases hb : c.boundary = true
+      · rw [modelDomain, if_pos hb, coordinateHalfSpace]
+        change 0 ≤ z k
+        by_cases hxΩ : x ∈ Ω
+        · exact ((c.boundary_domain hb z hzQ).mp (by rwa [hzx])).le
+        · have hfr : x ∈ frontier Ω := ⟨hx, fun hh => hxΩ (interior_subset hh)⟩
+          exact le_of_eq ((c.boundary_frontier hb z hzQ).mp (by rwa [hzx])).symm
+      · simp [modelDomain, hb]
+    have hG : ContDiff ℝ ∞ G := ao_chart_slice A a i hf ht.1
+    have houter (q : ℕ) (hq : q ≤ p) :
+        ‖iteratedFDeriv ℝ q G (c.toChart x)‖ ≤ W := by
+      have hcast : (q : ℝ) ≤ (p : ℝ) := by exact_mod_cast hq
+      have hpow : t ^ (-(q : ℝ) / 2) ≤ T :=
+        Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by linarith only [hcast])
+      exact (hcoord t ht.1 f hf (c.toChart x) hξ q (hq.trans hp)).trans
+        (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hpow hC) hN)
+    have hinner (q : ℕ) (hq : q ≤ p) :
+        ‖iteratedFDeriv ℝ q c.toChart x‖ ≤ L := by
+      rw [← hzx]
+      exact hchart q (hq.trans hp) z hzW
+    have hcomp (q : ℕ) (hq : q ≤ p) :
+        ‖iteratedFDerivWithin ℝ q (G ∘ c.toChart) c.target x‖ ≤ 6 * W * L ^ 3 := by
+      have hout : ∀ j : ℕ, j ≤ q →
+          ‖iteratedFDerivWithin ℝ j G univ (c.toChart x)‖ ≤ W := by
+        intro j hj
+        rw [iteratedFDerivWithin_univ]
+        exact houter j (hj.trans hq)
+      have hin : ∀ j : ℕ, 1 ≤ j → j ≤ q →
+          ‖iteratedFDerivWithin ℝ j c.toChart c.target x‖ ≤ L ^ j := by
+        intro j hj hjq
+        rw [iteratedFDerivWithin_of_isOpen j c.target_open hxt]
+        have hLj : L ≤ L ^ j := by
+          simpa only [pow_one] using pow_le_pow_right₀ hL hj
+        exact (hinner j (hjq.trans hq)).trans hLj
+      have h := norm_iteratedFDerivWithin_comp_le
+        (g := G) (f := c.toChart) (n := q) (x := x)
+        (s := c.target) (t := univ) (C := W) (D := L)
+        (contDiff_infty.mp hG q).contDiffOn (contDiffOn_infty.mp c.smooth_to q)
+        le_rfl uniqueDiffOn_univ c.target_open.uniqueDiffOn
+        (fun _ _ => mem_univ _) hxt hout hin
+      have hq3 := hq.trans hp
+      have hfac : (q.factorial : ℝ) ≤ 6 := by
+        interval_cases q <;> norm_num [Nat.factorial]
+      exact h.trans (mul_le_mul (mul_le_mul_of_nonneg_right hfac hW)
+        (pow_le_pow_right₀ hL hq3) (pow_nonneg hL0 _) (by positivity))
+    have hprod := norm_iteratedFDerivWithin_mul_le
+      (contDiff_infty.mp (A.cutoff_smooth i) p).contDiffOn
+      (contDiffOn_infty.mp (ao_pulled_smooth A a i hf ht.1) p)
+      c.target_open.uniqueDiffOn hxt le_rfl
+    change ‖iteratedFDerivWithin ℝ p J c.target x‖ ≤
+      ∑ j ∈ Finset.range (p + 1), (p.choose j : ℝ) *
+        ‖iteratedFDerivWithin ℝ j χ c.target x‖ *
+          ‖iteratedFDerivWithin ℝ (p - j) (G ∘ c.toChart) c.target x‖ at hprod
+    rw [iteratedFDerivWithin_of_isOpen p c.target_open hxt] at hprod
+    have hsum :
+        (∑ j ∈ Finset.range (p + 1), (p.choose j : ℝ)) = (2 : ℝ) ^ p := by
+      exact_mod_cast Nat.sum_range_choose p
+    have htwo : (2 : ℝ) ^ p ≤ 8 := by
+      calc
+        _ ≤ (2 : ℝ) ^ 3 := pow_le_pow_right₀ (by norm_num) hp
+        _ = _ := by norm_num
+    calc
+      _ ≤ _ := hprod
+      _ ≤ ∑ j ∈ Finset.range (p + 1), (p.choose j : ℝ) * L * (6 * W * L ^ 3) := by
+        apply Finset.sum_le_sum
+        intro j hj
+        have hjp : j ≤ p := by have hh := Finset.mem_range.mp hj; omega
+        have hχj : ‖iteratedFDerivWithin ℝ j χ c.target x‖ ≤ L := by
+          rw [iteratedFDerivWithin_of_isOpen j c.target_open hxt]
+          exact hcut j (hjp.trans hp) x hx
+        exact mul_le_mul
+          (mul_le_mul_of_nonneg_left hχj (Nat.cast_nonneg _))
+          (hcomp (p - j) (Nat.sub_le _ _)) (norm_nonneg _)
+          (mul_nonneg (Nat.cast_nonneg _) hL0)
+      _ = (2 : ℝ) ^ p * L * (6 * W * L ^ 3) := by
+        rw [← Finset.sum_mul, ← Finset.sum_mul, hsum]
+      _ ≤ 8 * L * (6 * W * L ^ 3) :=
+        mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right htwo hL0) (by positivity)
+      _ = _ := by dsimp only [D, W]; ring
+  · have he : J =ᶠ[𝓝 x] (fun _ => (0 : ℝ)) := by
+      filter_upwards [ao_cutoff_zero_near hs] with y hy
+      change χ y = 0 at hy
+      change χ y * G (c.toChart y) = 0
+      rw [hy, zero_mul]
+    have he' := (he.iteratedFDeriv (𝕜 := ℝ) p).self_of_nhds
+    rw [he']
+    have hz : ‖iteratedFDeriv ℝ p (fun _ : E n => (0 : ℝ)) x‖ = 0 := by
+      by_cases hp0 : p = 0
+      · subst p
+        rw [norm_iteratedFDeriv_zero, norm_zero]
+      · rw [iteratedFDeriv_const_of_ne hp0, Pi.zero_apply, norm_zero]
+    rw [hz]
+    exact mul_nonneg (mul_nonneg hD hT) hN
+
+/-- P06: the uncancelled spatial bounds through order three. The order-zero case
+also supplies uniform boundedness of the approximate operator. -/
+theorem approxOp_spatial_bounds (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i)) :
+    ∃ C : ℝ, 0 < C ∧
+      ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ p : ℕ, p ≤ 3 →
+        supNorm Ω (iteratedFDeriv ℝ p (approxOp A a t f)) ≤
+          C * t ^ (-(p : ℝ) / 2) * supNorm Ω f := by
+  classical
+  choose C hC hlocal using (fun i : Fin A.count => ao_spatial_patch_bounds hn hΩ A a i)
+  let D := (∑ i : Fin A.count, C i) + 1
+  have hsum : 0 ≤ ∑ i : Fin A.count, C i := Finset.sum_nonneg (fun i _ => hC i)
+  have hD : 0 < D := by dsimp only [D]; linarith only [hsum]
+  have hCD : (∑ i : Fin A.count, C i) ≤ D := le_add_of_nonneg_right zero_le_one
+  refine ⟨D, hD, ?_⟩
+  intro t ht f hf p hp
+  have hN : 0 ≤ supNorm Ω f := by
+    unfold supNorm normValues
+    exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
+  have hT : 0 ≤ t ^ (-(p : ℝ) / 2) := Real.rpow_nonneg ht.1.le _
+  apply ao_sup_le (mul_nonneg (mul_nonneg hD.le hT) hN)
+  intro x hx
+  unfold approxOp
+  rw [iteratedFDeriv_fun_sum_apply
+    (fun i _ => (contDiff_infty.mp (ao_spatial_patch_smooth A a i hf ht.1) p).contDiffAt)]
+  calc
+    _ ≤ ∑ i : Fin A.count, ‖iteratedFDeriv ℝ p
+        (fun z => A.cutoff i z * pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f z) x‖ :=
+      norm_sum_le _ _
+    _ ≤ ∑ i : Fin A.count, C i * t ^ (-(p : ℝ) / 2) * supNorm Ω f :=
+      Finset.sum_le_sum (fun i _ => hlocal i t ht f hf x hx p hp)
+    _ = (∑ i : Fin A.count, C i) * t ^ (-(p : ℝ) / 2) * supNorm Ω f := by
+      rw [← Finset.sum_mul, ← Finset.sum_mul]
+    _ ≤ D * t ^ (-(p : ℝ) / 2) * supNorm Ω f :=
+      mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hCD hT) hN
 
 end
 
