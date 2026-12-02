@@ -9,6 +9,7 @@ approximate kernel. The global operator is an explicit finite composition.
 -/
 
 open MeasureTheory Set Filter Topology Laplacian
+open scoped BigOperators
 
 noncomputable section
 
@@ -572,6 +573,851 @@ theorem correction_hasDerivWithinAt
     exact ho_correction_primitive D hu
   · exact ho_correction_primitive D ht
 
+/-- The first jet trace on the compact closure. -/
+private abbrev ho_First (Ω : Set (E n)) :=
+  BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ)
+
+/-- The second jet trace on the compact closure. -/
+private abbrev ho_Second (Ω : Set (E n)) :=
+  BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] (E n →L[ℝ] ℝ))
+
+/-- The ambient Banach space of value, first-jet and second-jet traces. -/
+private abbrev ho_Jets (Ω : Set (E n)) := KFun Ω × ho_First Ω × ho_Second Ω
+
+/-- Cache the existing product normed-group instance for the three jet traces. -/
+local instance (priority := 2000) ho_jets_normedGroup (Ω : Set (E n)) :
+    NormedAddCommGroup (ho_Jets Ω) :=
+  Prod.normedAddCommGroup
+
+/-- Cache the canonical seminormed product structure as well. -/
+local instance (priority := 2000) ho_jets_seminormedGroup (Ω : Set (E n)) :
+    SeminormedAddCommGroup (ho_Jets Ω) :=
+  Prod.seminormedAddCommGroup
+
+/-- Use the existing real product normed-space instance directly. -/
+local instance (priority := 2000) ho_jets_normedSpace (Ω : Set (E n)) :
+    NormedSpace ℝ (ho_Jets Ω) :=
+  Prod.normedSpace
+
+/-- Resolve metric separation before specializing to the concrete jet product. -/
+private lemma ho_metric_t2 {X : Type*} [MetricSpace X] : T2Space X :=
+  inferInstance
+
+/-- Resolve continuity of addition on an abstract seminormed group. -/
+private lemma ho_seminormed_continuousAdd {X : Type*} [SeminormedAddCommGroup X] :
+    ContinuousAdd X :=
+  inferInstance
+
+/-- Resolve continuity of scalar multiplication on an abstract real normed space. -/
+private lemma ho_normed_continuousSMul {X : Type*} [SeminormedAddCommGroup X]
+    [NormedSpace ℝ X] : ContinuousSMul ℝ X :=
+  inferInstance
+
+/-- The jet product is Hausdorff for its existing metric topology. -/
+local instance (priority := 2000) ho_jets_t2 (Ω : Set (E n)) :
+    T2Space (ho_Jets Ω) :=
+  @ho_metric_t2 (ho_Jets Ω) (ho_jets_normedGroup Ω).toMetricSpace
+
+/-- The zero extension commutes with addition. -/
+private lemma ho_ambient_add (u v : KFun Ω) :
+    ambient Ω (u + v) = fun x => ambient Ω u x + ambient Ω v x := by
+  classical
+  funext x
+  by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+
+/-- The zero extension commutes with scalar multiplication. -/
+private lemma ho_ambient_smul (a : ℝ) (u : KFun Ω) :
+    ambient Ω (a • u) = fun x => a • ambient Ω u x := by
+  classical
+  funext x
+  by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+
+/-- The zero extension of zero is zero. -/
+private lemma ho_ambient_zero : ambient Ω (0 : KFun Ω) = 0 := by
+  classical
+  funext x
+  by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+
+/-- Compatible jet triples satisfying the homogeneous boundary condition. -/
+private def ho_good (φ : Scalar n) (a : ho_Jets Ω) : Prop :=
+  C2Regular Ω (ambient Ω a.1) ∧
+    NeumannBC Ω φ (ambient Ω a.1) ∧
+    (∀ x : ↥(closure Ω), a.2.1 x = dWithin Ω (ambient Ω a.1) x) ∧
+    (∀ x : ↥(closure Ω), a.2.2 x = d2Within Ω (ambient Ω a.1) x)
+
+/-- Compatible first jets are additive. -/
+private lemma ho_first_add (hΩ : IsSmoothBoundedDomain Ω φ)
+    {u v : KFun Ω} (hu : C2Regular Ω (ambient Ω u))
+    (hv : C2Regular Ω (ambient Ω v)) :
+    EqOn (dWithin Ω (ambient Ω (u + v)))
+      (fun x => dWithin Ω (ambient Ω u) x + dWithin Ω (ambient Ω v) x)
+      (closure Ω) := by
+  intro x hx
+  rw [ho_ambient_add]
+  have hu' : ContDiffOn ℝ 1 (ambient Ω u) (closure Ω) := hu.1.of_le (by norm_num)
+  have hv' : ContDiffOn ℝ 1 (ambient Ω v) (closure Ω) := hv.1.of_le (by norm_num)
+  exact fderivWithin_fun_add (uniqueDiffOn_closure hΩ x hx)
+    (hu'.differentiableOn_one x hx) (hv'.differentiableOn_one x hx)
+
+/-- Compatible second jets are additive. -/
+private lemma ho_second_add (hΩ : IsSmoothBoundedDomain Ω φ)
+    {u v : KFun Ω} (hu : C2Regular Ω (ambient Ω u))
+    (hv : C2Regular Ω (ambient Ω v)) :
+    EqOn (d2Within Ω (ambient Ω (u + v)))
+      (fun x => d2Within Ω (ambient Ω u) x + d2Within Ω (ambient Ω v) x)
+      (closure Ω) := by
+  intro x hx
+  have hu' : ContDiffOn ℝ 1 (dWithin Ω (ambient Ω u)) (closure Ω) :=
+    hu.1.fderivWithin (uniqueDiffOn_closure hΩ) (by norm_num)
+  have hv' : ContDiffOn ℝ 1 (dWithin Ω (ambient Ω v)) (closure Ω) :=
+    hv.1.fderivWithin (uniqueDiffOn_closure hΩ) (by norm_num)
+  unfold d2Within
+  rw [fderivWithin_congr' (𝕜 := ℝ) (ho_first_add hΩ hu hv) hx]
+  exact fderivWithin_fun_add (uniqueDiffOn_closure hΩ x hx)
+    (hu'.differentiableOn_one x hx) (hv'.differentiableOn_one x hx)
+
+/-- Compatible first jets commute with scalar multiplication. -/
+private lemma ho_first_smul (hΩ : IsSmoothBoundedDomain Ω φ)
+    (a : ℝ) {u : KFun Ω} (hu : C2Regular Ω (ambient Ω u)) :
+    EqOn (dWithin Ω (ambient Ω (a • u)))
+      (fun x => a • dWithin Ω (ambient Ω u) x) (closure Ω) := by
+  intro x hx
+  rw [ho_ambient_smul]
+  have hu' : ContDiffOn ℝ 1 (ambient Ω u) (closure Ω) := hu.1.of_le (by norm_num)
+  exact fderivWithin_fun_const_smul (uniqueDiffOn_closure hΩ x hx)
+    (hu'.differentiableOn_one x hx) a
+
+/-- Compatible second jets commute with scalar multiplication. -/
+private lemma ho_second_smul (hΩ : IsSmoothBoundedDomain Ω φ)
+    (a : ℝ) {u : KFun Ω} (hu : C2Regular Ω (ambient Ω u)) :
+    EqOn (d2Within Ω (ambient Ω (a • u)))
+      (fun x => a • d2Within Ω (ambient Ω u) x) (closure Ω) := by
+  intro x hx
+  have hu' : ContDiffOn ℝ 1 (dWithin Ω (ambient Ω u)) (closure Ω) :=
+    hu.1.fderivWithin (uniqueDiffOn_closure hΩ) (by norm_num)
+  unfold d2Within
+  rw [fderivWithin_congr' (𝕜 := ℝ) (ho_first_smul hΩ a hu) hx]
+  exact fderivWithin_fun_const_smul (uniqueDiffOn_closure hΩ x hx)
+    (hu'.differentiableOn_one x hx) a
+
+/-- The zero triple has compatible jets and zero boundary derivative. -/
+private lemma ho_good_zero (hΩ : IsSmoothBoundedDomain Ω φ) :
+    ho_good φ (0 : ho_Jets Ω) := by
+  have hr : C2Regular Ω (ambient Ω (0 : KFun Ω)) := by
+    apply c2Regular_of_contDiffOn hΩ
+    rw [ho_ambient_zero]
+    exact contDiffOn_const
+  have h1 : dWithin Ω (ambient Ω (0 : KFun Ω)) = 0 := by
+    rw [ho_ambient_zero]
+    change fderivWithin ℝ (0 : E n → ℝ) (closure Ω) = 0
+    exact fderivWithin_zero
+  have h2 : d2Within Ω (ambient Ω (0 : KFun Ω)) = 0 := by
+    unfold d2Within
+    rw [h1]
+    change fderivWithin ℝ (0 : E n → (E n →L[ℝ] ℝ)) (closure Ω) = 0
+    exact fderivWithin_zero
+  refine ⟨hr, ?_, ?_, ?_⟩
+  · intro x hx
+    change dWithin Ω (ambient Ω (0 : KFun Ω)) x (gradient φ x) = 0
+    rw [h1]
+    simp
+  · intro x
+    change (0 : ho_First Ω) x = dWithin Ω (ambient Ω (0 : KFun Ω)) x
+    rw [h1] <;> rfl
+  · intro x
+    change (0 : ho_Second Ω) x = d2Within Ω (ambient Ω (0 : KFun Ω)) x
+    rw [h2] <;> rfl
+
+/-- Compatible triples with zero normal derivative are closed under addition. -/
+private lemma ho_good_add (hΩ : IsSmoothBoundedDomain Ω φ)
+    {a b : ho_Jets Ω} (ha : ho_good φ a) (hb : ho_good φ b) :
+    ho_good φ (a + b) := by
+  have h1 := ho_first_add hΩ ha.1 hb.1
+  have h2 := ho_second_add hΩ ha.1 hb.1
+  have hr : C2Regular Ω (ambient Ω (a.1 + b.1)) := by
+    apply c2Regular_of_contDiffOn hΩ
+    rw [ho_ambient_add]
+    exact ha.1.1.add hb.1.1
+  refine ⟨hr, ?_, ?_, ?_⟩
+  · intro x hx
+    change dWithin Ω (ambient Ω (a.1 + b.1)) x (gradient φ x) = 0
+    rw [h1 (frontier_subset_closure hx), ContinuousLinearMap.add_apply]
+    have ha' : dWithin Ω (ambient Ω a.1) x (gradient φ x) = 0 := ha.2.1 x hx
+    have hb' : dWithin Ω (ambient Ω b.1) x (gradient φ x) = 0 := hb.2.1 x hx
+    rw [ha', hb', add_zero]
+  · intro x
+    change a.2.1 x + b.2.1 x = dWithin Ω (ambient Ω (a.1 + b.1)) x
+    rw [ha.2.2.1 x, hb.2.2.1 x, h1 x.2]
+  · intro x
+    change a.2.2 x + b.2.2 x = d2Within Ω (ambient Ω (a.1 + b.1)) x
+    rw [ha.2.2.2 x, hb.2.2.2 x, h2 x.2]
+
+/-- Compatible triples with zero normal derivative are closed under scaling. -/
+private lemma ho_good_smul (hΩ : IsSmoothBoundedDomain Ω φ)
+    (c : ℝ) {a : ho_Jets Ω} (ha : ho_good φ a) : ho_good φ (c • a) := by
+  have h1 := ho_first_smul hΩ c ha.1
+  have h2 := ho_second_smul hΩ c ha.1
+  have hr : C2Regular Ω (ambient Ω (c • a.1)) := by
+    apply c2Regular_of_contDiffOn hΩ
+    rw [ho_ambient_smul]
+    exact ha.1.1.const_smul c
+  refine ⟨hr, ?_, ?_, ?_⟩
+  · intro x hx
+    change dWithin Ω (ambient Ω (c • a.1)) x (gradient φ x) = 0
+    rw [h1 (frontier_subset_closure hx), ContinuousLinearMap.smul_apply]
+    have hb : dWithin Ω (ambient Ω a.1) x (gradient φ x) = 0 := ha.2.1 x hx
+    rw [hb, smul_zero]
+  · intro x
+    change c • a.2.1 x = dWithin Ω (ambient Ω (c • a.1)) x
+    rw [ha.2.2.1 x, h1 x.2]
+  · intro x
+    change c • a.2.2 x = d2Within Ω (ambient Ω (c • a.1)) x
+    rw [ha.2.2.2 x, h2 x.2]
+
+/-- The linear subspace of compatible Neumann jet triples. -/
+private def ho_graph (hΩ : IsSmoothBoundedDomain Ω φ) : Submodule ℝ (ho_Jets Ω) where
+  carrier := {a | ho_good φ a}
+  zero_mem' := ho_good_zero hΩ
+  add_mem' := fun ha hb => ho_good_add hΩ ha hb
+  smul_mem' := fun c _ ha => ho_good_smul hΩ c ha
+
+/-- Select the standard additive group of the compatible submodule directly. -/
+local instance (priority := 2000) ho_graph_addGroup (hΩ : IsSmoothBoundedDomain Ω φ) :
+    AddCommGroup (ho_graph hΩ) :=
+  Submodule.addCommGroup (ho_graph hΩ)
+
+/-- Select the standard real module of the compatible submodule directly. -/
+local instance (priority := 2000) ho_graph_module (hΩ : IsSmoothBoundedDomain Ω φ) :
+    Module ℝ (ho_graph hΩ) :=
+  Submodule.module (ho_graph hΩ)
+
+/-- The graph inherits the standard normed additive group of a submodule. -/
+local instance (priority := 2000) ho_graph_normedGroup (hΩ : IsSmoothBoundedDomain Ω φ) :
+    NormedAddCommGroup (ho_graph hΩ) :=
+  AddSubgroupClass.normedAddCommGroup (ho_graph hΩ)
+
+/-- The standard restricted seminorm is cached independently of the full metric. -/
+local instance (priority := 2000) ho_graph_seminormedGroup
+    (hΩ : IsSmoothBoundedDomain Ω φ) :
+    SeminormedAddCommGroup (ho_graph hΩ) :=
+  AddSubgroupClass.seminormedAddCommGroup (ho_graph hΩ)
+
+/-- The compatible submodule inherits the ambient real normed-space structure. -/
+local instance (priority := 2000) ho_graph_normedSpace (hΩ : IsSmoothBoundedDomain Ω φ) :
+    NormedSpace ℝ (ho_graph hΩ) :=
+  Submodule.normedSpace (ho_graph hΩ)
+
+/-- Addition is continuous in the inherited norm topology. -/
+local instance (priority := 2000) ho_graph_continuousAdd
+    (hΩ : IsSmoothBoundedDomain Ω φ) : ContinuousAdd (ho_graph hΩ) :=
+  @ho_seminormed_continuousAdd (ho_graph hΩ) (ho_graph_seminormedGroup hΩ)
+
+/-- Real scalar multiplication is continuous in the inherited norm topology. -/
+local instance (priority := 2000) ho_graph_continuousSMul
+    (hΩ : IsSmoothBoundedDomain Ω φ) : ContinuousSMul ℝ (ho_graph hΩ) :=
+  @ho_normed_continuousSMul (ho_graph hΩ) (ho_graph_seminormedGroup hΩ)
+    (ho_graph_normedSpace hΩ)
+
+/-- The inherited real norm is homogeneous. -/
+local instance (priority := 2000) ho_graph_normSMul
+    (hΩ : IsSmoothBoundedDomain Ω φ) : NormSMulClass ℝ (ho_graph hΩ) :=
+  NormedSpace.toNormSMulClass
+
+/-- The inherited extended norm is continuous. -/
+local instance (priority := 2000) ho_graph_continuousENorm
+    (hΩ : IsSmoothBoundedDomain Ω φ) : ContinuousENorm (ho_graph hΩ) := by
+  letI := ho_graph_seminormedGroup hΩ
+  infer_instance
+
+/-- The concrete supremum controls every value on the closure. -/
+private lemma ho_point_le {Y : Type*} [NormedAddCommGroup Y]
+    {g : E n → Y} (hg : ValuesBounded Ω g) {x : E n} (hx : x ∈ closure Ω) :
+    ‖g x‖ ≤ supNorm Ω g :=
+  le_csSup hg (Set.mem_insert_of_mem _ ⟨x, hx, rfl⟩)
+
+/-- The norm of a bundled trace is its concrete supremum. -/
+private lemma ho_trace_norm {Y : Type*} [NormedAddCommGroup Y]
+    {g : E n → Y} (hg : ValuesBounded Ω g)
+    (a : BoundedContinuousFunction (↥(closure Ω)) Y)
+    (he : ∀ x : ↥(closure Ω), a x = g x) :
+    supNorm Ω g = ‖a‖ := by
+  apply le_antisymm
+  · apply csSup_le ⟨0, Set.mem_insert 0 _⟩
+    intro r hr
+    rcases Set.mem_insert_iff.mp hr with h | ⟨x, hx, h⟩
+    · rw [h]
+      exact norm_nonneg _
+    · rw [h, ← he ⟨x, hx⟩]
+      exact BoundedContinuousFunction.norm_coe_le_norm a _
+  · apply (BoundedContinuousFunction.norm_le (ho_sup_nonneg g)).2
+    intro x
+    rw [he x]
+    exact ho_point_le hg x.2
+
+/-- The three component norms sum to the concrete second-order norm. -/
+private lemma ho_graph_norm_sum {a : ho_Jets Ω} (ha : ho_good φ a) :
+    c2Norm Ω (ambient Ω a.1) = ‖a.1‖ + ‖a.2.1‖ + ‖a.2.2‖ := by
+  unfold c2Norm c1Norm
+  rw [(supNorm_ambient Ω a.1).2,
+    ho_trace_norm ha.1.2.2.1 a.2.1 ha.2.2.1,
+    ho_trace_norm ha.1.2.2.2 a.2.2 ha.2.2.2]
+
+/-- The product norm is dominated by the second-order norm. -/
+private lemma ho_graph_norm_le {a : ho_Jets Ω} (ha : ho_good φ a) :
+    ‖a‖ ≤ c2Norm Ω (ambient Ω a.1) := by
+  rw [ho_graph_norm_sum ha]
+  rw [Prod.norm_def, Prod.norm_def]
+  apply max_le
+  · linarith only [norm_nonneg a.2.1, norm_nonneg a.2.2]
+  · apply max_le
+    · linarith only [norm_nonneg a.1, norm_nonneg a.2.2]
+    · linarith only [norm_nonneg a.1, norm_nonneg a.2.1]
+
+/-- The second-order norm is at most three times the product norm. -/
+private lemma ho_graph_c2_le {a : ho_Jets Ω} (ha : ho_good φ a) :
+    c2Norm Ω (ambient Ω a.1) ≤ 3 * ‖a‖ := by
+  rw [ho_graph_norm_sum ha]
+  have h1 : ‖a.1‖ ≤ ‖a‖ := norm_fst_le a
+  have hrest : ‖a.2‖ ≤ ‖a‖ := norm_snd_le a
+  have h2 : ‖a.2.1‖ ≤ ‖a‖ := (norm_fst_le a.2).trans hrest
+  have h3 : ‖a.2.2‖ ≤ ‖a‖ := (norm_snd_le a.2).trans hrest
+  linarith only [h1, h2, h3]
+
+/-- Bundle a continuous bounded derivative trace. -/
+private def ho_pack_trace {Y : Type*} [NormedAddCommGroup Y]
+    (g : E n → Y) (hc : ContinuousOn g (closure Ω)) (hb : ValuesBounded Ω g) :
+    BoundedContinuousFunction (↥(closure Ω)) Y :=
+  BoundedContinuousFunction.ofNormedAddCommGroup (fun x => g x)
+    (continuousOn_iff_continuous_restrict.mp hc) (supNorm Ω g)
+    (fun x => ho_point_le hb x.2)
+
+/-- Lift a classical Neumann function to its compatible jet triple. -/
+private def ho_pack (hΩ : IsSmoothBoundedDomain Ω φ) (u : KFun Ω)
+    (hu : C2Regular Ω (ambient Ω u)) (hb : NeumannBC Ω φ (ambient Ω u)) :
+    ho_graph hΩ := by
+  have h1 : ContDiffOn ℝ 1 (dWithin Ω (ambient Ω u)) (closure Ω) :=
+    hu.1.fderivWithin (uniqueDiffOn_closure hΩ) (by norm_num)
+  have h2 : ContinuousOn (d2Within Ω (ambient Ω u)) (closure Ω) :=
+    h1.continuousOn_fderivWithin (uniqueDiffOn_closure hΩ) le_rfl
+  refine ⟨(u, ho_pack_trace _ h1.continuousOn hu.2.2.1,
+    ho_pack_trace _ h2 hu.2.2.2), ?_⟩
+  exact ⟨hu, hb, fun _ => rfl, fun _ => rfl⟩
+
+/-- The compatible triples form a closed subspace, by concrete jet completeness. -/
+private lemma ho_graph_closed (hΩ : IsSmoothBoundedDomain Ω φ) :
+    IsClosed (ho_graph hΩ : Set (ho_Jets Ω)) := by
+  apply IsSeqClosed.isClosed
+  intro u a hu ht
+  let S := ho_graph hΩ
+  have hC : CauchyFor (fun f g => c2Norm Ω (ambient Ω (f - g)))
+      (fun j => (u j).1) := by
+    intro ε hε
+    obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp ht (ε / 7) (by positivity)
+    refine ⟨N, ?_⟩
+    intro i hi j hj
+    have hdiff : ho_good φ (u i - u j) := S.sub_mem (hu i) (hu j)
+    have h := ho_graph_c2_le hdiff
+    change c2Norm Ω (ambient Ω ((u i).1 - (u j).1)) ≤ 3 * ‖u i - u j‖ at h
+    rw [← dist_eq_norm] at h
+    have hd := dist_triangle (u i) a (u j)
+    rw [dist_comm a (u j)] at hd
+    linarith only [h, hd, hN i hi, hN j hj, hε]
+  have hgood (j : ℕ) : ho_good φ (u j) := hu j
+  obtain ⟨g, hg, hlim⟩ := c2_complete hΩ (fun j => (hgood j).1) hC
+  have hlim1 : ConvergesFor (fun f g => c1Norm Ω (ambient Ω (f - g)))
+      (fun j => (u j).1) g := by
+    intro ε hε
+    obtain ⟨N, hN⟩ := hlim ε hε
+    refine ⟨N, fun j hj => ?_⟩
+    have h : c1Norm Ω (ambient Ω ((u j).1 - g)) ≤
+        c2Norm Ω (ambient Ω ((u j).1 - g)) :=
+      le_add_of_nonneg_right (ho_sup_nonneg _)
+    exact h.trans_lt (hN j hj)
+  have hbc := neumann_closed_c1 hΩ
+    (fun j => (c2_controls_c1 hΩ (hgood j).1).1)
+    (c2_controls_c1 hΩ hg).1 (fun j => (hgood j).2.1) hlim1
+  let G := ho_pack hΩ g hg hbc
+  have hG : ho_good φ (G : ho_Jets Ω) := G.property
+  have hGv : (G : ho_Jets Ω).1 = g := rfl
+  have ht' : Tendsto u atTop (𝓝 (G : ho_Jets Ω)) := by
+    apply Metric.tendsto_atTop.mpr
+    intro ε hε
+    obtain ⟨N, hN⟩ := hlim ε hε
+    refine ⟨N, fun j hj => ?_⟩
+    have hd : ho_good φ (u j - (G : ho_Jets Ω)) :=
+      S.sub_mem (hu j) G.property
+    have h := ho_graph_norm_le hd
+    change ‖u j - (G : ho_Jets Ω)‖ ≤
+      c2Norm Ω (ambient Ω ((u j).1 - (G : ho_Jets Ω).1)) at h
+    rw [hGv] at h
+    rw [dist_eq_norm]
+    exact h.trans_lt (hN j hj)
+  have he : a = (G : ho_Jets Ω) := tendsto_nhds_unique ht ht'
+  rw [he]
+  exact G.property
+
+/-- Projection of a compatible jet triple to its values. -/
+private def ho_value (hΩ : IsSmoothBoundedDomain Ω φ) :
+    ho_graph hΩ →L[ℝ] KFun Ω :=
+  (ContinuousLinearMap.fst ℝ (KFun Ω) (ho_First Ω × ho_Second Ω)).comp
+    (ho_graph hΩ).subtypeL
+
+/-- The value projection is injective on compatible jet triples. -/
+private lemma ho_value_injective (hΩ : IsSmoothBoundedDomain Ω φ) :
+    Function.Injective (ho_value hΩ) := by
+  intro a b hab
+  have ha : ho_good φ (a : ho_Jets Ω) := a.property
+  have hb : ho_good φ (b : ho_Jets Ω) := b.property
+  change (a : ho_Jets Ω).1 = (b : ho_Jets Ω).1 at hab
+  apply Subtype.ext
+  apply Prod.ext hab
+  apply Prod.ext
+  · apply BoundedContinuousFunction.ext
+    intro x
+    rw [ha.2.2.1 x, hb.2.2.1 x, hab]
+  · apply BoundedContinuousFunction.ext
+    intro x
+    rw [ha.2.2.2 x, hb.2.2.2 x, hab]
+
+/-- Product-norm control of the value difference in the stronger norm. -/
+private lemma ho_lift_norm_le (hΩ : IsSmoothBoundedDomain Ω φ) (a : ho_graph hΩ) :
+    ‖a‖ ≤ c2Norm Ω (ambient Ω (ho_value hΩ a)) :=
+  ho_graph_norm_le (a := (a : ho_Jets Ω)) a.property
+
+/-- Control in the concrete second-order norm by the Banach jet norm. -/
+private lemma ho_lift_c2_le (hΩ : IsSmoothBoundedDomain Ω φ) (a : ho_graph hΩ) :
+    c2Norm Ω (ambient Ω (ho_value hΩ a)) ≤ 3 * ‖a‖ :=
+  ho_graph_c2_le (a := (a : ho_Jets Ω)) a.property
+
+/-- The approximate family lifted to the Neumann jet subspace at positive times. -/
+private def ho_Zjet (hΩ : IsSmoothBoundedDomain Ω φ) (D : ParametrixData Ω φ)
+    (r : ℝ) (f : KFun Ω) : ho_graph hΩ :=
+  if hr : 0 < r then
+    ho_pack hΩ (D.Z r f) ((D.bounds.Z_classical f).1 r hr) (D.bounds.Z_neumann r hr f)
+  else 0
+
+/-- The lifted approximate operator has its original value projection. -/
+private lemma ho_Zjet_value (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) {r : ℝ} (hr : 0 < r) (f : KFun Ω) :
+    ho_value hΩ (ho_Zjet hΩ D r f) = D.Z r f := by
+  rw [ho_Zjet, dif_pos hr] <;> rfl
+
+/-- The approximate jet operator is bounded on every compact positive-time interval. -/
+private lemma ho_Zjet_difference (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) {r : ℝ} (hr : r ∈ Ioc 0 D.T) (f g : KFun Ω) :
+    ‖ho_Zjet hΩ D r f - ho_Zjet hΩ D r g‖ ≤ D.CZ * r ^ (-1 : ℝ) * ‖f - g‖ := by
+  have h := ho_lift_norm_le hΩ (ho_Zjet hΩ D r f - ho_Zjet hΩ D r g)
+  rw [(ho_value hΩ).map_sub, ho_Zjet_value hΩ D hr.1, ho_Zjet_value hΩ D hr.1,
+    ← (D.Z r).map_sub f g] at h
+  have hb := D.bounds.Z_second r hr (f - g)
+  exact h.trans ((le_add_of_nonneg_right (norm_nonneg _)).trans hb)
+
+/-- Fixed-input continuity in the jet space follows from the given C² continuity. -/
+private lemma ho_Zjet_continuous (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) :
+    ContinuousOn (fun r => ho_Zjet hΩ D r f) (Ioi 0) := by
+  intro r hr
+  change Tendsto (fun s => ho_Zjet hΩ D s f) (𝓝[Ioi 0] r)
+    (𝓝 (ho_Zjet hΩ D r f))
+  refine tendsto_iff_norm_sub_tendsto_zero.mpr ?_
+  refine squeeze_zero' (g := fun s => c2Norm Ω (ambient Ω (D.Z s f - D.Z r f)))
+    (Eventually.of_forall fun _ => norm_nonneg _) ?_ ?_
+  · filter_upwards [self_mem_nhdsWithin] with s hs
+    have h := ho_lift_norm_le hΩ (ho_Zjet hΩ D s f - ho_Zjet hΩ D r f)
+    simpa only [(ho_value hΩ).map_sub, ho_Zjet_value hΩ D hs,
+      ho_Zjet_value hΩ D hr] using h
+  · exact (D.bounds.Z_classical f).2 r hr
+
+/-- Time and input may vary simultaneously away from zero. -/
+private lemma ho_Zjet_moving {X : Type*} [TopologicalSpace X]
+    (hΩ : IsSmoothBoundedDomain Ω φ) (D : ParametrixData Ω φ)
+    {S : Set X} {a : X} {r : X → ℝ} {u : X → KFun Ω}
+    (hr : ContinuousWithinAt r S a) (hu : ContinuousWithinAt u S a)
+    (ha : r a ∈ Ioc 0 D.T) (hm : ∀ᶠ v in 𝓝[S] a, r v ∈ Ioc 0 D.T) :
+    ContinuousWithinAt (fun v => ho_Zjet hΩ D (r v) (u v)) S a := by
+  have hc : ContinuousAt (fun s => ho_Zjet hΩ D s (u a)) (r a) :=
+    ((ho_Zjet_continuous hΩ D (u a)) (r a) ha.1).continuousAt (Ioi_mem_nhds ha.1)
+  have hfix : Tendsto (fun v => ho_Zjet hΩ D (r v) (u a))
+      (𝓝[S] a) (𝓝 (ho_Zjet hΩ D (r a) (u a))) := hc.tendsto.comp hr
+  have hsmall : Tendsto (fun v => ‖u v - u a‖) (𝓝[S] a) (𝓝 0) :=
+    tendsto_iff_norm_sub_tendsto_zero.mp hu
+  have hcoef : ContinuousWithinAt (fun v => D.CZ * r v ^ (-1 : ℝ)) S a :=
+    continuousWithinAt_const.mul (hr.rpow_const (Or.inl ha.1.ne'))
+  have hb : Tendsto (fun v => D.CZ * r v ^ (-1 : ℝ) * ‖u v - u a‖)
+      (𝓝[S] a) (𝓝 0) := by
+    simpa only [mul_zero] using hcoef.tendsto.mul hsmall
+  have hdiff : Tendsto
+      (fun v => ho_Zjet hΩ D (r v) (u v) - ho_Zjet hΩ D (r v) (u a))
+      (𝓝[S] a) (𝓝 0) := by
+    refine tendsto_iff_norm_sub_tendsto_zero.mpr ?_
+    simp only [sub_zero]
+    apply squeeze_zero' (Eventually.of_forall fun _ => norm_nonneg _)
+    · filter_upwards [hm] with v hv
+      exact ho_Zjet_difference hΩ D hv (u v) (u a)
+    · exact hb
+  have hsum := hdiff.add hfix
+  rw [zero_add] at hsum
+  simpa only [sub_add_cancel] using hsum
+
+/-- The lift commutes with real scaling of the input. -/
+private lemma ho_Zjet_smul (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) {r : ℝ} (hr : 0 < r) (c : ℝ) (f : KFun Ω) :
+    ho_Zjet hΩ D r (c • f) = c • ho_Zjet hΩ D r f := by
+  apply ho_value_injective hΩ
+  rw [map_smul, ho_Zjet_value hΩ D hr, ho_Zjet_value hΩ D hr, map_smul]
+
+/-- The mixed beta bound holds in the full jet space for unit inputs. -/
+private lemma ho_jet_unit_bound (hΩ : IsSmoothBoundedDomain Ω φ) (D : ParametrixData Ω φ) :
+    ∃ M : ℝ, 0 ≤ M ∧
+      ∀ r ∈ Ioc 0 (correctionTime D.T D.CR),
+      ∀ s ∈ Ioc 0 (correctionTime D.T D.CR), ∀ f : KFun Ω, ‖f‖ ≤ 1 →
+        ‖ho_Zjet hΩ D r (volterraQ D.R s f)‖ ≤
+          M * (r ^ (-(3 / 4 : ℝ)) * s ^ (-(3 / 4 : ℝ))) := by
+  obtain ⟨_, hτT, _⟩ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
+  obtain ⟨C, hC, hZ⟩ := D.bounds.Z_holder (1 / 2) (by norm_num) (by norm_num)
+  obtain ⟨K, hK, hQ⟩ := volterraQ_holder D (θ := 1 / 2) (by norm_num) (by norm_num)
+  refine ⟨C * K, mul_nonneg hC hK, ?_⟩
+  intro r hr s hs f hf
+  obtain ⟨hfin, hQb⟩ := hQ s hs
+  have h := ho_lift_norm_le hΩ (ho_Zjet hΩ D r (volterraQ D.R s f))
+  rw [ho_Zjet_value hΩ D hr.1] at h
+  have hz := hZ r ⟨hr.1, hr.2.trans hτT⟩ (volterraQ D.R s f) (hfin.1 f)
+  have he₁ : -1 + (1 / 2 : ℝ) / 2 = -(3 / 4 : ℝ) := by norm_num
+  have he₂ : -(1 + (1 / 2 : ℝ)) / 2 = -(3 / 4 : ℝ) := by norm_num
+  rw [he₁] at hz
+  rw [he₂] at hQb
+  calc
+    _ ≤ c2Norm Ω (ambient Ω (D.Z r (volterraQ D.R s f))) := h
+    _ ≤ c2Norm Ω (ambient Ω (D.Z r (volterraQ D.R s f))) +
+        ‖D.Zd r (volterraQ D.R s f)‖ := le_add_of_nonneg_right (norm_nonneg _)
+    _ ≤ C * r ^ (-(3 / 4 : ℝ)) *
+        holderNorm Ω (1 / 2) (ambient Ω (volterraQ D.R s f)) := hz
+    _ ≤ C * r ^ (-(3 / 4 : ℝ)) * (K * s ^ (-(3 / 4 : ℝ))) :=
+      mul_le_mul_of_nonneg_left ((ho_holder_unit hfin hf).trans hQb)
+        (mul_nonneg hC (Real.rpow_nonneg hr.1.le _))
+    _ = _ := by ring
+
+/-- Scaling the input gives a mixed beta bound for arbitrary fixed data. -/
+private lemma ho_jet_bound (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) :
+    ∃ M : ℝ, 0 ≤ M ∧
+      ∀ r ∈ Ioc 0 (correctionTime D.T D.CR),
+      ∀ s ∈ Ioc 0 (correctionTime D.T D.CR),
+        ‖ho_Zjet hΩ D r (volterraQ D.R s f)‖ ≤
+          M * (r ^ (-(3 / 4 : ℝ)) * s ^ (-(3 / 4 : ℝ))) := by
+  obtain ⟨M, hM, hm⟩ := ho_jet_unit_bound hΩ D
+  let c := ‖f‖ + 1
+  have hc : 0 < c := by dsimp only [c]; positivity
+  let g := c⁻¹ • f
+  have hg : ‖g‖ ≤ 1 := by
+    dsimp only [g]
+    rw [norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr hc.le), ← div_eq_inv_mul]
+    exact (div_le_one hc).2 (by dsimp only [c]; linarith)
+  have hfg : c • g = f := by
+    dsimp only [g]
+    rw [smul_smul, mul_inv_cancel₀ hc.ne', one_smul]
+  refine ⟨c * M, mul_nonneg hc.le hM, ?_⟩
+  intro r hr s hs
+  have he : ho_Zjet hΩ D r (volterraQ D.R s f) =
+      c • ho_Zjet hΩ D r (volterraQ D.R s g) := by
+    rw [← ho_Zjet_smul hΩ D hr.1, ← map_smul, hfg]
+  rw [he, norm_smul, Real.norm_of_nonneg hc.le]
+  exact (mul_le_mul_of_nonneg_left (hm r hr s hs g hg) hc.le).trans_eq (by ring)
+
+/-- Both time arguments of the correction belong to the construction interval. -/
+private lemma ho_jet_times (D : ParametrixData Ω φ)
+    {t : ℝ} (ht : t ∈ Ioc 0 (correctionTime D.T D.CR))
+    {s : ℝ} (hs : s ∈ Ioo 0 t) :
+    t - s ∈ Ioc 0 (correctionTime D.T D.CR) ∧
+      s ∈ Ioc 0 (correctionTime D.T D.CR) :=
+  ⟨⟨sub_pos.mpr hs.2, (sub_le_self t hs.1.le).trans ht.2⟩,
+    ⟨hs.1, hs.2.le.trans ht.2⟩⟩
+
+/-- Continuity of the lifted correction integrand along either time parameter. -/
+private lemma ho_jet_integrand_cont {X : Type*} [TopologicalSpace X]
+    (hΩ : IsSmoothBoundedDomain Ω φ) (D : ParametrixData Ω φ) (f : KFun Ω)
+    {S : Set X} {r s : X → ℝ} (hr : ContinuousOn r S) (hs : ContinuousOn s S)
+    (hm : ∀ x ∈ S, r x ∈ Ioc 0 (correctionTime D.T D.CR) ∧
+      s x ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    ContinuousOn (fun x => ho_Zjet hΩ D (r x) (volterraQ D.R (s x) f)) S := by
+  obtain ⟨_, _, hQ, _⟩ := ho_Q_data D
+  obtain ⟨_, hτT, _⟩ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
+  have hQc : ContinuousOn (fun x => volterraQ D.R (s x) f) S :=
+    (hQ.comp' hs (fun x hx => (hm x hx).2)).clm_apply continuousOn_const
+  intro a ha
+  apply ho_Zjet_moving hΩ D (hr a ha) (hQc a ha)
+  · exact ⟨(hm a ha).1.1, (hm a ha).1.2.trans hτT⟩
+  · filter_upwards [self_mem_nhdsWithin] with x hx
+    exact ⟨(hm x hx).1.1, (hm x hx).1.2.trans hτT⟩
+
+/-- The correction integrand is Bochner integrable in the compatible jet space. -/
+private lemma ho_jet_integrable (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    IntegrableOn (fun s => ho_Zjet hΩ D (t - s) (volterraQ D.R s f)) (Ioo 0 t) := by
+  obtain ⟨M, _, hm⟩ := ho_jet_bound hΩ D f
+  have hc : ContinuousOn (fun s => ho_Zjet hΩ D (t - s) (volterraQ D.R s f))
+      (Ioo 0 t) :=
+    ho_jet_integrand_cont hΩ D f (continuous_const.sub continuous_id).continuousOn
+      continuousOn_id (fun _ hs => ho_jet_times D ht hs)
+  have hi := (singularBeta_scaling (p := 3 / 4) (q := 3 / 4)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) ht.1).1.const_mul M
+  letI : SecondCountableTopologyEither ℝ (ho_graph hΩ) :=
+    ⟨Or.inl (inferInstance : SecondCountableTopology ℝ)⟩
+  exact hi.mono' (hc.aestronglyMeasurable measurableSet_Ioo)
+    (ae_restrict_of_forall_mem measurableSet_Ioo fun s hs =>
+      hm _ (ho_jet_times D ht hs).1 _ (ho_jet_times D ht hs).2)
+
+/-- The correction obtained by integrating all three compatible traces at once. -/
+private def ho_convJet (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (t : ℝ) (f : KFun Ω) : ho_graph hΩ :=
+  ∫ s in Ioo 0 t, ho_Zjet hΩ D (t - s) (volterraQ D.R s f)
+
+/-- The original operator-valued correction has a norm-integrable integrand. -/
+private lemma ho_ZQ_integrable (D : ParametrixData Ω φ) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    IntegrableOn (fun s => (D.Z (t - s)).comp (volterraQ D.R s)) (Ioo 0 t) := by
+  let τ := correctionTime D.T D.CR
+  obtain ⟨hτ, hτT, _⟩ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
+  obtain ⟨B, hB, hQc, hQb⟩ := ho_Q_data D
+  have hZb (u : ℝ) (hu : u ∈ Ioc 0 τ) : ‖D.Z u‖ ≤ D.CZ * u ^ (-(0 : ℝ)) := by
+    simpa only [neg_zero, Real.rpow_zero, mul_one] using
+      D.bounds.Z_bound u ⟨hu.1, hu.2.trans hτT⟩
+  exact (opConvolution_integrable_bound (p := 0) (q := 1 / 2)
+    hτ D.bounds.CZ_nonneg hB (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (D.bounds.Z_continuous.mono (fun _ hu => hu.1)) hQc hZb hQb t ht).1
+
+/-- Projection of the integrated jets gives exactly the prescribed value correction. -/
+private lemma ho_convJet_value (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    ho_value hΩ (ho_convJet hΩ D t f) = opConvolution D.Z (volterraQ D.R) t f := by
+  letI : CompleteSpace (ho_graph hΩ) := (ho_graph_closed hΩ).completeSpace_coe
+  let L : (KFun Ω →L[ℝ] KFun Ω) →L[ℝ] KFun Ω :=
+    ContinuousLinearMap.apply ℝ (KFun Ω) f
+  calc
+    _ = ∫ s in Ioo 0 t, ho_value hΩ (ho_Zjet hΩ D (t - s) (volterraQ D.R s f)) :=
+      ((ho_value hΩ).integral_comp_comm (ho_jet_integrable hΩ D f ht)).symm
+    _ = ∫ s in Ioo 0 t, L ((D.Z (t - s)).comp (volterraQ D.R s)) := by
+      apply integral_congr_ae
+      refine ae_restrict_of_forall_mem measurableSet_Ioo fun s hs => ?_
+      exact ho_Zjet_value hΩ D (sub_pos.mpr hs.2) _
+    _ = _ := L.integral_comp_comm (ho_ZQ_integrable D ht)
+
+/-- The trace of a second jet, as a continuous linear scalar evaluation. -/
+private def ho_traceLap (x : ↥(closure Ω)) : ho_Jets Ω →L[ℝ] ℝ :=
+  ∑ i : Fin n,
+    ((ContinuousLinearMap.apply ℝ ℝ (basisVector i)).comp
+      (ContinuousLinearMap.apply ℝ (E n →L[ℝ] ℝ) (basisVector i))).comp
+      ((BoundedContinuousFunction.evalCLM ℝ x).comp
+        ((ContinuousLinearMap.snd ℝ (ho_First Ω) (ho_Second Ω)).comp
+          (ContinuousLinearMap.snd ℝ (KFun Ω) (ho_First Ω × ho_Second Ω))))
+
+/-- The Laplacian projection restricted to compatible Neumann jets. -/
+private def ho_lapEval (hΩ : IsSmoothBoundedDomain Ω φ) (x : ↥(closure Ω)) :
+    ho_graph hΩ →L[ℝ] ℝ :=
+  (ho_traceLap x).comp (ho_graph hΩ).subtypeL
+
+/-- The Laplacian projection agrees with the audited within-Laplacian. -/
+private lemma ho_lapEval_eq (hΩ : IsSmoothBoundedDomain Ω φ)
+    (x : ↥(closure Ω)) (a : ho_graph hΩ) :
+    ho_lapEval hΩ x a = heatLaplacian Ω (ambient Ω (ho_value hΩ a)) x := by
+  have ha : ho_good φ (a : ho_Jets Ω) := a.property
+  have hval : ho_value hΩ a = (a : ho_Jets Ω).1 := rfl
+  rw [hval]
+  unfold ho_lapEval ho_traceLap heatLaplacian
+  simp only [ContinuousLinearMap.comp_apply, ContinuousLinearMap.sum_apply,
+    ContinuousLinearMap.apply_apply, Submodule.subtypeL_apply]
+  change (∑ i : Fin n, ((a : ho_Jets Ω).2.2 x) (basisVector i) (basisVector i)) = _
+  rw [ha.2.2.2 x] <;> rfl
+
+/-- The actual approximate residual is the difference between the time derivative
+and the Laplacian projection. -/
+private lemma ho_Zjet_lap (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (x : ↥(closure Ω)) {r : ℝ}
+    (hr : 0 < r) (f : KFun Ω) :
+    ho_lapEval hΩ x (ho_Zjet hΩ D r f) = D.Zd r f x - D.R r f x := by
+  rw [ho_lapEval_eq, ho_Zjet_value hΩ D hr]
+  have h := D.bounds.residual r hr f x.1 x.2
+  rw [ambient_apply _ x.2, ambient_apply _ x.2] at h
+  linarith only [h]
+
+/-- The residual convolution is integrable by the Volterra construction. -/
+private lemma ho_RQ_data (D : ParametrixData Ω φ) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    IntegrableOn (fun s => (D.R (t - s)).comp (volterraQ D.R s)) (Ioo 0 t) ∧
+      volterraQ D.R t = -D.R t - opConvolution D.R (volterraQ D.R) t := by
+  obtain ⟨hτ, hτT, hsmall⟩ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
+  have h := volterraQ_spec hτ D.bounds.CR_nonneg
+    (D.bounds.R_continuous.mono (fun _ hs => hs.1))
+    (fun s hs => D.bounds.R_bound s ⟨hs.1, hs.2.trans hτT⟩) hsmall
+  exact (h.2 t ht).2
+
+/-- Integrating the approximate residual identity computes the Laplacian
+of the compatible correction. -/
+private lemma ho_convJet_lap (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) (x : ↥(closure Ω)) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    ho_lapEval hΩ x (ho_convJet hΩ D t f) =
+      opConvolution D.Zd (volterraQ D.R) t f x -
+        opConvolution D.R (volterraQ D.R) t f x := by
+  letI : CompleteSpace (ho_graph hΩ) := (ho_graph_closed hΩ).completeSpace_coe
+  let L : (KFun Ω →L[ℝ] KFun Ω) →L[ℝ] ℝ :=
+    (BoundedContinuousFunction.evalCLM ℝ x).comp
+      (ContinuousLinearMap.apply ℝ (KFun Ω) f)
+  have hiZ := (correction_second_derivative_integrable D (θ := 1 / 2)
+    (by norm_num) (by norm_num) t ht).2
+  have hiR := (ho_RQ_data D ht).1
+  calc
+    _ = ∫ s in Ioo 0 t, ho_lapEval hΩ x
+        (ho_Zjet hΩ D (t - s) (volterraQ D.R s f)) :=
+      ((ho_lapEval hΩ x).integral_comp_comm (ho_jet_integrable hΩ D f ht)).symm
+    _ = ∫ s in Ioo 0 t, L ((D.Zd (t - s)).comp (volterraQ D.R s)) -
+        L ((D.R (t - s)).comp (volterraQ D.R s)) := by
+      apply integral_congr_ae
+      refine ae_restrict_of_forall_mem measurableSet_Ioo fun s hs => ?_
+      exact ho_Zjet_lap hΩ D x (sub_pos.mpr hs.2) _
+    _ = _ := by
+      rw [integral_sub (L.integrable_comp hiZ) (L.integrable_comp hiR),
+        L.integral_comp_comm hiZ, L.integral_comp_comm hiR] <;> rfl
+
+/-- Time rescaling puts both singular factors on the fixed unit interval. -/
+private lemma ho_rescaled_times (D : ParametrixData Ω φ)
+    {t s : ℝ} (ht : t ∈ Ioc 0 (correctionTime D.T D.CR))
+    (hs : s ∈ Ioo (0 : ℝ) 1) :
+    t - t * s ∈ Ioc 0 (correctionTime D.T D.CR) ∧
+      t * s ∈ Ioc 0 (correctionTime D.T D.CR) := by
+  apply ho_jet_times D ht
+  exact ⟨mul_pos ht.1 hs.1, by
+    simpa only [mul_one] using mul_lt_mul_of_pos_left hs.2 ht.1⟩
+
+/-- The rescaled jet integrand has a fixed integrable majorant. -/
+private lemma ho_rescaled_jet_bound (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) :
+    ∃ M : ℝ, 0 ≤ M ∧ ∀ t ∈ Ioc 0 (correctionTime D.T D.CR),
+      ∀ s ∈ Ioo (0 : ℝ) 1,
+        ‖t ^ (3 / 2 : ℝ) • ho_Zjet hΩ D (t - t * s) (volterraQ D.R (t * s) f)‖ ≤
+          M * ((1 - s) ^ (-(3 / 4 : ℝ)) * s ^ (-(3 / 4 : ℝ))) := by
+  obtain ⟨M, hM, hm⟩ := ho_jet_bound hΩ D f
+  refine ⟨M, hM, ?_⟩
+  intro t ht s hs
+  have h := ho_rescaled_times D ht hs
+  have he : t - t * s = t * (1 - s) := by ring
+  have he' : t ^ (3 / 2 : ℝ) * t ^ (-(3 / 4 : ℝ)) *
+      t ^ (-(3 / 4 : ℝ)) = 1 := by
+    rw [← Real.rpow_add ht.1, ← Real.rpow_add ht.1]
+    have hp : (3 / 2 : ℝ) + -(3 / 4 : ℝ) + -(3 / 4 : ℝ) = 0 := by norm_num
+    rw [hp, Real.rpow_zero]
+  rw [norm_smul, Real.norm_of_nonneg (Real.rpow_nonneg ht.1.le _)]
+  calc
+    _ ≤ t ^ (3 / 2 : ℝ) * (M * ((t - t * s) ^ (-(3 / 4 : ℝ)) *
+        (t * s) ^ (-(3 / 4 : ℝ)))) :=
+      mul_le_mul_of_nonneg_left (hm _ h.1 _ h.2) (Real.rpow_nonneg ht.1.le _)
+    _ = _ := by
+      rw [he, Real.mul_rpow ht.1.le (sub_nonneg.mpr hs.2.le),
+        Real.mul_rpow ht.1.le hs.1.le]
+      calc
+        _ = (t ^ (3 / 2 : ℝ) * t ^ (-(3 / 4 : ℝ)) *
+            t ^ (-(3 / 4 : ℝ))) *
+              (M * ((1 - s) ^ (-(3 / 4 : ℝ)) * s ^ (-(3 / 4 : ℝ)))) := by ring
+        _ = _ := by rw [he', one_mul]
+
+/-- Rescale a vector-valued integral on a positive time interval to the unit interval. -/
+private lemma ho_integral_rescale {Y : Type*} [NormedAddCommGroup Y]
+    [NormedSpace ℝ Y] [CompleteSpace Y] (g : ℝ → Y) {t : ℝ} (ht : 0 < t) :
+    (∫ s in Ioo 0 t, g s) =
+      t ^ (-(1 / 2 : ℝ)) • (∫ s in Ioo (0 : ℝ) 1, t ^ (3 / 2 : ℝ) • g (t * s)) := by
+  have he : (∫ s in Ioo 0 t, g s) = t • (∫ s in Ioo (0 : ℝ) 1, g (t * s)) := by
+    rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le ht.le,
+      ← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le zero_le_one]
+    simpa only [mul_zero, mul_one] using
+      (intervalIntegral.smul_integral_comp_mul_left (a := 0) (b := 1) g t).symm
+  rw [he, integral_smul, smul_smul, ← Real.rpow_add ht]
+  have hpow : -(1 / 2 : ℝ) + 3 / 2 = 1 := by norm_num
+  rw [hpow, Real.rpow_one]
+
+/-- Dominated convergence gives positive-time continuity of the integrated jets. -/
+private lemma ho_convJet_continuous (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) :
+    ContinuousOn (fun t => ho_convJet hΩ D t f) (Ioc 0 (correctionTime D.T D.CR)) := by
+  let τ := correctionTime D.T D.CR
+  letI : CompleteSpace (ho_graph hΩ) := (ho_graph_closed hΩ).completeSpace_coe
+  let F (t s : ℝ) := t ^ (3 / 2 : ℝ) •
+    ho_Zjet hΩ D (t - t * s) (volterraQ D.R (t * s) f)
+  obtain ⟨M, _, hm⟩ := ho_rescaled_jet_bound hΩ D f
+  have hc (t : ℝ) (ht : t ∈ Ioc 0 τ) : ContinuousOn (F t) (Ioo 0 1) := by
+    apply continuousOn_const.smul
+    exact ho_jet_integrand_cont hΩ D f (by fun_prop) (by fun_prop)
+      (fun _ hs => ho_rescaled_times D ht hs)
+  have htc (s : ℝ) (hs : s ∈ Ioo (0 : ℝ) 1) :
+      ContinuousOn (fun t => F t s) (Ioc 0 τ) := by
+    apply (Real.continuous_rpow_const (by norm_num : 0 ≤ (3 / 2 : ℝ))).continuousOn.smul
+    exact ho_jet_integrand_cont hΩ D f (by fun_prop) (by fun_prop)
+      (fun _ ht => ho_rescaled_times D ht hs)
+  have hi := (singularBeta_scaling (p := 3 / 4) (q := 3 / 4)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) zero_lt_one).1.const_mul M
+  letI : SecondCountableTopologyEither ℝ (ho_graph hΩ) :=
+    ⟨Or.inl (inferInstance : SecondCountableTopology ℝ)⟩
+  have hcont : ContinuousOn (fun t => ∫ s in Ioo (0 : ℝ) 1, F t s) (Ioc 0 τ) :=
+    continuousOn_of_dominated
+      (fun t ht => (hc t ht).aestronglyMeasurable measurableSet_Ioo)
+      (fun t ht => ae_restrict_of_forall_mem measurableSet_Ioo (hm t ht))
+      hi (ae_restrict_of_forall_mem measurableSet_Ioo htc)
+  have hp : ContinuousOn (fun t : ℝ => t ^ (-(1 / 2 : ℝ))) (Ioc 0 τ) :=
+    continuous_id.continuousOn.rpow_const (fun _ ht => Or.inl ht.1.ne')
+  apply (hp.smul hcont).congr
+  intro t ht
+  let g : ℝ → ho_graph hΩ := fun s => ho_Zjet hΩ D (t - s) (volterraQ D.R s f)
+  change (∫ s in Ioo 0 t, g s) =
+    t ^ (-(1 / 2 : ℝ)) • (∫ s in Ioo (0 : ℝ) 1, t ^ (3 / 2 : ℝ) • g (t * s))
+  exact ho_integral_rescale g ht.1
+
+/-- Lift the entire corrected value family to the compatible Neumann jets. -/
+private def ho_heatJet (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (t : ℝ) (f : KFun Ω) : ho_graph hΩ :=
+  ho_Zjet hΩ D t f + ho_convJet hΩ D t f
+
+/-- The compatible heat jet has the desired value component. -/
+private lemma ho_heatJet_value (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    ho_value hΩ (ho_heatJet hΩ D t f) = correctedHeat D t f := by
+  rw [ho_heatJet, map_add, ho_Zjet_value hΩ D ht.1, ho_convJet_value hΩ D f ht,
+    correctedHeat, if_neg ht.1.ne', ContinuousLinearMap.add_apply]
+
+/-- The corrected heat jets are continuous at all positive construction times. -/
+private lemma ho_heatJet_continuous (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) :
+    ContinuousOn (fun t => ho_heatJet hΩ D t f) (Ioc 0 (correctionTime D.T D.CR)) :=
+  ((ho_Zjet_continuous hΩ D f).mono (fun _ ht => ht.1)).add
+    (ho_convJet_continuous hΩ D f)
+
+/-- Continuity of the lifted heat family gives the audited concrete C² predicate. -/
+private lemma ho_heatJet_classical (hΩ : IsSmoothBoundedDomain Ω φ)
+    (D : ParametrixData Ω φ) (f : KFun Ω) :
+    C2TimeContinuous Ω (Ioc 0 (correctionTime D.T D.CR))
+      (fun t => correctedHeat D t f) := by
+  refine ⟨?_, ?_⟩
+  · intro t ht
+    change C2Regular Ω (ambient Ω (correctedHeat D t f))
+    rw [← ho_heatJet_value hΩ D f ht]
+    have h : ho_good φ ((ho_heatJet hΩ D t f : ho_graph hΩ) : ho_Jets Ω) :=
+      (ho_heatJet hΩ D t f).property
+    exact h.1
+  · intro t ht
+    have hlim : Tendsto (fun s => ‖ho_heatJet hΩ D s f - ho_heatJet hΩ D t f‖)
+        (𝓝[Ioc 0 (correctionTime D.T D.CR)] t) (𝓝 0) :=
+      tendsto_iff_norm_sub_tendsto_zero.mp (ho_heatJet_continuous hΩ D f t ht)
+    refine squeeze_zero' (g := fun s => 3 * ‖ho_heatJet hΩ D s f - ho_heatJet hΩ D t f‖)
+      (Eventually.of_forall fun _ => ho_c2_nonneg _) ?_ ?_
+    · filter_upwards [self_mem_nhdsWithin] with s hs
+      have h := ho_lift_c2_le hΩ (ho_heatJet hΩ D s f - ho_heatJet hΩ D t f)
+      simpa only [(ho_value hΩ).map_sub, ho_heatJet_value hΩ D f hs,
+        ho_heatJet_value hΩ D f ht] using h
+    · have hc : Tendsto (fun _ : ℝ => (3 : ℝ))
+          (𝓝[Ioc 0 (correctionTime D.T D.CR)] t) (𝓝 3) := tendsto_const_nhds
+      simpa only [mul_zero] using hc.mul hlim
+
 /-- P13: the corrected family is classical at positive times and has the
 stated actual derivative, including a one-sided derivative at the local endpoint. -/
 theorem correctedHeat_classical
@@ -583,7 +1429,23 @@ theorem correctedHeat_classical
     ∀ t ∈ Ioc 0 (correctionTime D.T D.CR),
       HasDerivWithinAt (correctedHeat D) (correctedHeatDerivative D t)
         (Icc 0 (correctionTime D.T D.CR)) t := by
-  sorry
+  let τ := correctionTime D.T D.CR
+  refine ⟨fun f => ho_heatJet_classical hΩ D f, ?_, ?_⟩
+  · obtain ⟨_, _, hQ, _⟩ := ho_Q_data D
+    exact ((D.bounds.Zd_continuous.mono (fun _ ht => ht.1)).add hQ).add
+      (ho_mixed_continuous D)
+  · intro t ht
+    have hZ : HasDerivWithinAt D.Z (D.Zd t) (Icc 0 τ) t :=
+      (D.bounds.Z_hasDeriv t ht.1).hasDerivWithinAt
+    have hd : HasDerivWithinAt
+        (fun s => D.Z s + opConvolution D.Z (volterraQ D.R) s)
+        (correctedHeatDerivative D t) (Icc 0 τ) t := by
+      simpa only [correctedHeatDerivative, add_assoc] using
+        hZ.add (correction_hasDerivWithinAt D t ht)
+    apply hd.congr_of_eventuallyEq
+    · filter_upwards [nhdsWithin_le_nhds (Ioi_mem_nhds ht.1)] with s hs
+      rw [correctedHeat, if_neg hs.ne']
+    · rw [correctedHeat, if_neg ht.1.ne']
 
 /-- P13: cancellation of the actual residual gives the heat equation and
 the homogeneous Neumann condition. -/
@@ -595,7 +1457,32 @@ theorem correctedHeat_equation
       ∀ x ∈ closure Ω,
         ambient Ω (correctedHeatDerivative D t f) x =
           heatLaplacian Ω (ambient Ω (correctedHeat D t f)) x := by
-  sorry
+  intro t ht f
+  have hval := ho_heatJet_value hΩ D f ht
+  have h : ho_good φ ((ho_heatJet hΩ D t f : ho_graph hΩ) : ho_Jets Ω) :=
+    (ho_heatJet hΩ D t f).property
+  refine ⟨?_, ?_⟩
+  · rw [← hval]
+    exact h.2.1
+  · intro x hx
+    let y : ↥(closure Ω) := ⟨x, hx⟩
+    have hlap : ho_lapEval hΩ y (ho_heatJet hΩ D t f) =
+        heatLaplacian Ω (ambient Ω (correctedHeat D t f)) x := by
+      rw [ho_lapEval_eq, hval]
+    have hsum := ho_Zjet_lap hΩ D y ht.1 f
+    have hconv := ho_convJet_lap hΩ D f y ht
+    have hQ := congrArg (fun A : KFun Ω →L[ℝ] KFun Ω => A f y)
+      (ho_RQ_data D ht).2
+    have hQ' : volterraQ D.R t f y = -D.R t f y - opConvolution D.R (volterraQ D.R) t f y := by
+      simpa only [ContinuousLinearMap.sub_apply, ContinuousLinearMap.neg_apply,
+        BoundedContinuousFunction.sub_apply, BoundedContinuousFunction.neg_apply] using hQ
+    rw [← hlap, ho_heatJet, map_add, hsum, hconv, ambient_apply _ hx,
+      correctedHeatDerivative, ContinuousLinearMap.add_apply, ContinuousLinearMap.add_apply]
+    change D.Zd t f y + volterraQ D.R t f y + opConvolution D.Zd (volterraQ D.R) t f y =
+      (D.Zd t f y - D.R t f y) +
+        (opConvolution D.Zd (volterraQ D.R) t f y -
+          opConvolution D.R (volterraQ D.R) t f y)
+    linarith only [hQ']
 
 /-- P13: the correction vanishes at zero, so the initial trace is strong. -/
 theorem correctedHeat_initial
