@@ -1309,20 +1309,6 @@ theorem approxOp_spatial_bounds (hn : 0 < n)
           C * t ^ (-(p : ℝ) / 2) * supNorm Ω f := by
   sorry
 
-/-- P06: the uncancelled time derivative and its first spatial derivative. -/
-theorem approxOp_time_bounds (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
-    (a : ∀ i : Fin A.count,
-      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i)) :
-    ∃ C : ℝ, 0 < C ∧
-      ∀ t ∈ Ioc (0 : ℝ) 1,
-      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
-        supNorm Ω (timeApproxOp A a t f) ≤
-            C * t ^ (-(1 : ℝ)) * supNorm Ω f ∧
-        supNorm Ω (fderiv ℝ (timeApproxOp A a t f)) ≤
-            C * t ^ (-(3 : ℝ) / 2) * supNorm Ω f := by
-  sorry
-
 /-- The cutoff in the output variable removes the chart-edge singularity. -/
 private def ao_patched_kernel (A : NormalAtlas Ω φ k)
     (a : ∀ i : Fin A.count,
@@ -1953,474 +1939,436 @@ theorem approxOp_high_jet_time_continuity
   exact ⟨hb₃ hs₃ f hf x hx, hbt hst' f hf x hx⟩
 
 
-/-- The square partition bounds each cutoff by one on the closure. -/
-private lemma ao_cutoff_unit (A : NormalAtlas Ω φ k) (i : Fin A.count)
-    {x : E n} (hx : x ∈ closure Ω) : ‖A.cutoff i x‖ ≤ 1 := by
-  have h := Finset.single_le_sum
-    (f := fun j : Fin A.count => (A.cutoff j x) ^ 2)
-    (fun j _ => sq_nonneg (A.cutoff j x)) (Finset.mem_univ i)
-  rw [A.square_partition x hx] at h
-  rw [Real.norm_eq_abs]
-  exact abs_le.mpr ⟨by nlinarith only [h, sq_nonneg (A.cutoff i x + 1)],
-    by nlinarith only [h, sq_nonneg (A.cutoff i x - 1)]⟩
+/-- The joint time partial is the ordinary time derivative with fixed source
+and evaluation point. -/
+private lemma ao_timePartial_hasDerivAt
+    {F : (ℝ × E n) × E n → ℝ}
+    (hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    {t : ℝ} (ht : 0 < t) (x y : E n) :
+    HasDerivAt (fun s => F ((s, x), y)) (ao_timePartial F ((t, x), y)) t := by
+  have hO : IsOpen ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ (univ : Set (E n))) :=
+    (isOpen_Ioi.prod isOpen_univ).prod isOpen_univ
+  have hp : ((t, x), y) ∈ ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) :=
+    ⟨⟨ht, mem_univ _⟩, mem_univ _⟩
+  have hd : DifferentiableAt ℝ F ((t, x), y) :=
+    ((contDiffOn_infty.mp hF 1).contDiffAt (hO.mem_nhds hp)).differentiableAt_one
+  have h := hd.hasFDerivAt.comp (t, x)
+    (hasFDerivAt_prodMk_left (𝕜 := ℝ) (t, x) y)
+  exact (h.comp t (hasFDerivAt_prodMk_left (𝕜 := ℝ) t x)).hasDerivAt
 
-/-- A smooth function on an open coordinate box is uniformly Lipschitz on
-every buffered closed box, by the ordinary derivative bound on that box. -/
-private lemma ao_buffered_lipschitz {V : Type*} [NormedAddCommGroup V]
-    [NormedSpace ℝ V] {r R : ℝ} (hr : 0 ≤ r) (hrR : r < R)
-    {g : E n → V} (hg : ContDiffOn ℝ ∞ g (coordBox n R)) :
-    ∃ L : ℝ, 0 ≤ L ∧ ∀ x ∈ closedCoordBox n r, ∀ y ∈ closedCoordBox n r,
-      ‖g x - g y‖ ≤ L * ‖x - y‖ := by
-  have hO : IsOpen (coordBox n R) := by
-    have he : coordBox n R = ⋂ j : Fin n, {z : E n | |z j| < R} := by
-      ext z
-      simp [coordBox]
+/-- The joint spatial partial is the ordinary spatial derivative with fixed time
+and source. -/
+private lemma ao_spacePartial_eq_fderiv {V : Type}
+    [NormedAddCommGroup V] [NormedSpace ℝ V]
+    {F : (ℝ × E n) × E n → V}
+    (hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    {t : ℝ} (ht : 0 < t) (x y : E n) :
+    ao_spacePartial F ((t, x), y) = fderiv ℝ (fun z => F ((t, z), y)) x := by
+  have hO : IsOpen ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ (univ : Set (E n))) :=
+    (isOpen_Ioi.prod isOpen_univ).prod isOpen_univ
+  have hp : ((t, x), y) ∈ ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) :=
+    ⟨⟨ht, mem_univ _⟩, mem_univ _⟩
+  have hd : DifferentiableAt ℝ F ((t, x), y) :=
+    ((contDiffOn_infty.mp hF 1).contDiffAt (hO.mem_nhds hp)).differentiableAt_one
+  have h := hd.hasFDerivAt.comp (t, x)
+    (hasFDerivAt_prodMk_left (𝕜 := ℝ) (t, x) y)
+  exact (h.comp x (hasFDerivAt_prodMk_right (𝕜 := ℝ) t x)).fderiv.symm
+
+/-- A fixed positive-determinant Gaussian is differentiable in time, and its
+time derivative is smooth in the spatial argument. -/
+private lemma ao_gaussian_time_regular (M : KernelMatrix n) (hM : 0 < Matrix.det M)
+    {t : ℝ} (ht : 0 < t) :
+    (∀ z : E n, DifferentiableAt ℝ (fun s => matrixGaussian M s z) t) ∧
+      ContDiff ℝ ∞ (fun z : E n => deriv (fun s => matrixGaussian M s z) t) := by
+  let F : (ℝ × E n) × E n → ℝ := fun p => matrixGaussian M p.1.1 p.1.2
+  let P : Set ((ℝ × E n) × E n) :=
+    (Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ
+  let L : (ℝ × E n) × E n → KernelMatrix n × (ℝ × E n) := fun p => (M, p.1)
+  have hL : ContDiff ℝ ∞ L := contDiff_const.prodMk contDiff_fst
+  have hm : MapsTo L P {q | 0 < Matrix.det q.1 ∧ 0 < q.2.1} :=
+    fun p hp => ⟨hM, hp.1.1⟩
+  have hF : ContDiffOn ℝ ∞ F P :=
+    matrixGaussian_joint_contDiff.comp hL.contDiffOn hm
+  refine ⟨fun z => (ao_timePartial_hasDerivAt hF ht z 0).differentiableAt, ?_⟩
+  have he : (fun z : E n => deriv (fun s => matrixGaussian M s z) t) =
+      fun z => ao_timePartial F ((t, z), 0) :=
+    funext fun z => (ao_timePartial_hasDerivAt hF ht z 0).deriv
+  rw [he]
+  have hc : ContDiff ℝ ∞ (fun z : E n => ((t, z), (0 : E n))) := by fun_prop
+  exact (ao_timePartial_smooth hF).comp_contDiff hc
+    (fun _ => ⟨⟨ht, mem_univ _⟩, mem_univ _⟩)
+
+/-- The order (0,1) and (1,1) model jets have a common source-independent
+Gaussian envelope; the reflected term has no larger envelope on the half-space. -/
+private lemma ao_time_model_majorants (hn : 0 < n) (k : Fin n) (b : Bool)
+    {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) :
+    ∃ C d : ℝ, 0 < C ∧ 0 < d ∧
+      ∀ M : KernelMatrix n, MatrixElliptic lam Λ M →
+      ∀ t : ℝ, 0 < t → ∀ ξ ∈ modelDomain k b, ∀ y ∈ modelDomain k b,
+        let G := fun z : E n => deriv (fun s => modelGaussian k b M s z y) t
+        DifferentiableAt ℝ G ξ ∧
+        ‖G ξ‖ ≤ C * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t (ξ - y) ∧
+        ‖fderiv ℝ G ξ‖ ≤ C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t (ξ - y) := by
+  obtain ⟨C, d, hC, hd, hmaj⟩ := gaussian_mixed_majorants (n := n) hn hlam hlamΛ
+  refine ⟨2 * C, d, by positivity, hd, ?_⟩
+  intro M hM t ht ξ hξ y hy
+  let g : E n → ℝ := fun z => deriv (fun s => matrixGaussian M s z) t
+  let G : E n → ℝ := fun z => deriv (fun s => modelGaussian k b M s z y) t
+  change DifferentiableAt ℝ G ξ ∧
+    ‖G ξ‖ ≤ 2 * C * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t (ξ - y) ∧
+    ‖fderiv ℝ G ξ‖ ≤ 2 * C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t (ξ - y)
+  obtain ⟨hdt, hg⟩ := ao_gaussian_time_regular M (matrixElliptic_det_pos hlam hlamΛ hM) ht
+  have hg0 (z : E n) : ‖g z‖ ≤ C * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t z := by
+    have h := (hmaj M hM 0 1 (by decide) t ht z).2
+    have h' := (le_add_of_nonneg_right (ContinuousLinearMap.opNorm_nonneg
+      (fderiv ℝ (fun B : KernelMatrix n => gaussianMixedJet 0 1 B t z) M))).trans h
+    have hb : ‖g z‖ ≤ C * t ^ (-(n : ℝ) / 2 - 1) *
+        Real.exp (-d * ‖z‖ ^ 2 / t) := by
+      simpa only [g, gaussianMixedJet, iteratedDeriv_one, norm_iteratedFDeriv_zero,
+        Nat.cast_zero, Nat.cast_one, zero_div, sub_zero] using h'
+    have hp : t ^ (-(n : ℝ) / 2 - 1) =
+        t ^ (-(1 : ℝ)) * t ^ (-(n : ℝ) / 2) := by
+      rw [← Real.rpow_add ht]
+      congr 1 <;> ring
+    exact hb.trans_eq (by rw [hp]; unfold ao_initialEnvelope; ring)
+  have hg1 (z : E n) : ‖fderiv ℝ g z‖ ≤
+      C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t z := by
+    have h := (hmaj M hM 1 1 (by decide) t ht z).2
+    have h' := (le_add_of_nonneg_right (ContinuousLinearMap.opNorm_nonneg
+      (fderiv ℝ (fun B : KernelMatrix n => gaussianMixedJet 1 1 B t z) M))).trans h
+    have hb : ‖fderiv ℝ g z‖ ≤ C * t ^ (-(n : ℝ) / 2 - 1 / 2 - 1) *
+        Real.exp (-d * ‖z‖ ^ 2 / t) := by
+      simpa only [g, gaussianMixedJet, iteratedDeriv_one, norm_iteratedFDeriv_one,
+        Nat.cast_one] using h'
+    have hp : t ^ (-(n : ℝ) / 2 - 1 / 2 - 1) =
+        t ^ (-(3 : ℝ) / 2) * t ^ (-(n : ℝ) / 2) := by
+      rw [← Real.rpow_add ht]
+      congr 1 <;> ring
+    exact hb.trans_eq (by rw [hp]; unfold ao_initialEnvelope; ring)
+  have hshift (v : E n) :
+      HasFDerivAt (fun z : E n => g (z - v)) (fderiv ℝ g (ξ - v)) ξ := by
+    have hv : HasFDerivAt (fun z : E n => z - v)
+        (ContinuousLinearMap.id ℝ (E n)) ξ := (hasFDerivAt_id ξ).sub_const v
+    simpa only [ContinuousLinearMap.comp_id] using
+      ((hg.differentiable (by simp) (ξ - v)).hasFDerivAt.comp ξ hv)
+  by_cases hb : b = true
+  · have hξ' : ξ ∈ coordinateHalfSpace k := by
+      simpa only [modelDomain, if_pos hb] using hξ
+    have hy' : y ∈ coordinateHalfSpace k := by
+      simpa only [modelDomain, if_pos hb] using hy
+    have henv := ao_initialEnvelope_le hd.le (le_refl d) ht
+      (distance_le_reflected_distance k hξ' hy')
+    have he : G = fun z => g (z - y) + g (z - coordinateReflection k y) := by
+      funext z
+      simp only [G, modelGaussian, if_pos hb, reflectedGaussian, g]
+      exact ((hdt (z - y)).hasDerivAt.add
+        (hdt (z - coordinateReflection k y)).hasDerivAt).deriv
     rw [he]
-    exact isOpen_iInter_of_finite fun j =>
-      isOpen_lt (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) j).abs continuous_const
-  have hsub : closedCoordBox n r ⊆ coordBox n R :=
-    closedCoordBox_subset_coordBox hr hrR
-  have hcv : Convex ℝ (closedCoordBox n r) := by
-    have he : closedCoordBox n r =
-        ⋂ j : Fin n, (PiLp.projₗ (𝕜 := ℝ) (β := fun _ : Fin n => ℝ) 2 j) ⁻¹'
-          Icc (-r) r := by
-      ext z
-      simp only [closedCoordBox, mem_setOf_eq, mem_iInter, mem_preimage, mem_Icc]
-      exact forall_congr' fun j => abs_le
-    rw [he]
-    exact convex_iInter fun j => (convex_Icc (-r) r).linear_preimage _
-  have hd : ContDiffOn ℝ ∞ (fderiv ℝ g) (coordBox n R) :=
-    hg.fderiv_of_isOpen hO (by simp)
-  obtain ⟨B, hB⟩ := (ao_closed_box_compact (n := n) r).exists_bound_of_continuousOn
-    (hd.continuousOn.mono hsub)
-  refine ⟨max 0 B, le_max_left _ _, ?_⟩
-  intro x hx y hy
-  refine Convex.norm_image_sub_le_of_norm_fderiv_le
-    (𝕜 := ℝ) (f := g) (s := closedCoordBox n r)
-    (fun z hz => (hg.contDiffAt (hO.mem_nhds (hsub hz))).differentiableAt (by simp))
-    (fun z hz => (hB z hz).trans (le_max_right _ _)) hcv hy hx
-
-/-- A Hölder quotient bound also controls increments when the two points agree. -/
-private lemma ao_holder_increment {f : Scalar n} {η : ℝ}
-    (hη : HolderFinite Ω η f) {x y : E n} (hx : x ∈ closure Ω)
-    (hy : y ∈ closure Ω) :
-    ‖f x - f y‖ ≤ holderSeminorm Ω η f * ‖x - y‖ ^ η := by
-  have h0 : 0 ≤ holderSeminorm Ω η f := le_csSup hη (Set.mem_insert 0 _)
-  by_cases hxy : x = y
-  · subst y
-    simp only [sub_self, norm_zero]
-    exact mul_nonneg h0 (Real.rpow_nonneg le_rfl _)
-  · have hp : 0 < ‖x - y‖ ^ η :=
-      Real.rpow_pos_of_pos (norm_pos_iff.mpr (sub_ne_zero.mpr hxy)) _
-    exact (div_le_iff₀ hp).mp
-      (le_csSup hη (Set.mem_insert_of_mem 0 ⟨x, hx, y, hy, hxy, rfl⟩))
-
-/-- The cutoff-coordinate input inherits a uniform Hölder increment bound
-against every point of the model domain, including the zero-extension region. -/
-private lemma ao_holder_weight (hΩ : IsSmoothBoundedDomain Ω φ)
-    (A : NormalAtlas Ω φ k) (i : Fin A.count)
-    {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1) :
-    ∃ J : ℝ, 0 ≤ J ∧ ∀ f : Scalar n, ContinuousOn f (closure Ω) →
-      HolderFinite Ω η f →
-      0 ≤ holderNorm Ω η f ∧
-      (∀ y ∈ modelDomain k (A.chart i).boundary,
-        ‖chartCoordinateInput (A.chart i) (A.cutoff i) f y‖ ≤ holderNorm Ω η f) ∧
-      ∀ ξ ∈ ao_workSet A i, ∀ y ∈ modelDomain k (A.chart i).boundary,
-        ‖chartCoordinateInput (A.chart i) (A.cutoff i) f y -
-          chartCoordinateInput (A.chart i) (A.cutoff i) f ξ‖ ≤
-          J * holderNorm Ω η f * ‖ξ - y‖ ^ η := by
-  let c := A.chart i
-  let R := (A.workRadius i + c.radius) / 2
-  have hRlo : A.workRadius i < R := by
-    dsimp only [R, c]
-    linarith only [A.workRadius_lt i]
-  have hRhi : R < c.radius := by
-    dsimp only [R, c]
-    linarith only [A.workRadius_lt i]
-  have hR : 0 < R := (A.workRadius_pos i).trans hRlo
-  have hsub : closedCoordBox n R ⊆ coordBox n c.radius :=
-    closedCoordBox_subset_coordBox hR.le hRhi
-  obtain ⟨L, hL, hLip⟩ := ao_buffered_lipschitz hR.le hRhi c.smooth_of
-  have hχs : ContDiffOn ℝ ∞ (fun z => A.cutoff i (c.ofChart z))
-      (coordBox n c.radius) :=
-    (A.cutoff_smooth i).comp_contDiffOn c.smooth_of
-  obtain ⟨M, hM, hχLip⟩ := ao_buffered_lipschitz hR.le hRhi hχs
-  let δ := min 1 (R - A.workRadius i)
-  have hδ : 0 < δ := lt_min one_pos (sub_pos.mpr hRlo)
-  have hδp : 0 < δ ^ η := Real.rpow_pos_of_pos hδ _
-  let J := L ^ η + M + 2 / δ ^ η
-  have hLη : 0 ≤ L ^ η := Real.rpow_nonneg hL _
-  have hfar0 : 0 ≤ 2 / δ ^ η := div_nonneg (by norm_num) hδp.le
-  have hJ : 0 ≤ J := add_nonneg (add_nonneg hLη hM) hfar0
-  refine ⟨J, hJ, ?_⟩
-  intro f hf hfin
-  let H := holderNorm Ω η f
-  let w := chartCoordinateInput c (A.cutoff i) f
-  obtain ⟨N, hN⟩ := (compact_closure hΩ).exists_bound_of_continuousOn hf
-  have hb : ValuesBounded Ω f := by
-    refine ⟨max 0 N, ?_⟩
-    intro v hv
-    change v ∈ insert 0 {r | ∃ x ∈ closure Ω, r = ‖f x‖} at hv
-    rcases Set.mem_insert_iff.mp hv with he | he
-    · rw [he]
-      exact le_max_left _ _
-    · obtain ⟨x, hx, rfl⟩ := he
-      exact (hN x hx).trans (le_max_right _ _)
-  have hF0 : 0 ≤ supNorm Ω f := le_csSup hb (Set.mem_insert 0 _)
-  have hS0 : 0 ≤ holderSeminorm Ω η f := le_csSup hfin (Set.mem_insert 0 _)
-  have hH : 0 ≤ H := add_nonneg hF0 hS0
-  have hval (x : E n) (hx : x ∈ closure Ω) : ‖f x‖ ≤ H :=
-    (le_csSup hb (Set.mem_insert_of_mem 0 ⟨x, hx, rfl⟩)).trans
-      (le_add_of_nonneg_right hS0)
-  have hinc (x y : E n) (hx : x ∈ closure Ω) (hy : y ∈ closure Ω) :
-      ‖f x - f y‖ ≤ H * ‖x - y‖ ^ η :=
-    (ao_holder_increment hfin hx hy).trans
-      (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left hF0)
-        (Real.rpow_nonneg (norm_nonneg _) _))
-  have hwb (y : E n) (hy : y ∈ modelDomain k c.boundary) : ‖w y‖ ≤ H := by
-    by_cases hyQ : y ∈ coordBox n c.radius
-    · have hyc := ao_source_mem_closure c hyQ hy
-      dsimp only [w]
-      rw [chartCoordinateInput, if_pos hyQ, norm_mul]
-      exact (mul_le_mul (ao_cutoff_unit A i hyc) (hval _ hyc)
-        (norm_nonneg _) zero_le_one).trans_eq (one_mul _)
-    · dsimp only [w]
-      rw [chartCoordinateInput, if_neg hyQ, norm_zero]
-      exact hH
-  refine ⟨hH, hwb, ?_⟩
-  intro ξ hξ y hy
-  have hξR : ξ ∈ closedCoordBox n R := fun j => (hξ.1 j).trans hRlo.le
-  by_cases hnear : ‖ξ - y‖ < δ
-  · have hyR : y ∈ closedCoordBox n R := by
-      intro j
-      have hj : |ξ j - y j| ≤ ‖ξ - y‖ := by
-        simpa only [PiLp.sub_apply, Real.norm_eq_abs] using PiLp.norm_apply_le (ξ - y) j
-      have hrad := hnear.trans_le (min_le_right 1 (R - A.workRadius i))
+    have hder : HasFDerivAt
+        (fun z : E n => g (z - y) + g (z - coordinateReflection k y))
+        (fderiv ℝ g (ξ - y) + fderiv ℝ g (ξ - coordinateReflection k y)) ξ :=
+      (hshift y).add (hshift (coordinateReflection k y))
+    refine ⟨hder.differentiableAt, ?_, ?_⟩
+    · calc
+        _ ≤ ‖g (ξ - y)‖ + ‖g (ξ - coordinateReflection k y)‖ := norm_add_le _ _
+        _ ≤ C * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t (ξ - y) +
+            C * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t (ξ - y) :=
+          add_le_add (hg0 _) ((hg0 _).trans
+            (mul_le_mul_of_nonneg_left henv (by positivity)))
+        _ = _ := by ring
+    · rw [hder.fderiv]
       calc
-        |y j| = |(y j - ξ j) + ξ j| := by rw [sub_add_cancel]
-        _ ≤ |y j - ξ j| + |ξ j| := abs_add_le _ _
-        _ ≤ ‖ξ - y‖ + A.workRadius i := by
-          rw [abs_sub_comm (y j) (ξ j)]
-          exact add_le_add hj (hξ.1 j)
-        _ ≤ R := by linarith only [hrad]
-    have hyc := ao_source_mem_closure c (hsub hyR) hy
-    have hξc := ao_source_mem_closure c (hsub hξR) hξ.2
-    have hdist := hLip y hyR ξ hξR
-    have hcut := hχLip y hyR ξ hξR
-    rw [norm_sub_rev y ξ] at hdist hcut
-    have hpow : ‖c.ofChart y - c.ofChart ξ‖ ^ η ≤ L ^ η * ‖ξ - y‖ ^ η := by
-      rw [← Real.mul_rpow hL (norm_nonneg _)]
-      exact Real.rpow_le_rpow (norm_nonneg _) hdist hη0.le
-    have hrpow : ‖ξ - y‖ ≤ ‖ξ - y‖ ^ η := by
-      have hh := Real.rpow_le_rpow_of_exponent_ge' (norm_nonneg (ξ - y))
-        (hnear.le.trans (min_le_left 1 (R - A.workRadius i))) hη0.le hη1.le
-      simpa only [Real.rpow_one] using hh
-    have hfinc : ‖f (c.ofChart y) - f (c.ofChart ξ)‖ ≤
-        H * (L ^ η * ‖ξ - y‖ ^ η) :=
-      (hinc _ _ hyc hξc).trans (mul_le_mul_of_nonneg_left hpow hH)
-    change ‖w y - w ξ‖ ≤ J * H * ‖ξ - y‖ ^ η
-    dsimp only [w]
-    rw [chartCoordinateInput, if_pos (hsub hyR), chartCoordinateInput, if_pos (hsub hξR)]
-    let u := A.cutoff i (c.ofChart y)
-    let v := A.cutoff i (c.ofChart ξ)
-    let p := f (c.ofChart y)
-    let q := f (c.ofChart ξ)
-    change ‖u * p - v * q‖ ≤ _
-    have he : u * p - v * q = u * (p - q) + (u - v) * q := by ring
+        _ ≤ ‖fderiv ℝ g (ξ - y)‖ +
+            ‖fderiv ℝ g (ξ - coordinateReflection k y)‖ := norm_add_le _ _
+        _ ≤ C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t (ξ - y) +
+            C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t (ξ - y) :=
+          add_le_add (hg1 _) ((hg1 _).trans
+            (mul_le_mul_of_nonneg_left henv (by positivity)))
+        _ = _ := by ring
+  · have he : G = fun z => g (z - y) := by
+      funext z
+      simp only [G, g, modelGaussian, if_neg hb]
     rw [he]
-    calc
-      _ ≤ ‖u * (p - q)‖ + ‖(u - v) * q‖ := norm_add_le _ _
-      _ ≤ 1 * (H * (L ^ η * ‖ξ - y‖ ^ η)) + (M * ‖ξ - y‖) * H := by
-        rw [norm_mul, norm_mul]
-        exact add_le_add
-          (mul_le_mul (ao_cutoff_unit A i hyc) hfinc (norm_nonneg _) zero_le_one)
-          (mul_le_mul hcut (hval _ hξc) (norm_nonneg _)
-            (mul_nonneg hM (norm_nonneg _)))
-      _ ≤ 1 * (H * (L ^ η * ‖ξ - y‖ ^ η)) + (M * ‖ξ - y‖ ^ η) * H :=
-        add_le_add_right (mul_le_mul_of_nonneg_right
-          (mul_le_mul_of_nonneg_left hrpow hM) hH) _
-      _ = (L ^ η + M) * H * ‖ξ - y‖ ^ η := by ring
-      _ ≤ _ := mul_le_mul_of_nonneg_right
-        (mul_le_mul_of_nonneg_right (le_add_of_nonneg_right hfar0) hH)
-        (Real.rpow_nonneg (norm_nonneg _) _)
-  · have hfar : δ ≤ ‖ξ - y‖ := le_of_not_gt hnear
-    have hpow := Real.rpow_le_rpow hδ.le hfar hη0.le
-    change ‖w y - w ξ‖ ≤ J * H * ‖ξ - y‖ ^ η
-    calc
-      _ ≤ ‖w y‖ + ‖w ξ‖ := norm_sub_le _ _
-      _ ≤ 2 * H := by linarith only [hwb y hy, hwb ξ hξ.2]
-      _ = (2 / δ ^ η) * H * δ ^ η := by
-        calc
-          _ = (2 / δ ^ η * δ ^ η) * H := by rw [div_mul_cancel₀ _ hδp.ne']
-          _ = _ := by ring
-      _ ≤ (2 / δ ^ η) * H * ‖ξ - y‖ ^ η :=
-        mul_le_mul_of_nonneg_left hpow (mul_nonneg hfar0 hH)
-      _ ≤ _ := mul_le_mul_of_nonneg_right
-        (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left (add_nonneg hLη hM)) hH)
-        (Real.rpow_nonneg (norm_nonneg _) _)
+    refine ⟨(hshift y).differentiableAt, ?_, ?_⟩
+    · exact (hg0 _).trans (mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right (by linarith only [hC])
+          (Real.rpow_nonneg ht.le _)) (ao_initialEnvelope_nonneg d ht _))
+    · rw [(hshift y).fderiv]
+      exact (hg1 _).trans (mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right (by linarith only [hC])
+          (Real.rpow_nonneg ht.le _)) (ao_initialEnvelope_nonneg d ht _))
 
-/-- The fractional radial moment of order between zero and one is dominated
-by the sum of the already integrable zeroth and first radial moments. -/
-private lemma ao_initial_radial_holder {d η : ℝ} (hd : 0 < d)
-    (hη0 : 0 < η) (hη1 : η < 1) :
-    Integrable (fun z : E n => Real.exp (-d * ‖z‖ ^ 2) * ‖z‖ ^ η) := by
-  have hc : Continuous (fun z : E n => Real.exp (-d * ‖z‖ ^ 2)) := by fun_prop
-  have hc' : Continuous (fun z : E n => ‖z‖ ^ η) :=
-    (Real.continuous_rpow_const hη0.le).comp continuous_norm
-  refine ((ao_initial_radial_integrable (n := n) hd).add
-    (ao_initial_radial_first (n := n) hd)).mono'
-      (hc.mul hc').aestronglyMeasurable (ae_of_all _ ?_)
-  intro z
-  have hr : ‖z‖ ^ η ≤ 1 + ‖z‖ := by
-    by_cases hz : ‖z‖ ≤ 1
-    · exact (Real.rpow_le_one (norm_nonneg _) hz hη0.le).trans
-        (le_add_of_nonneg_right (norm_nonneg _))
-    · have hh := Real.rpow_le_rpow_of_exponent_le (le_of_not_ge hz) hη1.le
-      exact (by simpa only [Real.rpow_one] using hh : ‖z‖ ^ η ≤ ‖z‖).trans
-        (le_add_of_nonneg_left zero_le_one)
-  rw [Real.norm_of_nonneg (mul_nonneg (Real.exp_nonneg _)
-    (Real.rpow_nonneg (norm_nonneg _) _))]
-  refine (mul_le_mul_of_nonneg_left hr (Real.exp_nonneg _)).trans_eq ?_
-  change Real.exp (-d * ‖z‖ ^ 2) * (1 + ‖z‖) =
-    Real.exp (-d * ‖z‖ ^ 2) + Real.exp (-d * ‖z‖ ^ 2) * ‖z‖
-  ring
-
-/-- Parabolic scaling of a real-order absolute moment of the Gaussian envelope. -/
-private lemma ao_initial_rpow_moment {d : ℝ} (m : ℝ)
-    (hi : Integrable (fun z : E n => Real.exp (-d * ‖z‖ ^ 2) * ‖z‖ ^ m))
-    {t : ℝ} (ht : 0 < t) (ξ : E n) :
-    Integrable (fun y => ao_initialEnvelope d t (ξ - y) * ‖ξ - y‖ ^ m) ∧
-      (∫ y : E n, ao_initialEnvelope d t (ξ - y) * ‖ξ - y‖ ^ m) =
-        (Real.sqrt t) ^ m * (∫ z : E n, Real.exp (-d * ‖z‖ ^ 2) * ‖z‖ ^ m) := by
-  let s := Real.sqrt t
-  have hs : 0 < s := Real.sqrt_pos.2 ht
-  let f : E n → ℝ := fun z => ao_initialEnvelope d t z * ‖z‖ ^ m
-  let g : E n → ℝ := fun z => Real.exp (-d * ‖z‖ ^ 2) * ‖z‖ ^ m
-  let a := t ^ (-(n : ℝ) / 2) * s ^ m
-  have hres (z : E n) : f (s • z) = a * g z := by
-    have hnrm : ‖s • z‖ = s * ‖z‖ := by rw [norm_smul, Real.norm_of_nonneg hs.le]
-    have hexp : -d * (s * ‖z‖) ^ 2 / t = -d * ‖z‖ ^ 2 := by
-      rw [mul_pow]
-      have hs2 : s ^ 2 = t := Real.sq_sqrt ht.le
-      rw [hs2]
-      field_simp [ht.ne'] <;> ring
-    simp only [f, g, a, ao_initialEnvelope, hnrm]
-    rw [hexp, Real.mul_rpow hs.le (norm_nonneg z)]
-    ring
-  have hig : Integrable (fun z : E n => f (s • z)) := by
-    have h : Integrable (fun z => a * g z) volume := hi.const_mul a
-    exact h.congr (ae_of_all _ fun z => (hres z).symm)
-  have hif : Integrable f :=
-    (integrable_comp_smul_iff (volume : Measure (E n)) f hs.ne').mp hig
-  have hsc : (∫ z : E n, f (s • z)) = (s ^ n)⁻¹ * ∫ z : E n, f z := by
-    simpa only [finrank_euclideanSpace_fin, smul_eq_mul] using
-      Measure.integral_comp_smul_of_nonneg (volume : Measure (E n)) f s (hR := hs.le)
-  have hpow : s ^ n * t ^ (-(n : ℝ) / 2) = 1 := by
-    dsimp only [s]
-    rw [Real.sqrt_eq_rpow, ← Real.rpow_mul_natCast ht.le, ← Real.rpow_add ht]
-    have he : (1 / 2 : ℝ) * (n : ℝ) + -(n : ℝ) / 2 = 0 := by ring
-    rw [he, Real.rpow_zero]
-  refine ⟨hif.comp_sub_left ξ, ?_⟩
-  calc
-    _ = ∫ z : E n, f z := integral_sub_left_eq_self f volume ξ
-    _ = s ^ n * (∫ z : E n, f (s • z)) := by
-      rw [hsc, ← mul_assoc, mul_inv_cancel₀ (pow_ne_zero n hs.ne'), one_mul]
-    _ = s ^ n * (∫ z : E n, a * g z) := by
-      exact congrArg (fun v : ℝ => s ^ n * v) (integral_congr_ae (ae_of_all _ hres))
-    _ = (s ^ n * t ^ (-(n : ℝ) / 2)) * (s ^ m * ∫ z : E n, g z) := by
-      rw [integral_const_mul]
-      dsimp only [a]
-      ring
-    _ = _ := by rw [hpow, one_mul]
-
-/-- The fractional absolute moment scales exactly as the half power of its order. -/
-private lemma ao_initial_holder_moment {d η : ℝ} (hd : 0 < d)
-    (hη0 : 0 < η) (hη1 : η < 1) :
-    ∃ M : ℝ, 0 ≤ M ∧ ∀ t : ℝ, 0 < t → ∀ ξ : E n,
-      Integrable (fun y => ao_initialEnvelope d t (ξ - y) * ‖ξ - y‖ ^ η) ∧
-      (∫ y : E n, ao_initialEnvelope d t (ξ - y) * ‖ξ - y‖ ^ η) =
-        M * t ^ (η / 2) := by
-  let M := ∫ z : E n, Real.exp (-d * ‖z‖ ^ 2) * ‖z‖ ^ η
-  refine ⟨M, integral_nonneg (fun _ =>
-    mul_nonneg (Real.exp_nonneg _) (Real.rpow_nonneg (norm_nonneg _) _)), ?_⟩
-  intro t ht ξ
-  have h := ao_initial_rpow_moment (n := n) (d := d) η
-    (ao_initial_radial_holder (n := n) hd hη0 hη1) ht ξ
-  have he : (Real.sqrt t) ^ η = t ^ (η / 2) := by
-    rw [Real.sqrt_eq_rpow, ← Real.rpow_mul ht.le]
-    have hmul : (1 / 2 : ℝ) * η = η / 2 := by ring
-    rw [hmul]
-  exact ⟨h.1, by rw [h.2, he]; exact mul_comm _ _⟩
+/-- At positive time the patched time partial equals the output cutoff times
+the ordinary coordinate time derivative, even off the chart target. -/
+private lemma ao_patched_time_formula (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) {t : ℝ} (ht : 0 < t) (x y : E n) :
+    ao_timePartial (ao_patched_kernel A a i) ((t, x), y) =
+      A.cutoff i x * deriv
+        (fun s => chartKernel (A.chart i) (a i) s ((A.chart i).toChart x) y) t := by
+  have h := ao_timePartial_hasDerivAt (ao_patched_kernel_smooth A a i) ht x y
+  have h' := ao_timePartial_hasDerivAt (ao_kernel_smooth (A.chart i) (a i)) ht
+    ((A.chart i).toChart x) y
+  have hd := h'.differentiableAt.hasDerivAt.const_mul (A.cutoff i x)
+  exact h.deriv.symm.trans hd.deriv
 
 set_option maxHeartbeats 2000000 in
--- The scalar estimates involve several source-frozen kernel and integral rewrites.
-/-- Quantitative local initial convergence for Hölder inputs. The matrix
-difference contributes a first moment and the weight difference a fractional moment. -/
-private lemma ao_initial_holder_chart_error (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
-    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
-    (i : Fin A.count) {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1) :
-    ∃ K : ℝ, 0 ≤ K ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
-      ∀ f : Scalar n, ContinuousOn f (closure Ω) → HolderFinite Ω η f →
-      ∀ ξ ∈ ao_workSet A i,
-        ‖chartApprox (A.chart i) (a i) (A.cutoff i) t f ξ -
-          chartCoordinateInput (A.chart i) (A.cutoff i) f ξ‖ ≤
-          K * t ^ (η / 2) * holderNorm Ω η f := by
+/-- Uniform time-jet envelopes after multiplying by the output cutoff and
+pulling back by the chart. The spatial derivative vanishes off the support. -/
+private lemma ao_patched_time_majorants (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ D d : ℝ, 0 ≤ D ∧ 0 < d ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ x ∈ closure Ω, ∀ y ∈ ao_workSet A i,
+        ‖ao_timePartial (ao_patched_kernel A a i) ((t, x), y)‖ ≤
+          D * t ^ (-(1 : ℝ)) * ao_initialEnvelope d t ((A.chart i).toChart x - y) ∧
+        ‖ao_spacePartial (ao_timePartial (ao_patched_kernel A a i)) ((t, x), y)‖ ≤
+          D * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t ((A.chart i).toChart x - y) := by
   let c := A.chart i
-  let D := modelDomain k c.boundary
-  obtain ⟨C, d, hC, hd, hmodel⟩ := ao_initial_model_bounds hn k c.boundary
+  let χ := A.cutoff i
+  let F := ao_patched_kernel A a i
+  let J := ao_timePartial F
+  have hJ := ao_timePartial_smooth (ao_patched_kernel_smooth A a i)
+  obtain ⟨C, d, hC, hd, hG⟩ := ao_time_model_majorants hn k c.boundary
     (a i).lower_pos (a i).lower_le_upper
-  obtain ⟨M₀, M₁, hM₀, hM₁, hmom⟩ := ao_initial_moments (n := n) hd
-  obtain ⟨Mη, hMη, hmomη⟩ := ao_initial_holder_moment (n := n) hd hη0 hη1
-  obtain ⟨J, hJ, hmod⟩ := ao_holder_weight hΩ A i hη0 hη1
-  obtain ⟨L, hL, hLip⟩ := extended_principal_lipschitz c (a i)
-  let K := C * J * Mη + C * L * M₁
-  have hK : 0 ≤ K := by dsimp only [K]; positivity
-  refine ⟨K, hK, ?_⟩
-  intro t ht f hf hfin ξ hξ
-  let H := holderNorm Ω η f
-  let w := chartCoordinateInput c (A.cutoff i) f
-  obtain ⟨hH, hwb, hinc⟩ := hmod f hf hfin
-  let U : E n → ℝ := fun y => ao_initialEnvelope d t (ξ - y)
-  let V : E n → ℝ := fun y => U y * ‖ξ - y‖
-  let W : E n → ℝ := fun y => U y * ‖ξ - y‖ ^ η
-  let G : E n → ℝ := fun y => modelGaussian k c.boundary ((a i).matrix y) t ξ y
-  let F : E n → ℝ := fun y => modelGaussian k c.boundary ((a i).matrix ξ) t ξ y
-  obtain ⟨hUi, hVi, hU, hV⟩ := hmom t ht.1 ξ
-  obtain ⟨hWi, hW⟩ := hmomη t ht.1 ξ
-  let P := C * J * H
-  let Q := C * L * H
-  have hP : 0 ≤ P := mul_nonneg (mul_nonneg hC.le hJ) hH
-  have hQ : 0 ≤ Q := mul_nonneg (mul_nonneg hC.le hL) hH
-  have hmajor (y : E n) (hy : y ∈ D) :
-      ‖G y * w y - w ξ * F y‖ ≤ P * W y + Q * V y := by
-    obtain ⟨hg, hdif⟩ := hmodel ((a i).matrix y) ((a i).matrix ξ)
-      ((a i).elliptic y) ((a i).elliptic ξ) t ht.1 ξ hξ.2 y hy
-    have hg' : ‖G y‖ ≤ C * U y := hg
-    have hu0 : 0 ≤ U y := ao_initialEnvelope_nonneg _ ht.1 _
-    have hdif' : ‖G y - F y‖ ≤ C * L * ‖ξ - y‖ * U y := by
+  obtain ⟨L₀, hL₀⟩ := (compact_closure hΩ).bddAbove_image
+    (A.cutoff_smooth i).continuous.norm.continuousOn
+  have hχ' : ContDiff ℝ ∞ (fderiv ℝ χ) :=
+    (contDiff_infty_iff_fderiv.mp (A.cutoff_smooth i)).2
+  obtain ⟨L₁, hL₁⟩ := (compact_closure hΩ).bddAbove_image
+    hχ'.continuous.norm.continuousOn
+  obtain ⟨L₂, hL₂, hAtlas⟩ := atlas_coeff_bounds A 1
+  let L := max L₂ (max L₀ L₁)
+  have hL : 0 ≤ L := (zero_le_one.trans hL₂).trans (le_max_left _ _)
+  let D := L * C + L * (C * L)
+  have hD : 0 ≤ D := by dsimp only [D]; positivity
+  refine ⟨D, d, hD, hd, ?_⟩
+  intro t ht x hx y hy
+  let G : E n → ℝ := fun z =>
+    deriv (fun s => chartKernel c (a i) s z y) t
+  let U := ao_initialEnvelope d t (c.toChart x - y)
+  let T₁ := t ^ (-(1 : ℝ))
+  let T₃ := t ^ (-(3 : ℝ) / 2)
+  have hU : 0 ≤ U := ao_initialEnvelope_nonneg d ht.1 _
+  have hT₁ : 0 ≤ T₁ := Real.rpow_nonneg ht.1.le _
+  have hT₃ : 0 ≤ T₃ := Real.rpow_nonneg ht.1.le _
+  have hT : T₁ ≤ T₃ := Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by norm_num)
+  have hformula (z : E n) : J ((t, z), y) = χ z * G (c.toChart z) :=
+    ao_patched_time_formula A a i ht.1 z y
+  change ‖J ((t, x), y)‖ ≤ D * T₁ * U ∧
+    ‖ao_spacePartial J ((t, x), y)‖ ≤ D * T₃ * U
+  rw [ao_spacePartial_eq_fderiv hJ ht.1 x y]
+  by_cases hs : x ∈ tsupport χ
+  · obtain ⟨z, hz, hzx⟩ := A.cutoff_working i hs
+    have hzQ : z ∈ coordBox n c.radius :=
+      fun j => (hz j).trans (A.workRadius_lt i)
+    have hzW : z ∈ closedCoordBox n (A.workRadius i) := fun j => (hz j).le
+    have hxt : x ∈ c.target := A.cutoff_support i hs
+    have hξ : c.toChart x ∈ modelDomain k c.boundary := by
+      rw [← hzx, c.left_inv z hzQ]
+      by_cases hb : c.boundary = true
+      · rw [modelDomain, if_pos hb, coordinateHalfSpace]
+        change 0 ≤ z k
+        by_cases hxΩ : x ∈ Ω
+        · exact ((c.boundary_domain hb z hzQ).mp (by rwa [hzx])).le
+        · have hfr : x ∈ frontier Ω := ⟨hx, fun hh => hxΩ (interior_subset hh)⟩
+          exact le_of_eq ((c.boundary_frontier hb z hzQ).mp (by rwa [hzx])).symm
+      · simp [modelDomain, hb]
+    obtain ⟨hGd, hG0, hG1⟩ := hG ((a i).matrix y) ((a i).elliptic y)
+      t ht.1 (c.toChart x) hξ y hy.2
+    change DifferentiableAt ℝ G (c.toChart x) at hGd
+    change ‖G (c.toChart x)‖ ≤ C * T₁ * U at hG0
+    change ‖fderiv ℝ G (c.toChart x)‖ ≤ C * T₃ * U at hG1
+    have hχL : ‖χ x‖ ≤ L :=
+      (hL₀ (Set.mem_image_of_mem _ hx)).trans
+        ((le_max_left L₀ L₁).trans (le_max_right L₂ _))
+    have hχdL : ‖fderiv ℝ χ x‖ ≤ L :=
+      (hL₁ (Set.mem_image_of_mem _ hx)).trans
+        ((le_max_right L₀ L₁).trans (le_max_right L₂ _))
+    have htoL : ‖fderiv ℝ c.toChart x‖ ≤ L := by
+      rw [← hzx]
+      have h := (hAtlas i z hzW).2.1
+      rw [norm_iteratedFDeriv_one] at h
+      exact h.trans (le_max_left _ _)
+    have hχd : DifferentiableAt ℝ χ x := (A.cutoff_smooth i).differentiable (by simp) x
+    have htod : DifferentiableAt ℝ c.toChart x :=
+      ((contDiffOn_infty.mp c.smooth_to 1).contDiffAt
+        (c.target_open.mem_nhds hxt)).differentiableAt_one
+    have hprod := hχd.hasFDerivAt.mul (hGd.hasFDerivAt.comp x htod.hasFDerivAt)
+    have hfd : fderiv ℝ (fun z => χ z * G (c.toChart z)) x =
+        χ x • (fderiv ℝ G (c.toChart x)).comp (fderiv ℝ c.toChart x) +
+          G (c.toChart x) • fderiv ℝ χ x := hprod.fderiv
+    have hc : L * C ≤ D := le_add_of_nonneg_right (by positivity)
+    have hcomp : ‖(fderiv ℝ G (c.toChart x)).comp (fderiv ℝ c.toChart x)‖ ≤
+        (C * T₃ * U) * L := by
+      exact (ContinuousLinearMap.opNorm_comp_le _ _).trans
+        (mul_le_mul hG1 htoL (norm_nonneg _) (by positivity))
+    constructor
+    · rw [hformula x, norm_mul]
       calc
-        _ ≤ C * ‖(a i).matrix y - (a i).matrix ξ‖ * U y := hdif
-        _ ≤ C * (L * ‖y - ξ‖) * U y := mul_le_mul_of_nonneg_right
-          (mul_le_mul_of_nonneg_left (hLip y ξ) hC.le) hu0
-        _ = _ := by rw [norm_sub_rev y ξ]; ring
-    have heq : G y * w y - w ξ * F y =
-        G y * (w y - w ξ) + (G y - F y) * w ξ := by ring
-    rw [heq]
-    calc
-      _ ≤ ‖G y * (w y - w ξ)‖ + ‖(G y - F y) * w ξ‖ := norm_add_le _ _
-      _ ≤ (C * U y) * (J * H * ‖ξ - y‖ ^ η) +
-          (C * L * ‖ξ - y‖ * U y) * H := by
-        rw [norm_mul, norm_mul]
-        exact add_le_add
-          (mul_le_mul hg' (hinc ξ hξ y hy) (norm_nonneg _) (mul_nonneg hC.le hu0))
-          (mul_le_mul hdif' (hwb ξ hξ.2) (norm_nonneg _)
-            (mul_nonneg (mul_nonneg (mul_nonneg hC.le hL) (norm_nonneg _)) hu0))
-      _ = _ := by dsimp only [P, Q, W, V]; ring
-  have hgi : IntegrableOn (fun y => G y * w y) D volume :=
-    chartApprox_integrable hn hΩ A a i ht.1 hf ξ
-  obtain ⟨hfi, hfm⟩ := modelGaussian_mass hn k c.boundary (a i).lower_pos
-    (a i).lower_le_upper ((a i).elliptic ξ) (fun hb => (a i).normal_block hb ξ) ht.1 ξ
-  have hwi : IntegrableOn (fun y => w ξ * F y) D volume := hfi.const_mul (w ξ)
-  have hmass : (∫ y in D, w ξ * F y) = w ξ := by
-    rw [integral_const_mul]
-    change (∫ y in D, F y) = 1 at hfm
-    rw [hfm, mul_one]
-  have hMi : Integrable (fun y => P * W y + Q * V y) volume :=
-    (hWi.const_mul P).add (hVi.const_mul Q)
-  have hM0 (y : E n) : 0 ≤ P * W y + Q * V y :=
-    add_nonneg (mul_nonneg hP (mul_nonneg (ao_initialEnvelope_nonneg _ ht.1 _)
-      (Real.rpow_nonneg (norm_nonneg _) _)))
-      (mul_nonneg hQ (mul_nonneg (ao_initialEnvelope_nonneg _ ht.1 _) (norm_nonneg _)))
-  have hsqrt : Real.sqrt t ≤ t ^ (η / 2) := by
-    rw [Real.sqrt_eq_rpow]
-    exact Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by linarith only [hη1])
-  change ‖(∫ y in D, G y * w y) - w ξ‖ ≤ K * t ^ (η / 2) * H
-  rw [← hmass, ← integral_sub hgi hwi]
-  calc
-    _ ≤ ∫ y in D, P * W y + Q * V y :=
-      norm_integral_le_of_norm_le hMi.integrableOn
-        (ae_restrict_of_forall_mem (ao_model_measurable k c.boundary) hmajor)
-    _ ≤ ∫ y : E n, P * W y + Q * V y :=
-      setIntegral_le_integral hMi (ae_of_all _ hM0)
-    _ = P * (Mη * t ^ (η / 2)) + Q * (M₁ * Real.sqrt t) := by
-      rw [integral_add (hWi.const_mul P) (hVi.const_mul Q),
-        integral_const_mul, integral_const_mul]
-      change (∫ y : E n, W y) = Mη * t ^ (η / 2) at hW
-      change (∫ y : E n, V y) = M₁ * Real.sqrt t at hV
-      rw [hW, hV]
-    _ ≤ P * (Mη * t ^ (η / 2)) + Q * (M₁ * t ^ (η / 2)) :=
-      add_le_add_right (mul_le_mul_of_nonneg_left
-        (mul_le_mul_of_nonneg_left hsqrt hM₁) hQ) _
-    _ = _ := by dsimp only [P, Q, K]; ring
+        _ ≤ L * (C * T₁ * U) := mul_le_mul hχL hG0 (norm_nonneg _) hL
+        _ = L * C * T₁ * U := by ring
+        _ ≤ _ := mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_right hc hT₁) hU
+    · rw [funext hformula, hfd]
+      calc
+        _ ≤ ‖χ x • (fderiv ℝ G (c.toChart x)).comp (fderiv ℝ c.toChart x)‖ +
+            ‖G (c.toChart x) • fderiv ℝ χ x‖ := norm_add_le _ _
+        _ ≤ L * ((C * T₃ * U) * L) + (C * T₁ * U) * L := by
+          rw [norm_smul, norm_smul]
+          exact add_le_add (mul_le_mul hχL hcomp (norm_nonneg _) hL)
+            (mul_le_mul hG0 hχdL (norm_nonneg _) (by positivity))
+        _ ≤ L * ((C * T₃ * U) * L) + (C * T₃ * U) * L :=
+          add_le_add_right (mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hT hC.le) hU) hL) _
+        _ = _ := by dsimp only [D]; ring
+  · have he : (fun z => J ((t, z), y)) =ᶠ[𝓝 x] (fun _ => (0 : ℝ)) := by
+      filter_upwards [ao_cutoff_zero_near hs] with z hz
+      change χ z = 0 at hz
+      rw [hformula z, hz, zero_mul]
+    have he₀ : J ((t, x), y) = 0 := he.self_of_nhds
+    have he₁ : HasFDerivAt (fun z => J ((t, z), y)) (0 : E n →L[ℝ] ℝ) x :=
+      (hasFDerivAt_const (0 : ℝ) x).congr_of_eventuallyEq he
+    rw [he₀, he₁.fderiv, norm_zero, norm_zero]
+    exact ⟨by positivity, by positivity⟩
 
-set_option maxHeartbeats 2000000 in
--- Summation of the local estimates requires the square partition identity.
-/-- Quantitative initial trace of the patched operator, with a constant
-independent of the Hölder input and of the positive time below one. -/
-theorem approxOp_holder_initial_estimate (hn : 0 < n)
+/-- Integrating a compactly weighted kernel against an envelope is bounded by
+the full-space envelope mass, independently of the working box. -/
+private lemma ao_weighted_envelope_integral_le {V : Type}
+    [NormedAddCommGroup V] [NormedSpace ℝ V]
+    {K : Set (E n)} (hK : IsCompact K) (w : E n → ℝ)
+    (F : (ℝ × E n) × E n → V) (t : ℝ) (ht : 0 < t) (x ξ : E n)
+    {d B D M : ℝ} (hB : 0 ≤ B) (hD : 0 ≤ D)
+    (hw : ∀ y ∈ K, ‖w y‖ ≤ B)
+    (hF : ∀ y ∈ K, ‖F ((t, x), y)‖ ≤ D * ao_initialEnvelope d t (ξ - y))
+    (hi : Integrable (fun y => ao_initialEnvelope d t (ξ - y)))
+    (hm : (∫ y : E n, ao_initialEnvelope d t (ξ - y)) = M) :
+    ‖ao_jetIntegral K w F t x‖ ≤ B * D * M := by
+  have hmajor : Integrable (fun y => (B * D) * ao_initialEnvelope d t (ξ - y)) :=
+    hi.const_mul (B * D)
+  have hnonneg (y : E n) : 0 ≤ (B * D) * ao_initialEnvelope d t (ξ - y) :=
+    mul_nonneg (mul_nonneg hB hD) (ao_initialEnvelope_nonneg d ht _)
+  unfold ao_jetIntegral
+  calc
+    _ ≤ ∫ y in K, (B * D) * ao_initialEnvelope d t (ξ - y) := by
+      apply norm_integral_le_of_norm_le hmajor.integrableOn
+      refine ae_restrict_of_forall_mem hK.isClosed.measurableSet ?_
+      intro y hy
+      rw [norm_smul]
+      calc
+        _ ≤ B * (D * ao_initialEnvelope d t (ξ - y)) :=
+          mul_le_mul (hw y hy) (hF y hy) (norm_nonneg _) hB
+        _ = _ := by ring
+    _ ≤ ∫ y : E n, (B * D) * ao_initialEnvelope d t (ξ - y) :=
+      setIntegral_le_integral hmajor (ae_of_all _ hnonneg)
+    _ = _ := by rw [integral_const_mul, hm]
+
+/-- Each chart contribution to the ordinary time jets satisfies the expected
+parabolic estimate with a constant independent of the input and time. -/
+private lemma ao_time_integrals_bounds (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ x ∈ closure Ω,
+        ‖ao_jetIntegral (ao_workSet A i)
+            (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+            (ao_timePartial (ao_patched_kernel A a i)) t x‖ ≤
+          C * t ^ (-(1 : ℝ)) * supNorm Ω f ∧
+        ‖ao_jetIntegral (ao_workSet A i)
+            (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+            (ao_spacePartial (ao_timePartial (ao_patched_kernel A a i))) t x‖ ≤
+          C * t ^ (-(3 : ℝ) / 2) * supNorm Ω f := by
+  obtain ⟨D, d, hD, hd, hmajor⟩ := ao_patched_time_majorants hn hΩ A a i
+  obtain ⟨B, hB, hweight⟩ := ao_input_weight_bound hΩ A i
+  obtain ⟨M, _, hM, _, hmom⟩ := ao_initial_moments (n := n) hd
+  refine ⟨B * D * M, by positivity, ?_⟩
+  intro t ht f hf x hx
+  obtain ⟨hnorm, hw⟩ := hweight f hf
+  let ξ := (A.chart i).toChart x
+  obtain ⟨hi, _, hm, _⟩ := hmom t ht.1 ξ
+  have hK := ao_workSet_compact A i
+  let w := chartCoordinateInput (A.chart i) (A.cutoff i) f
+  let J := ao_timePartial (ao_patched_kernel A a i)
+  have h0 := ao_weighted_envelope_integral_le hK w J t ht.1 x ξ
+    (B := B * supNorm Ω f) (D := D * t ^ (-(1 : ℝ)))
+    (mul_nonneg hB hnorm) (mul_nonneg hD (Real.rpow_nonneg ht.1.le _))
+    hw (fun y hy => (hmajor t ht x hx y hy).1) hi hm
+  have h1 := ao_weighted_envelope_integral_le hK w (ao_spacePartial J) t ht.1 x ξ
+    (B := B * supNorm Ω f) (D := D * t ^ (-(3 : ℝ) / 2))
+    (mul_nonneg hB hnorm) (mul_nonneg hD (Real.rpow_nonneg ht.1.le _))
+    hw (fun y hy => (hmajor t ht x hx y hy).2) hi hm
+  exact ⟨h0.trans_eq (by ring), h1.trans_eq (by ring)⟩
+
+/-- P06: the uncancelled time derivative and its first spatial derivative. -/
+theorem approxOp_time_bounds (hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
-    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
-    {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1) :
-    ∃ C : ℝ, 0 < C ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
-      ∀ f : Scalar n, ContinuousOn f (closure Ω) → HolderFinite Ω η f →
-        supNorm Ω (fun x => approxOp A a t f x - f x) ≤
-          C * t ^ (η / 2) * holderNorm Ω η f := by
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i)) :
+    ∃ C : ℝ, 0 < C ∧
+      ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+        supNorm Ω (timeApproxOp A a t f) ≤
+            C * t ^ (-(1 : ℝ)) * supNorm Ω f ∧
+        supNorm Ω (fderiv ℝ (timeApproxOp A a t f)) ≤
+            C * t ^ (-(3 : ℝ) / 2) * supNorm Ω f := by
   classical
-  have hex (i : Fin A.count) := ao_initial_holder_chart_error hn hΩ A a i hη0 hη1
-  choose K hK hlocal using hex
-  let C := 1 + ∑ i : Fin A.count, K i
-  have hsum : 0 ≤ ∑ i : Fin A.count, K i := Finset.sum_nonneg (fun i _ => hK i)
-  have hC : 0 < C := by dsimp only [C]; linarith only [hsum]
-  refine ⟨C, hC, ?_⟩
-  intro t ht f hf hfin
-  let H := holderNorm Ω η f
-  have hF : 0 ≤ supNorm Ω f := by
+  choose C hC hlocal using (fun i : Fin A.count => ao_time_integrals_bounds hn hΩ A a i)
+  let D := (∑ i : Fin A.count, C i) + 1
+  have hsum : 0 ≤ ∑ i : Fin A.count, C i := Finset.sum_nonneg (fun i _ => hC i)
+  have hD : 0 < D := by dsimp only [D]; linarith only [hsum]
+  have hCD : (∑ i : Fin A.count, C i) ≤ D := le_add_of_nonneg_right zero_le_one
+  refine ⟨D, hD, ?_⟩
+  intro t ht f hf
+  have hnrm : 0 ≤ supNorm Ω f := by
     unfold supNorm normValues
     exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
-  have hH : 0 ≤ H := add_nonneg hF (le_csSup hfin (Set.mem_insert 0 _))
-  have hp : 0 ≤ t ^ (η / 2) := Real.rpow_nonneg ht.1.le _
-  apply ao_sup_le (mul_nonneg (mul_nonneg hC.le hp) hH)
-  intro x hx
-  have hterm (i : Fin A.count) :
-      ‖A.cutoff i x * (pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f x -
-        A.cutoff i x * f x)‖ ≤ K i * t ^ (η / 2) * H := by
-    by_cases hχ : A.cutoff i x = 0
-    · rw [hχ, zero_mul, norm_zero]
-      exact mul_nonneg (mul_nonneg (hK i) hp) hH
-    · obtain ⟨hxK, hxw⟩ := ao_initial_eval A i hx hχ f
-      have hh := hlocal i t ht f hf hfin ((A.chart i).toChart x) hxK
-      rw [hxw] at hh
-      rw [norm_mul]
-      exact (mul_le_mul (ao_cutoff_unit A i hx) hh (norm_nonneg _) zero_le_one).trans_eq
-        (one_mul _)
-  have hpart : (∑ i : Fin A.count, (A.cutoff i x) ^ 2 * f x) = f x := by
-    rw [← Finset.sum_mul, A.square_partition x hx, one_mul]
-  have he : approxOp A a t f x - f x =
-      ∑ i : Fin A.count,
-        A.cutoff i x * (pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f x -
-          A.cutoff i x * f x) := by
-    unfold approxOp
+  obtain ⟨_, _, _, htime⟩ := ao_jet_representations A a hf
+  let K := ao_workSet A
+  let w := fun i => chartCoordinateInput (A.chart i) (A.cutoff i) f
+  let J := fun i => ao_timePartial (ao_patched_kernel A a i)
+  have hj (x : E n) :
+      fderiv ℝ (timeApproxOp A a t f) x =
+        ∑ i, ao_jetIntegral (K i) (w i) (ao_spacePartial (J i)) t x := by
+    rw [funext (htime t ht.1)]
+    exact (HasFDerivAt.fun_sum fun i _ =>
+      ao_jetIntegral_space_deriv (ao_workSet_compact A i)
+        (ao_workInput_cont A i hf)
+        (ao_timePartial_smooth (ao_patched_kernel_smooth A a i)) ht.1 x).fderiv
+  have h0 (x : E n) (hx : x ∈ closure Ω) :
+      ‖timeApproxOp A a t f x‖ ≤ D * t ^ (-(1 : ℝ)) * supNorm Ω f := by
+    rw [htime t ht.1 x]
     calc
-      _ = (∑ i : Fin A.count,
-          A.cutoff i x * pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f x) -
-            (∑ i : Fin A.count, (A.cutoff i x) ^ 2 * f x) := by rw [hpart]
-      _ = _ := by
-        rw [← Finset.sum_sub_distrib]
-        apply Finset.sum_congr rfl
-        intro i _
-        ring
-  change ‖approxOp A a t f x - f x‖ ≤ C * t ^ (η / 2) * H
-  rw [he]
-  calc
-    _ ≤ ∑ i : Fin A.count,
-        ‖A.cutoff i x * (pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f x -
-          A.cutoff i x * f x)‖ := norm_sum_le _ _
-    _ ≤ ∑ i : Fin A.count, K i * t ^ (η / 2) * H :=
-      Finset.sum_le_sum (fun i _ => hterm i)
-    _ = (∑ i : Fin A.count, K i) * t ^ (η / 2) * H := by rw [Finset.sum_mul, Finset.sum_mul]
-    _ ≤ _ := mul_le_mul_of_nonneg_right
-      (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left zero_le_one) hp) hH
+      _ ≤ ∑ i, ‖ao_jetIntegral (K i) (w i) (J i) t x‖ := norm_sum_le _ _
+      _ ≤ ∑ i, C i * t ^ (-(1 : ℝ)) * supNorm Ω f :=
+        Finset.sum_le_sum (fun i _ => (hlocal i t ht f hf x hx).1)
+      _ = (∑ i, C i) * t ^ (-(1 : ℝ)) * supNorm Ω f := by
+        rw [← Finset.sum_mul, ← Finset.sum_mul]
+      _ ≤ _ := mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right hCD (Real.rpow_nonneg ht.1.le _)) hnrm
+  have h1 (x : E n) (hx : x ∈ closure Ω) :
+      ‖fderiv ℝ (timeApproxOp A a t f) x‖ ≤ D * t ^ (-(3 : ℝ) / 2) * supNorm Ω f := by
+    rw [hj x]
+    calc
+      _ ≤ ∑ i, ‖ao_jetIntegral (K i) (w i) (ao_spacePartial (J i)) t x‖ :=
+        norm_sum_le _ _
+      _ ≤ ∑ i, C i * t ^ (-(3 : ℝ) / 2) * supNorm Ω f :=
+        Finset.sum_le_sum (fun i _ => (hlocal i t ht f hf x hx).2)
+      _ = (∑ i, C i) * t ^ (-(3 : ℝ) / 2) * supNorm Ω f := by
+        rw [← Finset.sum_mul, ← Finset.sum_mul]
+      _ ≤ _ := mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right hCD (Real.rpow_nonneg ht.1.le _)) hnrm
+  have hB₀ : 0 ≤ D * t ^ (-(1 : ℝ)) * supNorm Ω f :=
+    mul_nonneg (mul_nonneg hD.le (Real.rpow_nonneg ht.1.le _)) hnrm
+  have hB₁ : 0 ≤ D * t ^ (-(3 : ℝ) / 2) * supNorm Ω f :=
+    mul_nonneg (mul_nonneg hD.le (Real.rpow_nonneg ht.1.le _)) hnrm
+  exact ⟨ao_sup_le hB₀ h0, ao_sup_le hB₁ h1⟩
 
 
 end
