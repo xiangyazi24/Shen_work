@@ -1,4 +1,6 @@
 import ShenWork.Paper2.SlowChemotaxis.HigherDim.Existence.Geometry
+import Mathlib.LinearAlgebra.Matrix.ToLin
+import Mathlib.Analysis.Calculus.Deriv.Mul
 
 /-!
 # Finite normal atlases and normal-flat cutoffs
@@ -107,19 +109,176 @@ theorem exists_boundary_normal_chart {Ω : Set (E n)} {φ : Scalar n}
       c.boundary = true ∧ c.ofChart 0 = x := by
   sorry
 
+/-- An open coordinate box is a finite intersection of strict coordinate inequalities. -/
+private lemma na_coordBox_open (R : ℝ) : IsOpen (coordBox n R) := by
+  have he : coordBox n R = ⋂ j : Fin n, {z : E n | |z j| < R} := by
+    ext z
+    simp only [coordBox, Set.mem_setOf_eq, Set.mem_iInter]
+  rw [he]
+  apply isOpen_iInter_of_finite
+  intro j
+  have hc : Continuous (fun z : E n => z j) :=
+    (EuclideanSpace.proj (𝕜 := ℝ) j).continuous
+  exact isOpen_lt hc.abs continuous_const
+
+/-- The Euclidean norm on a closed coordinate box has a simple uniform bound. -/
+private lemma na_closed_box_norm_le {R : ℝ} (hR : 0 ≤ R)
+    {z : E n} (hz : z ∈ closedCoordBox n R) :
+    ‖z‖ ≤ ((n : ℝ) + 1) * R := by
+  have hsq (j : Fin n) : (z j) ^ 2 ≤ R ^ 2 := by
+    rw [sq_le_sq, abs_of_nonneg hR]
+    exact hz j
+  have hn : 0 ≤ (n : ℝ) := by positivity
+  have hN : (n : ℝ) ≤ ((n : ℝ) + 1) ^ 2 := by
+    nlinarith only [hn, sq_nonneg (n : ℝ)]
+  have hbound : ‖z‖ ^ 2 ≤ (((n : ℝ) + 1) * R) ^ 2 := by
+    calc
+      _ = ∑ j : Fin n, (z j) ^ 2 := EuclideanSpace.real_norm_sq_eq z
+      _ ≤ ∑ _j : Fin n, R ^ 2 := Finset.sum_le_sum (fun j _ => hsq j)
+      _ = (n : ℝ) * R ^ 2 := by simp
+      _ ≤ ((n : ℝ) + 1) ^ 2 * R ^ 2 :=
+        mul_le_mul_of_nonneg_right hN (sq_nonneg R)
+      _ = _ := by ring
+  have h := abs_le_of_sq_le_sq hbound (mul_nonneg (by positivity) hR)
+  simpa only [abs_of_nonneg (norm_nonneg z)] using h
+
+/-- Closed coordinate boxes are compact in finite-dimensional Euclidean space. -/
+private lemma na_closed_box_compact {R : ℝ} (hR : 0 ≤ R) :
+    IsCompact (closedCoordBox n R) := by
+  have he : closedCoordBox n R = ⋂ j : Fin n, {z : E n | |z j| ≤ R} := by
+    ext z
+    simp only [closedCoordBox, Set.mem_setOf_eq, Set.mem_iInter]
+  have hc : IsClosed (closedCoordBox n R) := by
+    rw [he]
+    apply isClosed_iInter
+    intro j
+    have h : Continuous (fun z : E n => z j) :=
+      (EuclideanSpace.proj (𝕜 := ℝ) j).continuous
+    exact isClosed_le h.abs continuous_const
+  apply (isCompact_closedBall (0 : E n) (((n : ℝ) + 1) * R)).of_isClosed_subset hc
+  intro z hz
+  rw [Metric.mem_closedBall, dist_eq_norm, sub_zero]
+  exact na_closed_box_norm_le hR hz
+
 /-- An interior point admits an interior translation chart. -/
 theorem exists_interior_chart {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ) (k : Fin n) {x : E n}
     (hx : x ∈ Ω) :
     ∃ c : NormalChart Ω φ k,
       c.boundary = false ∧ c.ofChart 0 = x := by
-  sorry
+  obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.mp hΩ.isOpen x hx
+  let R : ℝ := (ε / 2) / ((n : ℝ) + 1)
+  have hR : 0 < R := by dsimp only [R]; positivity
+  have hRval : ((n : ℝ) + 1) * R = ε / 2 := by
+    dsimp only [R]
+    rw [mul_comm ((n : ℝ) + 1), div_mul_cancel₀ _ (by positivity : (n : ℝ) + 1 ≠ 0)]
+  let T : Set (E n) := (fun y : E n => y - x) ⁻¹' coordBox n R
+  have hT : IsOpen T :=
+    (na_coordBox_open R).preimage (continuous_id.sub continuous_const)
+  have hTΩ : T ⊆ Ω := by
+    intro y hy
+    change y - x ∈ coordBox n R at hy
+    have hc : y - x ∈ closedCoordBox n R := fun j => (hy j).le
+    have hn := na_closed_box_norm_le hR.le hc
+    rw [hRval] at hn
+    apply hball
+    rw [Metric.mem_ball, dist_eq_norm]
+    exact hn.trans_lt (by linarith only [hε])
+  let c : NormalChart Ω φ k :=
+    { boundary := false
+      radius := R
+      radius_pos := hR
+      target := T
+      target_open := hT
+      toChart := fun y => y - x
+      ofChart := fun z => x + z
+      smooth_to := (contDiff_id.sub contDiff_const).contDiffOn
+      smooth_of := (contDiff_const.add contDiff_id).contDiffOn
+      maps_to := fun _ hy => hy
+      maps_of := by
+        intro z hz
+        change x + z - x ∈ coordBox n R
+        have he : x + z - x = z := by abel
+        rw [he]
+        exact hz
+      left_inv := by
+        intro z _
+        change x + z - x = z
+        abel
+      right_inv := by
+        intro y _
+        change x + (y - x) = y
+        abel
+      boundary_domain := by simp
+      boundary_frontier := by simp
+      normal_form := by simp
+      interior_domain := fun _ => hTΩ
+      interior_translation := fun _ => ⟨x, fun _ _ => rfl⟩ }
+  exact ⟨c, rfl, by change x + 0 = x; simp⟩
 
 /-- The principal matrix is symmetric at every coordinate point. -/
 theorem chartA_symmetric {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
     (c : NormalChart Ω φ k) (z : E n) (i j : Fin n) :
     chartA c z i j = chartA c z j i := by
-  sorry
+  unfold chartA
+  exact Finset.sum_congr rfl (fun _ _ => mul_comm _ _)
+
+/-- Differentiating the coordinate inverse identity gives a left inverse. -/
+private lemma na_deriv_inverse {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (c : NormalChart Ω φ k) {z : E n} (hz : z ∈ coordBox n c.radius) :
+    (fderiv ℝ c.toChart (c.ofChart z)).comp (fderiv ℝ c.ofChart z) =
+      ContinuousLinearMap.id ℝ (E n) := by
+  have hbox := (na_coordBox_open (n := n) c.radius).mem_nhds hz
+  have hto : DifferentiableAt ℝ c.toChart (c.ofChart z) :=
+    (c.smooth_to.contDiffAt (c.target_open.mem_nhds (c.maps_of hz))).differentiableAt
+      (by simp)
+  have hof : DifferentiableAt ℝ c.ofChart z :=
+    (c.smooth_of.contDiffAt hbox).differentiableAt (by simp)
+  have he : (id : E n → E n) =ᶠ[𝓝 z] c.toChart ∘ c.ofChart := by
+    filter_upwards [hbox] with y hy
+    exact (c.left_inv y hy).symm
+  have hd := (hto.hasFDerivAt.comp z hof.hasFDerivAt).congr_of_eventuallyEq he
+  have h := hd.fderiv
+  rw [fderiv_id] at h
+  exact h.symm
+
+/-- In the standard coordinate basis the derivative of the chart is invertible. -/
+private lemma na_jacobian_pos {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (c : NormalChart Ω φ k) {z : E n} (hz : z ∈ coordBox n c.radius) :
+    0 < chartJacobian c z := by
+  classical
+  let b := (EuclideanSpace.basisFun (Fin n) ℝ).toBasis
+  let L := fderiv ℝ c.toChart (c.ofChart z)
+  let M := fderiv ℝ c.ofChart z
+  let A := LinearMap.toMatrix b b L.toLinearMap
+  let B := LinearMap.toMatrix b b M.toLinearMap
+  have hinv : L.comp M = ContinuousLinearMap.id ℝ (E n) := na_deriv_inverse c hz
+  have hlin : L.toLinearMap.comp M.toLinearMap = LinearMap.id := by
+    apply LinearMap.ext
+    intro v
+    have h := congrArg (fun P : E n →L[ℝ] E n => P v) hinv
+    exact h
+  have hmat : A * B = 1 := by
+    change LinearMap.toMatrix b b L.toLinearMap *
+      LinearMap.toMatrix b b M.toLinearMap = 1
+    rw [← LinearMap.toMatrix_comp b b b, hlin, LinearMap.toMatrix_id]
+  have hdet : B.det ≠ 0 := by
+    intro he
+    have hd := congrArg Matrix.det hmat
+    rw [Matrix.det_mul, he, mul_zero, Matrix.det_one] at hd
+    exact zero_ne_one hd
+  have hB : B = (fun i j : Fin n => (M (coordBasis n j)) i) := by
+    apply Matrix.ext
+    intro i j
+    change LinearMap.toMatrix b b M.toLinearMap i j = (M (coordBasis n j)) i
+    rw [LinearMap.toMatrix_apply]
+    simp only [b, OrthonormalBasis.coe_toBasis_repr_apply, OrthonormalBasis.coe_toBasis,
+      EuclideanSpace.basisFun_repr, EuclideanSpace.basisFun_apply, coordBasis]
+    rfl
+  unfold chartJacobian
+  change 0 < |Matrix.det (fun i j : Fin n => (M (coordBasis n j)) i)|
+  rw [← hB]
+  exact abs_pos.mpr hdet
 
 /-- Chart coefficients and the Jacobian are smooth on the coordinate source. -/
 theorem chart_coefficients_smooth {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
@@ -127,14 +286,82 @@ theorem chart_coefficients_smooth {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
     ContDiffOn ℝ ∞ (chartA c) (coordBox n c.radius) ∧
       ContDiffOn ℝ ∞ (fun z => chartB c z) (coordBox n c.radius) ∧
       ContDiffOn ℝ ∞ (chartJacobian c) (coordBox n c.radius) := by
-  sorry
+  classical
+  let S := coordBox n c.radius
+  have hS : IsOpen S := na_coordBox_open _
+  have hD : ContDiffOn ℝ ∞ (fderiv ℝ c.toChart) c.target :=
+    (contDiffOn_infty_iff_fderiv_of_isOpen c.target_open).mp c.smooth_to |>.2
+  have hDD : ContDiffOn ℝ ∞ (fderiv ℝ (fderiv ℝ c.toChart)) c.target :=
+    (contDiffOn_infty_iff_fderiv_of_isOpen c.target_open).mp hD |>.2
+  have hDo : ContDiffOn ℝ ∞ (fderiv ℝ c.ofChart) S :=
+    (contDiffOn_infty_iff_fderiv_of_isOpen hS).mp c.smooth_of |>.2
+  have hDA : ContDiffOn ℝ ∞ (fun z => fderiv ℝ c.toChart (c.ofChart z)) S :=
+    hD.comp c.smooth_of c.maps_of
+  have hDB : ContDiffOn ℝ ∞
+      (fun z => fderiv ℝ (fderiv ℝ c.toChart) (c.ofChart z)) S :=
+    hDD.comp c.smooth_of c.maps_of
+  have hA (i j : Fin n) : ContDiffOn ℝ ∞
+      (fun z => (fderiv ℝ c.toChart (c.ofChart z) (coordBasis n j)) i) S :=
+    (EuclideanSpace.proj (𝕜 := ℝ) i).contDiff.comp_contDiffOn
+      (hDA.clm_apply contDiffOn_const)
+  have hB (i j : Fin n) : ContDiffOn ℝ ∞
+      (fun z => (fderiv ℝ (fderiv ℝ c.toChart) (c.ofChart z)
+        (coordBasis n j) (coordBasis n j)) i) S :=
+    (EuclideanSpace.proj (𝕜 := ℝ) i).contDiff.comp_contDiffOn
+      ((hDB.clm_apply contDiffOn_const).clm_apply contDiffOn_const)
+  have hJ (i j : Fin n) : ContDiffOn ℝ ∞
+      (fun z => (fderiv ℝ c.ofChart z (coordBasis n j)) i) S :=
+    (EuclideanSpace.proj (𝕜 := ℝ) i).contDiff.comp_contDiffOn
+      (hDo.clm_apply contDiffOn_const)
+  refine ⟨?_, ?_, ?_⟩
+  · change ContDiffOn ℝ ∞
+      (fun z i j => ∑ l : Fin n,
+        (fderiv ℝ c.toChart (c.ofChart z) (coordBasis n l)) i *
+          (fderiv ℝ c.toChart (c.ofChart z) (coordBasis n l)) j) S
+    apply contDiffOn_pi.mpr
+    intro i
+    apply contDiffOn_pi.mpr
+    intro j
+    exact ContDiffOn.sum (fun l _ => (hA i l).mul (hA j l))
+  · apply contDiffOn_pi.mpr
+    intro j
+    unfold chartB
+    exact ContDiffOn.sum (fun l _ => hB j l)
+  · let J : E n → ℝ := fun z =>
+      Matrix.det (fun i j : Fin n => (fderiv ℝ c.ofChart z (coordBasis n j)) i)
+    have hJs : ContDiffOn ℝ ∞ J S := by
+      dsimp only [J]
+      simp_rw [Matrix.det_apply']
+      exact ContDiffOn.sum (fun p _ => contDiffOn_const.mul
+        (contDiffOn_prod (fun i _ => hJ (p i) i)))
+    intro z hz
+    have hj := hJs.contDiffAt (hS.mem_nhds hz)
+    have hne : J z ≠ 0 := by
+      intro he
+      have hp := na_jacobian_pos c hz
+      change 0 < |J z| at hp
+      rw [he, abs_zero] at hp
+      exact (lt_irrefl 0) hp
+    rcases lt_or_gt_of_ne hne with hn | hp
+    · have he : (fun y => |J y|) =ᶠ[𝓝 z] fun y => -J y := by
+        have hnear : ∀ᶠ y in 𝓝 z, J y < 0 :=
+          hj.continuousAt.tendsto (Iio_mem_nhds hn)
+        filter_upwards [hnear] with y hy
+        exact abs_of_neg hy
+      exact (hj.neg.congr_of_eventuallyEq he).contDiffWithinAt
+    · have he : (fun y => |J y|) =ᶠ[𝓝 z] J := by
+        have hnear : ∀ᶠ y in 𝓝 z, 0 < J y :=
+          hj.continuousAt.tendsto (Ioi_mem_nhds hp)
+        filter_upwards [hnear] with y hy
+        exact abs_of_pos hy
+      exact (hj.congr_of_eventuallyEq he).contDiffWithinAt
 
 /-- The Jacobian determinant does not vanish inside a chart. -/
 theorem chartJacobian_pos {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
     (c : NormalChart Ω φ k) {z : E n}
     (hz : z ∈ coordBox n c.radius) :
     0 < chartJacobian c z := by
-  sorry
+  exact na_jacobian_pos c hz
 
 /-- The principal matrix has uniform ellipticity bounds on a smaller closed box. -/
 theorem chart_ellipticity {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
@@ -163,7 +390,57 @@ theorem interior_chart_coefficients {Ω : Set (E n)} {φ : Scalar n}
     {z : E n} (hz : z ∈ coordBox n c.radius) :
     chartA c z = 1 ∧ (∀ j : Fin n, chartB c z j = 0) ∧
       chartJacobian c z = 1 := by
-  sorry
+  classical
+  obtain ⟨x, hx⟩ := c.interior_translation hc
+  have hto (y : E n) (hy : y ∈ c.target) : c.toChart y = y - x := by
+    have h := c.right_inv y hy
+    rw [hx _ (c.maps_to hy)] at h
+    calc
+      _ = (x + c.toChart y) - x := by abel
+      _ = _ := by rw [h]
+  have hDto (y : E n) (hy : y ∈ c.target) :
+      fderiv ℝ c.toChart y = ContinuousLinearMap.id ℝ (E n) := by
+    have hd : HasFDerivAt (fun u : E n => u - x)
+        (ContinuousLinearMap.id ℝ (E n)) y := (hasFDerivAt_id y).sub_const x
+    have he : c.toChart =ᶠ[𝓝 y] fun u => u - x := by
+      filter_upwards [c.target_open.mem_nhds hy] with u hu
+      exact hto u hu
+    exact (hd.congr_of_eventuallyEq he).fderiv
+  have hDof : fderiv ℝ c.ofChart z = ContinuousLinearMap.id ℝ (E n) := by
+    have hd : HasFDerivAt (fun u : E n => x + u)
+        (ContinuousLinearMap.id ℝ (E n)) z := (hasFDerivAt_id z).const_add x
+    have he : c.ofChart =ᶠ[𝓝 z] fun u => x + u := by
+      filter_upwards [(na_coordBox_open (n := n) c.radius).mem_nhds hz] with u hu
+      exact hx u hu
+    exact (hd.congr_of_eventuallyEq he).fderiv
+  have hDDto : fderiv ℝ (fderiv ℝ c.toChart) (c.ofChart z) = 0 := by
+    have he : fderiv ℝ c.toChart =ᶠ[𝓝 (c.ofChart z)]
+        fun _ => ContinuousLinearMap.id ℝ (E n) := by
+      filter_upwards [c.target_open.mem_nhds (c.maps_of hz)] with u hu
+      exact hDto u hu
+    rw [he.fderiv_eq]
+    simp
+  refine ⟨?_, ?_, ?_⟩
+  · apply Matrix.ext
+    intro i j
+    unfold chartA
+    rw [hDto _ (c.maps_of hz)]
+    simp only [ContinuousLinearMap.id_apply, coordBasis, EuclideanSpace.single_apply]
+    rw [Finset.sum_eq_single i]
+    · simp [Matrix.one_apply, eq_comm]
+    · intro l _ hli
+      simp [Ne.symm hli]
+    · simp
+  · intro j
+    simp [chartB, hDDto]
+  · unfold chartJacobian
+    rw [hDof]
+    have he : (fun i j : Fin n => (ContinuousLinearMap.id ℝ (E n)
+        (coordBasis n j)) i) = (1 : Matrix (Fin n) (Fin n) ℝ) := by
+      apply Matrix.ext
+      intro i j
+      simp [coordBasis, EuclideanSpace.single_apply, Matrix.one_apply]
+    rw [he, Matrix.det_one, abs_one]
 
 /-- The ordinary Laplacian transforms to the stated second-order operator. -/
 theorem chart_laplacian_formula {Ω : Set (E n)} {φ : Scalar n}
@@ -188,7 +465,44 @@ theorem chart_normal_derivative_formula {Ω : Set (E n)} {φ : Scalar n}
     {z : E n} (hz : z ∈ coordBox n c.radius) (hzk : z k = 0) :
     fderiv ℝ f (c.ofChart z) (outwardNormal φ (c.ofChart z)) =
       -fderiv ℝ (fun y => f (c.ofChart y)) z (coordBasis n k) := by
-  sorry
+  let e := coordBasis n k
+  let p : ℝ → E n := fun s => z + s • e
+  have hp : HasDerivAt p e 0 := by
+    simpa only [one_smul] using
+      ((hasDerivAt_id' (0 : ℝ)).smul_const e).const_add z
+  have hp0 : p 0 = z := by simp [p]
+  have hnear : ∀ᶠ s in 𝓝 (0 : ℝ), p s ∈ coordBox n c.radius := by
+    have hmem := (na_coordBox_open (n := n) c.radius).mem_nhds hz
+    rw [← hp0] at hmem
+    exact hp.continuousAt.tendsto hmem
+  have hpcoord (s : ℝ) : p s k = s := by
+    dsimp only [p, e]
+    rw [PiLp.add_apply, PiLp.smul_apply, coordBasis, PiLp.single_apply, if_pos rfl,
+      smul_eq_mul, mul_one, hzk, zero_add]
+  have hproj (s : ℝ) : normalProjection k (p s) = z := by
+    rw [normalProjection, hpcoord]
+    dsimp only [p, e]
+    abel
+  let N := outwardNormal φ (c.ofChart z)
+  have hevent : (c.ofChart ∘ p) =ᶠ[𝓝 (0 : ℝ)] fun s => c.ofChart z - s • N := by
+    filter_upwards [hnear] with s hs
+    change c.ofChart (p s) = c.ofChart z - s • N
+    rw [c.normal_form hc _ hs, hproj, hpcoord]
+  have hof : DifferentiableAt ℝ c.ofChart z := by
+    have hbox := (na_coordBox_open (n := n) c.radius).mem_nhds hz
+    exact (c.smooth_of.contDiffAt hbox).differentiableAt (by simp)
+  have hline : HasDerivAt (fun s : ℝ => c.ofChart z - s • N) (-N) 0 := by
+    simpa only [one_smul] using
+      ((hasDerivAt_id' (0 : ℝ)).smul_const N).const_sub (c.ofChart z)
+  have hd := hof.hasFDerivAt.comp_hasDerivAt_of_eq 0 hp hp0.symm
+  have hnormal : fderiv ℝ c.ofChart z e = -N :=
+    hd.unique (hline.congr_of_eventuallyEq hevent)
+  have hf' : DifferentiableAt ℝ f (c.ofChart z) :=
+    (hf.contDiffAt (c.target_open.mem_nhds (c.maps_of hz))).differentiableAt_one
+  rw [fderiv_comp' z hf' hof, ContinuousLinearMap.comp_apply]
+  change fderiv ℝ f (c.ofChart z) N =
+    -fderiv ℝ f (c.ofChart z) (fderiv ℝ c.ofChart z e)
+  rw [hnormal, map_neg, neg_neg]
 
 /-- A finite normal atlas with compactly supported, normal-flat square cutoffs. -/
 structure NormalAtlas (Ω : Set (E n)) (φ : Scalar n) (k : Fin n) where
@@ -240,13 +554,34 @@ theorem exists_normal_atlas_at_index {Ω : Set (E n)} {φ : Scalar n}
 theorem exists_normal_atlas (hn : 0 < n) {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ) :
     ∃ k : Fin n, Nonempty (NormalAtlas Ω φ k) := by
-  sorry
+  exact ⟨⟨0, hn⟩, exists_normal_atlas_at_index hΩ ⟨0, hn⟩⟩
 
 /-- The chart targets of a normal atlas cover the closure of the domain. -/
 theorem normal_atlas_covers {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
     (A : NormalAtlas Ω φ k) :
     ∀ x ∈ closure Ω, ∃ i : Fin A.count, x ∈ (A.chart i).target := by
-  sorry
+  classical
+  intro x hx
+  by_contra h
+  push_neg at h
+  have hz (i : Fin A.count) : A.cutoff i x = 0 := by
+    by_contra hi
+    have hm : x ∈ Function.support (A.cutoff i) := hi
+    have hs : x ∈ tsupport (A.cutoff i) := subset_closure hm
+    exact h i (A.cutoff_support i hs)
+  have hp := A.square_partition x hx
+  simp [hz] at hp
+
+/-- All finite-order derivatives of a smooth function are continuous on its open set. -/
+private lemma na_iterated_cont {Y : Type*} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    {s : Set (E n)} {f : E n → Y} (hs : IsOpen s)
+    (hf : ContDiffOn ℝ ∞ f s) (r : ℕ) :
+    ContinuousOn (iteratedFDeriv ℝ r f) s := by
+  intro x hx
+  have hr : (r : ℕ∞ω) < ∞ := ENat.natCast_lt_of_coe_top_le_withTop le_rfl r
+  have hd : DifferentiableAt ℝ (iteratedFDeriv ℝ r f) x :=
+    (hf.contDiffAt (hs.mem_nhds hx)).differentiableAt_iteratedFDeriv hr
+  exact hd.continuousAt.continuousWithinAt
 
 /-- All specified finite-order chart and coefficient derivatives are uniformly bounded. -/
 theorem atlas_coeff_bounds {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
@@ -258,7 +593,62 @@ theorem atlas_coeff_bounds {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
         ‖iteratedFDeriv ℝ r (chartA (A.chart i)) z‖ ≤ C ∧
         ‖iteratedFDeriv ℝ r (fun y => chartB (A.chart i) y) z‖ ≤ C ∧
         ‖iteratedFDeriv ℝ r (chartJacobian (A.chart i)) z‖ ≤ C := by
-  sorry
+  classical
+  have hb (i : Fin A.count) : ∃ C : ℝ, 0 ≤ C ∧
+      ∀ z ∈ closedCoordBox n (A.workRadius i),
+        ‖iteratedFDeriv ℝ r (A.chart i).ofChart z‖ +
+          ‖iteratedFDeriv ℝ r (A.chart i).toChart ((A.chart i).ofChart z)‖ +
+          ‖iteratedFDeriv ℝ r (chartA (A.chart i)) z‖ +
+          ‖iteratedFDeriv ℝ r (fun y => chartB (A.chart i) y) z‖ +
+          ‖iteratedFDeriv ℝ r (chartJacobian (A.chart i)) z‖ ≤ C := by
+    let c := A.chart i
+    let K := closedCoordBox n (A.workRadius i)
+    let S := coordBox n c.radius
+    have hK : IsCompact K := na_closed_box_compact (A.workRadius_pos i).le
+    have hsub : K ⊆ S :=
+      closedCoordBox_subset_coordBox (A.workRadius_pos i).le (A.workRadius_lt i)
+    have hS : IsOpen S := na_coordBox_open _
+    obtain ⟨hA, hB, hJ⟩ := chart_coefficients_smooth c
+    have h1 := (na_iterated_cont hS c.smooth_of r).norm
+    have h2 := ((na_iterated_cont c.target_open c.smooth_to r).comp
+      c.smooth_of.continuousOn c.maps_of).norm
+    have h3 := (na_iterated_cont hS hA r).norm
+    have h4 := (na_iterated_cont hS hB r).norm
+    have h5 := (na_iterated_cont hS hJ r).norm
+    let g : E n → ℝ := fun z =>
+      ‖iteratedFDeriv ℝ r c.ofChart z‖ +
+        ‖iteratedFDeriv ℝ r c.toChart (c.ofChart z)‖ +
+        ‖iteratedFDeriv ℝ r (chartA c) z‖ +
+        ‖iteratedFDeriv ℝ r (fun y => chartB c y) z‖ +
+        ‖iteratedFDeriv ℝ r (chartJacobian c) z‖
+    have hg : ContinuousOn g K :=
+      ((((h1.add h2).add h3).add h4).add h5).mono hsub
+    obtain ⟨C, hC⟩ := hK.bddAbove_image hg
+    refine ⟨max 0 C, le_max_left _ _, ?_⟩
+    intro z hz
+    exact (hC (Set.mem_image_of_mem g hz)).trans (le_max_right _ _)
+  choose B hB0 hB using hb
+  let C := 1 + ∑ i : Fin A.count, B i
+  have hsum0 : 0 ≤ ∑ i : Fin A.count, B i :=
+    Finset.sum_nonneg (fun i _ => hB0 i)
+  refine ⟨C, by dsimp only [C]; linarith only [hsum0], ?_⟩
+  intro i z hz
+  have hsum : B i ≤ ∑ j : Fin A.count, B j :=
+    Finset.single_le_sum (fun j _ => hB0 j) (Finset.mem_univ i)
+  have hbound := hB i z hz
+  have hC : B i ≤ C := by dsimp only [C]; linarith only [hsum]
+  have htot := hbound.trans hC
+  have h1 := norm_nonneg (iteratedFDeriv ℝ r (A.chart i).ofChart z)
+  have h2 := norm_nonneg
+    (iteratedFDeriv ℝ r (A.chart i).toChart ((A.chart i).ofChart z))
+  have h3 := norm_nonneg (iteratedFDeriv ℝ r (chartA (A.chart i)) z)
+  have h4 := norm_nonneg (iteratedFDeriv ℝ r (fun y => chartB (A.chart i) y) z)
+  have h5 := norm_nonneg (iteratedFDeriv ℝ r (chartJacobian (A.chart i)) z)
+  exact ⟨by linarith only [htot, h2, h3, h4, h5],
+    by linarith only [htot, h1, h3, h4, h5],
+    by linarith only [htot, h1, h2, h4, h5],
+    by linarith only [htot, h1, h2, h3, h5],
+    by linarith only [htot, h1, h2, h3, h4]⟩
 
 end
 
