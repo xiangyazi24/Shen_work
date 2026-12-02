@@ -363,6 +363,51 @@ theorem chartJacobian_pos {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
     0 < chartJacobian c z := by
   exact na_jacobian_pos c hz
 
+/-- Apply a continuous linear map to the coordinate expansion of a vector. -/
+private lemma na_linear_expand {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V]
+    (L : E n →L[ℝ] V) (v : E n) :
+    L v = ∑ i : Fin n, v i • L (coordBasis n i) := by
+  have he : (∑ i : Fin n, v i • coordBasis n i) = v := by
+    simpa only [EuclideanSpace.basisFun_repr, EuclideanSpace.basisFun_apply, coordBasis]
+      using (EuclideanSpace.basisFun (Fin n) ℝ).sum_repr v
+  calc
+    L v = L (∑ i : Fin n, v i • coordBasis n i) := congrArg L he.symm
+    _ = _ := by simp only [map_sum, map_smul]
+
+/-- Expand both arguments of a continuous bilinear form in coordinates. -/
+private lemma na_bilinear_expand (B : E n →L[ℝ] (E n →L[ℝ] ℝ)) (u v : E n) :
+    B u v = ∑ i : Fin n, ∑ j : Fin n,
+      (u i * v j) * B (coordBasis n i) (coordBasis n j) := by
+  calc
+    _ = (∑ i : Fin n, u i • B (coordBasis n i)) v :=
+      congrArg (fun L : E n →L[ℝ] ℝ => L v) (na_linear_expand B u)
+    _ = _ := by
+      simp only [ContinuousLinearMap.sum_apply, ContinuousLinearMap.smul_apply, smul_eq_mul]
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [na_linear_expand (B (coordBasis n i)) v]
+      simp only [smul_eq_mul, Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro j _
+      ring
+
+/-- Contract a coefficient array against the Gram matrix of a linear map. -/
+private lemma na_gram_contract (L : E n →L[ℝ] E n) (a : Fin n → Fin n → ℝ) :
+    (∑ l : Fin n, ∑ i : Fin n, ∑ j : Fin n,
+      (L (coordBasis n l)) i * (L (coordBasis n l)) j * a i j) =
+      ∑ i : Fin n, ∑ j : Fin n,
+        (∑ l : Fin n, (L (coordBasis n l)) i * (L (coordBasis n l)) j) * a i j := by
+  calc
+    _ = ∑ i : Fin n, ∑ l : Fin n, ∑ j : Fin n,
+        (L (coordBasis n l)) i * (L (coordBasis n l)) j * a i j :=
+      Finset.sum_comm
+    _ = ∑ i : Fin n, ∑ j : Fin n, ∑ l : Fin n,
+        (L (coordBasis n l)) i * (L (coordBasis n l)) j * a i j := by
+      apply Finset.sum_congr rfl
+      intro i _
+      exact Finset.sum_comm
+    _ = _ := by simp only [Finset.sum_mul]
+
 /-- The principal matrix has uniform ellipticity bounds on a smaller closed box. -/
 theorem chart_ellipticity {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
     (c : NormalChart Ω φ k) {r : ℝ} (hr : 0 < r)
@@ -373,7 +418,144 @@ theorem chart_ellipticity {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
           ∑ i : Fin n, ∑ j : Fin n, chartA c z i j * ξ i * ξ j ∧
         (∑ i : Fin n, ∑ j : Fin n, chartA c z i j * ξ i * ξ j) ≤
           Λ * ‖ξ‖ ^ 2 := by
-  sorry
+  classical
+  let K := closedCoordBox n r
+  let U := Metric.sphere (0 : E n) 1
+  let Q : E n × E n → ℝ := fun p =>
+    ∑ i : Fin n, ∑ j : Fin n, chartA c p.1 i j * p.2 i * p.2 j
+  have hsub : K ⊆ coordBox n c.radius :=
+    closedCoordBox_subset_coordBox hr.le hrc
+  have hQ (z v : E n) :
+      Q (z, v) = ∑ l : Fin n,
+        (∑ i : Fin n, (fderiv ℝ c.toChart (c.ofChart z) (coordBasis n l)) i * v i) ^ 2 := by
+    let L := fderiv ℝ c.toChart (c.ofChart z)
+    calc
+      _ = ∑ i : Fin n, ∑ j : Fin n,
+          (∑ l : Fin n, (L (coordBasis n l)) i * (L (coordBasis n l)) j) *
+            (v i * v j) := by
+        apply Finset.sum_congr rfl
+        intro i _
+        apply Finset.sum_congr rfl
+        intro j _
+        change chartA c z i j * v i * v j = chartA c z i j * (v i * v j)
+        ring
+      _ = ∑ l : Fin n, ∑ i : Fin n, ∑ j : Fin n,
+          (L (coordBasis n l)) i * (L (coordBasis n l)) j * (v i * v j) :=
+        (na_gram_contract L (fun i j => v i * v j)).symm
+      _ = _ := by
+        apply Finset.sum_congr rfl
+        intro l _
+        rw [pow_two, Finset.sum_mul]
+        apply Finset.sum_congr rfl
+        intro i _
+        rw [Finset.mul_sum]
+        apply Finset.sum_congr rfl
+        intro j _
+        change (L (coordBasis n l)) i * (L (coordBasis n l)) j * (v i * v j) =
+          ((L (coordBasis n l)) i * v i) * ((L (coordBasis n l)) j * v j)
+        ring
+  have hpos (z v : E n) (hz : z ∈ K) (hv : v ≠ 0) : 0 < Q (z, v) := by
+    let L := fderiv ℝ c.toChart (c.ofChart z)
+    let M := fderiv ℝ c.ofChart z
+    let P : E n →L[ℝ] ℝ := ∑ i : Fin n, v i • EuclideanSpace.proj (𝕜 := ℝ) i
+    have hP (w : E n) : P w = ∑ i : Fin n, w i * v i := by
+      simp only [P, ContinuousLinearMap.sum_apply, ContinuousLinearMap.smul_apply]
+      apply Finset.sum_congr rfl
+      intro i _
+      change v i * w i = w i * v i
+      exact mul_comm _ _
+    by_contra hn
+    have hs : (∑ l : Fin n, (P (L (coordBasis n l))) ^ 2) ≤ 0 := by
+      simp only [hP, L]
+      rw [← hQ z v]
+      exact le_of_not_gt hn
+    have hzero (l : Fin n) : P (L (coordBasis n l)) = 0 := by
+      have hl : (P (L (coordBasis n l))) ^ 2 ≤
+          ∑ j : Fin n, (P (L (coordBasis n j))) ^ 2 :=
+        Finset.single_le_sum (fun j _ => sq_nonneg (P (L (coordBasis n j))))
+          (Finset.mem_univ l)
+      by_contra hne
+      exact (not_lt_of_ge (hl.trans hs)) (sq_pos_of_ne_zero hne)
+    have hLM : L.comp M = ContinuousLinearMap.id ℝ (E n) :=
+      na_deriv_inverse c (hsub hz)
+    have hLMv : L (M v) = v :=
+      congrArg (fun F : E n →L[ℝ] E n => F v) hLM
+    have hzero' : P (L (M v)) = 0 := by
+      change (P.comp L) (M v) = 0
+      rw [na_linear_expand (P.comp L) (M v)]
+      simp only [ContinuousLinearMap.comp_apply, hzero, smul_zero, Finset.sum_const_zero]
+    rw [hLMv, hP] at hzero'
+    have hnorm : ‖v‖ ^ 2 = 0 := by
+      rw [EuclideanSpace.real_norm_sq_eq]
+      simpa only [pow_two] using hzero'
+    exact (ne_of_gt (pow_pos (norm_pos_iff.mpr hv) 2)) hnorm
+  have hcompact : IsCompact (K ×ˢ U) :=
+    (na_closed_box_compact hr.le).prod (isCompact_sphere (0 : E n) 1)
+  have hne : (K ×ˢ U).Nonempty := by
+    refine ⟨(0, coordBasis n k), ?_, ?_⟩
+    · change ∀ j : Fin n, |(0 : E n) j| ≤ r
+      intro j
+      simpa using hr.le
+    · change coordBasis n k ∈ Metric.sphere (0 : E n) 1
+      simp [Metric.mem_sphere, dist_eq_norm, coordBasis]
+  have hA := (chart_coefficients_smooth c).1
+  have hAc (i j : Fin n) : ContDiffOn ℝ ∞
+      (fun p : E n × E n => chartA c p.1 i j) (K ×ˢ U) :=
+    ((contDiffOn_pi.mp ((contDiffOn_pi.mp hA) i)) j).comp
+      contDiff_fst.contDiffOn (fun p hp => hsub hp.1)
+  have hvc (i : Fin n) : ContDiffOn ℝ ∞
+      (fun p : E n × E n => p.2 i) (K ×ˢ U) :=
+    ((EuclideanSpace.proj (𝕜 := ℝ) i).contDiff.comp contDiff_snd).contDiffOn
+  have hQc : ContinuousOn Q (K ×ˢ U) := by
+    have hc : ContDiffOn ℝ ∞ Q (K ×ˢ U) := by
+      unfold Q
+      exact ContDiffOn.sum (fun i _ =>
+        ContDiffOn.sum (fun j _ => ((hAc i j).mul (hvc i)).mul (hvc j)))
+    exact hc.continuousOn
+  obtain ⟨p, hp, hmin⟩ := hcompact.exists_isMinOn hne hQc
+  obtain ⟨q, hq, hmax⟩ := hcompact.exists_isMaxOn hne hQc
+  have hpv : ‖p.2‖ = 1 := by
+    simpa only [U, Metric.mem_sphere, dist_eq_norm, sub_zero] using hp.2
+  have hpne : p.2 ≠ 0 := by
+    intro he
+    rw [he, norm_zero] at hpv
+    exact zero_ne_one hpv
+  have hlam : 0 < Q p := hpos p.1 p.2 hp.1 hpne
+  have hscale (z v : E n) (s : ℝ) : Q (z, s • v) = s ^ 2 * Q (z, v) := by
+    simp only [Q, PiLp.smul_apply, smul_eq_mul, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro i _
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  refine ⟨Q p, Q q, hlam, hmin hq, ?_⟩
+  intro z hz v
+  by_cases hv : v = 0
+  · subst v
+    simp
+  · have hnorm : 0 < ‖v‖ := norm_pos_iff.mpr hv
+    let u := ‖v‖⁻¹ • v
+    have hu : ‖u‖ = 1 := by
+      dsimp only [u]
+      rw [norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr hnorm.le),
+        inv_mul_cancel₀ hnorm.ne']
+    have huv : ‖v‖ • u = v := by
+      dsimp only [u]
+      rw [smul_smul, mul_inv_cancel₀ hnorm.ne', one_smul]
+    have hzu : (z, u) ∈ K ×ˢ U := by
+      refine ⟨hz, ?_⟩
+      simpa only [U, Metric.mem_sphere, dist_eq_norm, sub_zero] using hu
+    have hb : Q (z, v) = ‖v‖ ^ 2 * Q (z, u) := by
+      calc
+        _ = Q (z, ‖v‖ • u) := by rw [huv]
+        _ = _ := hscale z u ‖v‖
+    change Q p * ‖v‖ ^ 2 ≤ Q (z, v) ∧ Q (z, v) ≤ Q q * ‖v‖ ^ 2
+    rw [hb]
+    exact ⟨by
+      rw [mul_comm (Q p) (‖v‖ ^ 2)]
+      exact mul_le_mul_of_nonneg_left (hmin hzu) (sq_nonneg _), by
+      rw [mul_comm (Q q) (‖v‖ ^ 2)]
+      exact mul_le_mul_of_nonneg_left (hmax hzu) (sq_nonneg _)⟩
 
 /-- Normal coordinates have unit normal diffusion and no mixed normal terms. -/
 theorem normal_chart_principal_block {Ω : Set (E n)} {φ : Scalar n}
@@ -455,7 +637,91 @@ theorem chart_laplacian_formula {Ω : Set (E n)} {φ : Scalar n}
       ∑ j : Fin n,
         chartB c z j *
           fderiv ℝ (fun y => f (c.ofChart y)) z (coordBasis n j) := by
-  sorry
+  classical
+  let S := coordBox n c.radius
+  let g : Scalar n := fun y => f (c.ofChart y)
+  let x := c.ofChart z
+  let L := fderiv ℝ c.toChart x
+  let B := fderiv ℝ (fderiv ℝ c.toChart) x
+  let P := fderiv ℝ g z
+  let H := fderiv ℝ (fderiv ℝ g) z
+  have hS : IsOpen S := na_coordBox_open _
+  have hx : x ∈ c.target := c.maps_of hz
+  have hchart : c.toChart x = z := c.left_inv z hz
+  have hof2 : ContDiffOn ℝ 2 c.ofChart S := contDiffOn_infty.mp c.smooth_of 2
+  have hg : ContDiffOn ℝ 2 g S := hf.comp hof2 c.maps_of
+  have hDg : ContDiffOn ℝ 1 (fderiv ℝ g) S :=
+    hg.fderiv_of_isOpen hS (by norm_num)
+  have hDt : ContDiffOn ℝ ∞ (fderiv ℝ c.toChart) c.target :=
+    c.smooth_to.fderiv_of_isOpen c.target_open (by simp)
+  have hto (y : E n) (hy : y ∈ c.target) : DifferentiableAt ℝ c.toChart y :=
+    (c.smooth_to.contDiffAt (c.target_open.mem_nhds hy)).differentiableAt (by simp)
+  have hgd (y : E n) (hy : y ∈ S) : DifferentiableAt ℝ g y :=
+    (hg.contDiffAt (hS.mem_nhds hy)).differentiableAt (by norm_num)
+  have he : fderiv ℝ f =ᶠ[𝓝 x]
+      (fun y => (fderiv ℝ g (c.toChart y)).comp (fderiv ℝ c.toChart y)) := by
+    filter_upwards [c.target_open.mem_nhds hx] with y hy
+    have he' : f =ᶠ[𝓝 y] g ∘ c.toChart := by
+      filter_upwards [c.target_open.mem_nhds hy] with w hw
+      change f w = f (c.ofChart (c.toChart w))
+      rw [c.right_inv w hw]
+    rw [he'.fderiv_eq, fderiv_comp y (hgd _ (c.maps_to hy)) (hto y hy)]
+  have hD1 : HasFDerivAt (fun y => fderiv ℝ g (c.toChart y)) (H.comp L) x := by
+    have hd : DifferentiableAt ℝ (fderiv ℝ g) (c.toChart x) := by
+      rw [hchart]
+      exact (hDg.contDiffAt (hS.mem_nhds hz)).differentiableAt_one
+    have hh := hd.hasFDerivAt.comp x (hto x hx).hasFDerivAt
+    rw [hchart] at hh
+    exact hh
+  have hD2 : HasFDerivAt (fderiv ℝ c.toChart) B x :=
+    ((hDt.contDiffAt (c.target_open.mem_nhds hx)).differentiableAt
+      (by simp)).hasFDerivAt
+  have hd := ((hD1.clm_comp hD2).congr_of_eventuallyEq he).fderiv
+  have hhess (v : E n) :
+      fderiv ℝ (fderiv ℝ f) x v v = H (L v) (L v) + P (B v v) := by
+    have h := congrArg (fun D : E n →L[ℝ] (E n →L[ℝ] ℝ) => D v v) hd
+    rw [hchart] at h
+    change fderiv ℝ (fderiv ℝ f) x v v = P (B v v) + H (L v) (L v) at h
+    exact h.trans (add_comm _ _)
+  have hlap : Δ f x = ∑ l : Fin n,
+      fderiv ℝ (fderiv ℝ f) x (coordBasis n l) (coordBasis n l) := by
+    rw [InnerProductSpace.laplacian_eq_iteratedFDeriv_orthonormalBasis f
+      (EuclideanSpace.basisFun (Fin n) ℝ)]
+    simp [coordBasis, iteratedFDeriv_two_apply]
+  have hsecond : (∑ l : Fin n, H (L (coordBasis n l)) (L (coordBasis n l))) =
+      ∑ i : Fin n, ∑ j : Fin n, chartA c z i j * H (coordBasis n i) (coordBasis n j) := by
+    calc
+      _ = ∑ l : Fin n, ∑ i : Fin n, ∑ j : Fin n,
+          (L (coordBasis n l)) i * (L (coordBasis n l)) j *
+            H (coordBasis n i) (coordBasis n j) := by
+        apply Finset.sum_congr rfl
+        intro l _
+        exact na_bilinear_expand H _ _
+      _ = _ := na_gram_contract L (fun i j => H (coordBasis n i) (coordBasis n j))
+  have hfirst : (∑ l : Fin n, P (B (coordBasis n l) (coordBasis n l))) =
+      ∑ j : Fin n, chartB c z j * P (coordBasis n j) := by
+    calc
+      _ = ∑ l : Fin n, ∑ j : Fin n,
+          (B (coordBasis n l) (coordBasis n l)) j * P (coordBasis n j) := by
+        apply Finset.sum_congr rfl
+        intro l _
+        simpa only [smul_eq_mul] using na_linear_expand P
+          (B (coordBasis n l) (coordBasis n l))
+      _ = ∑ j : Fin n, ∑ l : Fin n,
+          (B (coordBasis n l) (coordBasis n l)) j * P (coordBasis n j) :=
+        Finset.sum_comm
+      _ = _ := by
+        apply Finset.sum_congr rfl
+        intro j _
+        change _ = (∑ l : Fin n, (B (coordBasis n l) (coordBasis n l)) j) *
+          P (coordBasis n j)
+        rw [Finset.sum_mul]
+  change Δ f x = (∑ i : Fin n, ∑ j : Fin n,
+    chartA c z i j * H (coordBasis n i) (coordBasis n j)) +
+    ∑ j : Fin n, chartB c z j * P (coordBasis n j)
+  rw [hlap]
+  simp_rw [hhess, Finset.sum_add_distrib]
+  rw [hsecond, hfirst]
 
 /-- On the boundary, the outward normal derivative is minus the normal coordinate derivative. -/
 theorem chart_normal_derivative_formula {Ω : Set (E n)} {φ : Scalar n}
