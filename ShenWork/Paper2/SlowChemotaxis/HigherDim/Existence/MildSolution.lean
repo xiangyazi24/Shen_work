@@ -939,6 +939,90 @@ theorem mild_to_isSolution (hn : 0 < n)
     have hf := nonlinear_flux_expansion hn hΩ H P hpos (h.signal t ht) hx
     linarith only [hf]
 
+/-- Translating a mild trajectory to a nonnegative starting time preserves the
+mild class. The shifted square-root weight is bounded by the original one. -/
+private theorem ms_shift_mild (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ) (P : Parameters)
+    {T a : ℝ} {f : KFun Ω} {U : ℝ → KFun Ω}
+    (hU : IsMildSolution H P T f U) (ha : 0 ≤ a) (haT : a < T) :
+    IsMildSolution H P (T - a) (U a) (fun s => U (s + a)) := by
+  have hmap0 : MapsTo (fun s : ℝ => s + a) (Ico 0 (T - a)) (Ico 0 T) := by
+    intro s hs
+    exact ⟨by linarith only [hs.1, ha], by linarith only [hs.2]⟩
+  have hmap : MapsTo (fun s : ℝ => s + a) (Ioo 0 (T - a)) (Ioo 0 T) := by
+    intro s hs
+    exact ⟨by linarith only [hs.1, ha], by linarith only [hs.2]⟩
+  have hcont : Continuous (fun s : ℝ => s + a) := continuous_id.add continuous_const
+  refine
+    { initial := by simp
+      continuous := hU.continuous.comp' hcont.continuousOn hmap0
+      positive := fun s hs => hU.positive (s + a) (hmap0 hs)
+      c1 := fun s hs => hU.c1 (s + a) (hmap hs)
+      c1_continuous := ?_
+      weighted := ?_
+      mild := ?_ }
+  · intro s hs
+    have hm : Tendsto (fun r : ℝ => r + a) (𝓝[Ioo 0 (T - a)] s)
+        (𝓝[Ioo 0 T] (s + a)) :=
+      hcont.continuousWithinAt.tendsto_nhdsWithin hmap
+    exact (hU.c1_continuous (s + a) (hmap hs)).comp hm
+  · intro b hb hbT
+    have hab : 0 < b + a := by linarith only [hb, ha]
+    have habT : b + a < T := by linarith only [hbT]
+    obtain ⟨A, hA, hgrad⟩ := hU.weighted (b + a) hab habT
+    refine ⟨A, hA, ?_⟩
+    intro s hs
+    have hsa : s + a ∈ Ioc 0 (b + a) :=
+      ⟨by linarith only [hs.1, ha], by linarith only [hs.2]⟩
+    have hsT : s + a ∈ Ioo 0 T := ⟨hsa.1, hsa.2.trans_lt habT⟩
+    have hd := ms_half_sup_nonneg (hU.c1 (s + a) hsT).2.2
+    have hle : s ≤ s + a := by linarith only [ha]
+    exact (mul_le_mul_of_nonneg_right (Real.sqrt_le_sqrt hle) hd).trans
+      (hgrad (s + a) hsa)
+  · intro s hs
+    change U (s + a) = H.op s (U a) +
+      ∫ r in Ioo 0 s, H.op (s - r) (nonlinearForcing H P (U (r + a)))
+    rcases eq_or_lt_of_le hs.1 with hz | hp
+    · subst s
+      simp [H.spec.zero]
+    · have hsT := hmap0 hs
+      have hpos : 0 < s + a := by linarith only [hp, ha]
+      let F : ℝ → KFun Ω := fun r => nonlinearForcing H P (U r)
+      have hFc : ContinuousOn F (Ioc 0 (s + a)) :=
+        ms_forcing_prefix_continuous hn hΩ H P hU hsT.2
+      obtain ⟨A, B, hA, hB, hF⟩ :=
+        mild_prefix_forcing_bound hn hΩ H P hU hpos hsT.2
+      have hsEq : U (s + a) = evolutionFrom H 0 f F (s + a) := by
+        simpa only [evolutionFrom, sub_zero, duhamelFrom, F] using hU.mild (s + a) hsT
+      have haEq : U a = evolutionFrom H 0 f F a := by
+        simpa only [evolutionFrom, sub_zero, duhamelFrom, F] using hU.mild a ⟨ha, haT⟩
+      have hrestart := evolution_restart (a := a) (t := s + a) H hpos hA hB
+        hFc hF ha (by linarith only [hp]) le_rfl f
+      rw [← hsEq, ← haEq] at hrestart
+      have hd : duhamelFrom H a F (s + a) =
+          ∫ r in Ioo 0 s, H.op (s - r) (F (r + a)) := by
+        let G : ℝ → KFun Ω := fun r => H.op (s + a - r) (F r)
+        have htrans : (∫ r in (0 : ℝ)..s, G (r + a)) =
+            ∫ r in a..(s + a), G r := by
+          simpa only [zero_add] using
+            (intervalIntegral.integral_comp_add_right (a := (0 : ℝ)) (b := s) G a)
+        have hle : a ≤ s + a := by linarith only [hp]
+        have htrans' : (∫ r in Ioo 0 s, G (r + a)) =
+            ∫ r in Ioo a (s + a), G r := by
+          simpa only [intervalIntegral.integral_of_le hp.le,
+            intervalIntegral.integral_of_le hle, integral_Ioc_eq_integral_Ioo] using htrans
+        unfold duhamelFrom
+        change (∫ r in Ioo a (s + a), G r) = _
+        rw [← htrans']
+        apply setIntegral_congr_fun measurableSet_Ioo
+        intro r _
+        change H.op (s + a - (r + a)) (F (r + a)) = H.op (s - r) (F (r + a))
+        have he : s + a - (r + a) = s - r := by ring
+        rw [he]
+      have he : s + a - a = s := by ring
+      rw [he, hd] at hrestart
+      exact hrestart
+
 /-- N11: constructed positive mild solutions agree on every common time. -/
 theorem mild_unique (hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ) (P : Parameters)
@@ -946,7 +1030,68 @@ theorem mild_unique (hn : 0 < n)
     (hT : 0 < T) (hS : 0 < S)
     (hU : IsMildSolution H P T f U) (hW : IsMildSolution H P S f W) :
     ∀ t ∈ Ico 0 (min T S), U t = W t := by
-  sorry
+  intro t ht
+  have htT : t < T := ht.2.trans_le (min_le_left _ _)
+  have htS : t < S := ht.2.trans_le (min_le_right _ _)
+  let I := ↥(Icc (0 : ℝ) t)
+  letI : CompactSpace I := isCompact_iff_compactSpace.mp isCompact_Icc
+  let Eeq : Set I := {s | U (s : ℝ) = W (s : ℝ)}
+  have hsubT : Icc (0 : ℝ) t ⊆ Ico 0 T :=
+    fun _ hs => ⟨hs.1, hs.2.trans_lt htT⟩
+  have hsubS : Icc (0 : ℝ) t ⊆ Ico 0 S :=
+    fun _ hs => ⟨hs.1, hs.2.trans_lt htS⟩
+  have hcU : Continuous (fun s : I => U (s : ℝ)) :=
+    (hU.continuous.mono hsubT).restrict
+  have hcW : Continuous (fun s : I => W (s : ℝ)) :=
+    (hW.continuous.mono hsubS).restrict
+  have hclosed : IsClosed Eeq := isClosed_eq hcU hcW
+  have hcompact : IsCompact Eeq := hclosed.isCompact
+  have hnonempty : Eeq.Nonempty := by
+    refine ⟨⟨0, ⟨le_rfl, ht.1⟩⟩, ?_⟩
+    change U 0 = W 0
+    calc
+      U 0 = H.op 0 f := by simpa using hU.mild 0 ⟨le_rfl, hT⟩
+      _ = W 0 := by simpa using (hW.mild 0 ⟨le_rfl, hS⟩).symm
+  obtain ⟨a, ha, hmax⟩ := hcompact.exists_isMaxOn hnonempty
+    (continuous_subtype_val.continuousOn : ContinuousOn (fun s : I => (s : ℝ)) Eeq)
+  have ha0 : 0 ≤ (a : ℝ) := a.property.1
+  have hat : (a : ℝ) ≤ t := a.property.2
+  change U (a : ℝ) = W (a : ℝ) at ha
+  by_cases he : (a : ℝ) = t
+  · simpa only [he] using ha
+  · have hat' : (a : ℝ) < t := lt_of_le_of_ne hat he
+    have haT : (a : ℝ) < T := hat'.trans htT
+    have haS : (a : ℝ) < S := hat'.trans htS
+    have hUs := ms_shift_mild hn hΩ H P hU ha0 haT
+    have hWs : IsMildSolution H P (S - (a : ℝ)) (U a)
+        (fun s => W (s + (a : ℝ))) := by
+      rw [ha]
+      exact ms_shift_mild hn hΩ H P hW ha0 haS
+    let c := min (T - (a : ℝ)) (S - (a : ℝ))
+    have hc : 0 < c := lt_min (sub_pos.mpr haT) (sub_pos.mpr haS)
+    let b := min 1 (c / 2)
+    have hb : 0 < b := lt_min zero_lt_one (half_pos hc)
+    have hb1 : b ≤ 1 := min_le_left _ _
+    have hbc : b < c := (min_le_right _ _).trans_lt (by linarith only [hc])
+    have hbT : b < T - (a : ℝ) := hbc.trans_le (min_le_left _ _)
+    have hbS : b < S - (a : ℝ) := hbc.trans_le (min_le_right _ _)
+    obtain ⟨q, hq, _, hagree⟩ := mild_agree_short_prefix hn hΩ H P hUs hWs
+      hb hb1 hbT hbS
+      (ms_forcing_prefix_continuous hn hΩ H P hUs hbT)
+      (ms_forcing_prefix_continuous hn hΩ H P hWs hbS)
+    let r := min q (t - (a : ℝ))
+    have hr : 0 < r := lt_min hq (sub_pos.mpr hat')
+    have hrq : r ≤ q := min_le_left _ _
+    have hrt : r ≤ t - (a : ℝ) := min_le_right _ _
+    let z : I := ⟨r + (a : ℝ),
+      ⟨by linarith only [hr, ha0], by linarith only [hrt]⟩⟩
+    have hz : z ∈ Eeq := by
+      change U (r + (a : ℝ)) = W (r + (a : ℝ))
+      exact hagree r ⟨hr.le, hrq⟩
+    have hh : (z : ℝ) ≤ (a : ℝ) := isMaxOn_iff.mp hmax z hz
+    change r + (a : ℝ) ≤ (a : ℝ) at hh
+    exfalso
+    linarith only [hh, hr]
 
 end
 
