@@ -100,6 +100,305 @@ theorem errorOp_expansion (hn : 0 < n)
           pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f x) := by
   sorry
 
+/-- Equality of pointwise norms on the closure preserves the concrete supremum. -/
+private lemma ab_sup_norm_congr {Y Z : Type*} [NormedAddCommGroup Y]
+    [NormedAddCommGroup Z] {f : E n → Y} {g : E n → Z}
+    (h : ∀ x ∈ closure Ω, ‖f x‖ = ‖g x‖) :
+    supNorm Ω f = supNorm Ω g := by
+  have he : normValues Ω f = normValues Ω g := by
+    ext r
+    simp only [normValues, Set.mem_insert_iff, Set.mem_setOf_eq]
+    constructor
+    · rintro (rfl | ⟨x, hx, rfl⟩)
+      · exact Or.inl rfl
+      · exact Or.inr ⟨x, hx, h x hx⟩
+    · rintro (rfl | ⟨x, hx, rfl⟩)
+      · exact Or.inl rfl
+      · exact Or.inr ⟨x, hx, (h x hx).symm⟩
+  exact congrArg sSup he
+
+/-- The supremum depends only on the restriction to the closure. -/
+private lemma ab_sup_congr {Y : Type*} [NormedAddCommGroup Y] {f g : E n → Y}
+    (h : EqOn f g (closure Ω)) : supNorm Ω f = supNorm Ω g :=
+  ab_sup_norm_congr (fun x hx => congrArg norm (h hx))
+
+/-- A nonnegative pointwise bound controls the concrete supremum. -/
+private lemma ab_sup_le {Y : Type*} [NormedAddCommGroup Y] {g : E n → Y}
+    {B : ℝ} (hB : 0 ≤ B) (h : ∀ x ∈ closure Ω, ‖g x‖ ≤ B) :
+    supNorm Ω g ≤ B := by
+  apply csSup_le ⟨0, Set.mem_insert 0 _⟩
+  intro r hr
+  change r ∈ insert 0 {v | ∃ x ∈ closure Ω, v = ‖g x‖} at hr
+  rcases Set.mem_insert_iff.mp hr with he | he
+  · rw [he]
+    exact hB
+  · obtain ⟨x, hx, rfl⟩ := he
+    exact h x hx
+
+/-- Continuity on the compact closure supplies bounded norm values. -/
+private lemma ab_bounded {Y : Type*} [NormedAddCommGroup Y]
+    (hΩ : IsSmoothBoundedDomain Ω φ) {g : E n → Y}
+    (hg : ContinuousOn g (closure Ω)) : ValuesBounded Ω g := by
+  obtain ⟨B, hB⟩ := (compact_closure hΩ).exists_bound_of_continuousOn hg
+  refine ⟨max 0 B, ?_⟩
+  intro r hr
+  change r ∈ insert 0 {v | ∃ x ∈ closure Ω, v = ‖g x‖} at hr
+  rcases Set.mem_insert_iff.mp hr with he | he
+  · rw [he]
+    exact le_max_left _ _
+  · obtain ⟨x, hx, rfl⟩ := he
+    exact (hB x hx).trans (le_max_right _ _)
+
+/-- Inserting zero makes each bounded concrete supremum nonnegative. -/
+private lemma ab_sup_nonneg {Y : Type*} [NormedAddCommGroup Y] {g : E n → Y}
+    (hg : ValuesBounded Ω g) : 0 ≤ supNorm Ω g :=
+  le_csSup hg (Set.mem_insert 0 _)
+
+/-- Each pointwise norm is dominated by its finite concrete supremum. -/
+private lemma ab_point_le {Y : Type*} [NormedAddCommGroup Y] {g : E n → Y}
+    (hg : ValuesBounded Ω g) {x : E n} (hx : x ∈ closure Ω) :
+    ‖g x‖ ≤ supNorm Ω g :=
+  le_csSup hg (Set.mem_insert_of_mem 0 ⟨x, hx, rfl⟩)
+
+/-- The concrete C¹ and C² norms are nonnegative on their finite classes. -/
+private lemma ab_c2_nonneg {g : Scalar n} (hg : C2Regular Ω g) :
+    0 ≤ c2Norm Ω g :=
+  add_nonneg (add_nonneg (ab_sup_nonneg hg.2.1) (ab_sup_nonneg hg.2.2.1))
+    (ab_sup_nonneg hg.2.2.2)
+
+/-- Hölder finiteness and the Hölder norm depend only on the closed-domain values. -/
+private lemma ab_holder_congr {f g : Scalar n} {η : ℝ}
+    (he : EqOn f g (closure Ω)) :
+    (HolderFinite Ω η f ↔ HolderFinite Ω η g) ∧
+      holderNorm Ω η f = holderNorm Ω η g := by
+  have h : holderValues Ω η f = holderValues Ω η g := by
+    ext r
+    simp only [holderValues, Set.mem_insert_iff, Set.mem_setOf_eq]
+    constructor
+    · rintro (rfl | ⟨x, hx, y, hy, hxy, rfl⟩)
+      · exact Or.inl rfl
+      · exact Or.inr ⟨x, hx, y, hy, hxy, by rw [he hx, he hy]⟩
+    · rintro (rfl | ⟨x, hx, y, hy, hxy, rfl⟩)
+      · exact Or.inl rfl
+      · exact Or.inr ⟨x, hx, y, hy, hxy, by rw [he hx, he hy]⟩
+  constructor
+  · unfold HolderFinite
+    rw [h]
+  · unfold holderNorm holderSeminorm
+    rw [ab_sup_congr he, h]
+
+/-- Restriction of joint smoothness to a positive-time spatial slice. -/
+private lemma ab_space_smooth {G : ℝ × E n → ℝ}
+    (hG : ContDiffOn ℝ ∞ G (Ioi 0 ×ˢ univ)) {t : ℝ} (ht : 0 < t) :
+    ContDiff ℝ ∞ (fun x => G (t, x)) := by
+  apply contDiff_iff_contDiffAt.mpr
+  intro x
+  have hO : IsOpen (Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) :=
+    isOpen_Ioi.prod isOpen_univ
+  have htx : (t, x) ∈ Ioi (0 : ℝ) ×ˢ (univ : Set (E n)) := ⟨ht, mem_univ x⟩
+  have hc := hG.contDiffAt (hO.mem_nhds htx)
+  exact hc.comp x (by fun_prop : ContDiffAt ℝ ∞ (fun y : E n => (t, y)) x)
+
+/-- Time differentiation of a jointly smooth function is evaluation of its first jet. -/
+private lemma ab_time_deriv {G : ℝ × E n → ℝ}
+    (hG : ContDiffOn ℝ ∞ G (Ioi 0 ×ˢ univ)) {t : ℝ} (ht : 0 < t) (x : E n) :
+    HasDerivAt (fun s => G (s, x)) (fderiv ℝ G (t, x) (1, 0)) t := by
+  have hO : IsOpen (Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) :=
+    isOpen_Ioi.prod isOpen_univ
+  have htx : (t, x) ∈ Ioi (0 : ℝ) ×ˢ (univ : Set (E n)) := ⟨ht, mem_univ x⟩
+  have hd := (hG.contDiffAt (hO.mem_nhds htx)).differentiableAt (by simp)
+  have hh := hd.hasFDerivAt.comp t (hasFDerivAt_prodMk_left (𝕜 := ℝ) t x)
+  exact hh.hasDerivAt
+
+/-- The pointwise time derivative is jointly smooth at positive times. -/
+private lemma ab_time_smooth (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {f : Scalar n} (hf : ContinuousOn f (closure Ω)) :
+    ContDiffOn ℝ ∞ (fun q : ℝ × E n => timeApproxOp A a q.1 f q.2)
+      (Ioi 0 ×ˢ univ) := by
+  let G : ℝ × E n → ℝ := fun q => approxOp A a q.1 f q.2
+  have hG : ContDiffOn ℝ ∞ G (Ioi 0 ×ˢ univ) :=
+    approxOp_joint_contDiff hn hΩ A a hf
+  have hO : IsOpen (Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) :=
+    isOpen_Ioi.prod isOpen_univ
+  have hD : ContDiffOn ℝ ∞ (fderiv ℝ G) (Ioi 0 ×ˢ univ) :=
+    hG.fderiv_of_isOpen hO (by simp)
+  apply (hD.clm_apply (contDiffOn_const :
+    ContDiffOn ℝ ∞ (fun _ : ℝ × E n => ((1 : ℝ), (0 : E n)))
+      (Ioi 0 ×ˢ univ))).congr
+  intro q hq
+  exact (ab_time_deriv hG hq.1 q.2).deriv
+
+/-- Partial spatial derivatives are obtained by restricting the joint derivative. -/
+private lemma ab_space_deriv {G : ℝ × E n → ℝ}
+    (hG : ContDiffOn ℝ ∞ G (Ioi 0 ×ˢ univ)) {t : ℝ} (ht : 0 < t)
+    (x v : E n) :
+    fderiv ℝ (fun y => G (t, y)) x v = fderiv ℝ G (t, x) (0, v) := by
+  have hO : IsOpen (Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) :=
+    isOpen_Ioi.prod isOpen_univ
+  have htx : (t, x) ∈ Ioi (0 : ℝ) ×ˢ (univ : Set (E n)) := ⟨ht, mem_univ x⟩
+  have hd := (hG.contDiffAt (hO.mem_nhds htx)).differentiableAt (by simp)
+  have hh := hd.hasFDerivAt.comp x (hasFDerivAt_prodMk_right (𝕜 := ℝ) t x)
+  exact congrArg (fun L : E n →L[ℝ] ℝ => L v) hh.fderiv
+
+/-- A globally smooth representative has its ordinary first and second jets on the closure. -/
+private lemma ab_within_jets (hΩ : IsSmoothBoundedDomain Ω φ) {g : Scalar n}
+    (hg : ContDiff ℝ ∞ g) :
+    EqOn (dWithin Ω g) (fderiv ℝ g) (closure Ω) ∧
+      EqOn (d2Within Ω g) (fderiv ℝ (fderiv ℝ g)) (closure Ω) := by
+  have h₁ : EqOn (dWithin Ω g) (fderiv ℝ g) (closure Ω) := by
+    intro x hx
+    exact fderivWithin_eq_fderiv (uniqueDiffOn_closure hΩ x hx)
+      (hg.differentiable (by simp) x)
+  have hd : ContDiff ℝ ∞ (fderiv ℝ g) := hg.fderiv_right (by simp)
+  refine ⟨h₁, ?_⟩
+  intro x hx
+  unfold d2Within
+  rw [fderivWithin_congr' (𝕜 := ℝ) h₁ hx]
+  exact fderivWithin_eq_fderiv (uniqueDiffOn_closure hΩ x hx)
+    (hd.differentiable (by simp) x)
+
+/-- The ordinary Laplacian is the coordinate trace of the ordinary Hessian. -/
+private lemma ab_lap_eq (g : Scalar n) (x : E n) :
+    Δ g x = ∑ i : Fin n, fderiv ℝ (fderiv ℝ g) x (coordBasis n i)
+      (coordBasis n i) := by
+  rw [InnerProductSpace.laplacian_eq_iteratedFDeriv_orthonormalBasis g
+    (EuclideanSpace.basisFun (Fin n) ℝ)]
+  simp [coordBasis, iteratedFDeriv_two_apply]
+
+/-- The ordinary Laplacian of a smooth representative equals the within trace. -/
+private lemma ab_lap_within (hΩ : IsSmoothBoundedDomain Ω φ) {g : Scalar n}
+    (hg : ContDiff ℝ ∞ g) {x : E n} (hx : x ∈ closure Ω) :
+    Δ g x = ∑ i : Fin n, d2Within Ω g x (coordBasis n i) (coordBasis n i) := by
+  rw [ab_lap_eq, (ab_within_jets hΩ hg).2 hx]
+
+/-- A smooth difference has the difference of the ordinary Laplacians. -/
+private lemma ab_lap_sub {g h : Scalar n} (hg : ContDiff ℝ ∞ g)
+    (hh : ContDiff ℝ ∞ h) (x : E n) :
+    Δ (fun y => g y - h y) x = Δ g x - Δ h x := by
+  have h₁ : fderiv ℝ (fun y => g y - h y) =
+      fun y => fderiv ℝ g y - fderiv ℝ h y := by
+    funext y
+    exact fderiv_fun_sub (hg.differentiable (by simp) y) (hh.differentiable (by simp) y)
+  have hg' : ContDiff ℝ ∞ (fderiv ℝ g) := hg.fderiv_right (by simp)
+  have hh' : ContDiff ℝ ∞ (fderiv ℝ h) := hh.fderiv_right (by simp)
+  simp only [ab_lap_eq, h₁, fderiv_fun_sub (hg'.differentiable (by simp) x)
+    (hh'.differentiable (by simp) x), ContinuousLinearMap.sub_apply, Finset.sum_sub_distrib]
+
+/-- The norm of the coordinate trace is bounded by the within Hessian norm. -/
+private lemma ab_lap_bound (hΩ : IsSmoothBoundedDomain Ω φ) {g : Scalar n}
+    (hg : ContDiff ℝ ∞ g) :
+    supNorm Ω (Δ g) ≤
+      (∑ i : Fin n, ‖coordBasis n i‖ * ‖coordBasis n i‖) *
+        supNorm Ω (d2Within Ω g) := by
+  have hr := c2Regular_of_contDiffOn hΩ (contDiff_infty.mp hg 2).contDiffOn
+  have hD := hr.2.2.2
+  have hD0 := ab_sup_nonneg hD
+  have hK : 0 ≤ ∑ i : Fin n, ‖coordBasis n i‖ * ‖coordBasis n i‖ :=
+    Finset.sum_nonneg fun i _ => mul_nonneg (norm_nonneg _) (norm_nonneg _)
+  apply ab_sup_le (mul_nonneg hK hD0)
+  intro x hx
+  rw [ab_lap_within hΩ hg hx, Finset.sum_mul]
+  calc
+    _ ≤ ∑ i : Fin n, ‖d2Within Ω g x (coordBasis n i) (coordBasis n i)‖ :=
+      norm_sum_le _ _
+    _ ≤ _ := by
+      apply Finset.sum_le_sum
+      intro i _
+      have h := (d2Within Ω g x).le_opNorm₂ (coordBasis n i) (coordBasis n i)
+      calc
+        _ ≤ ‖d2Within Ω g x‖ * ‖coordBasis n i‖ * ‖coordBasis n i‖ := h
+        _ ≤ supNorm Ω (d2Within Ω g) * ‖coordBasis n i‖ * ‖coordBasis n i‖ :=
+          mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_right (ab_point_le hD hx) (norm_nonneg _))
+            (norm_nonneg _)
+        _ = _ := by ring
+
+/-- The concrete C² norm is invariant under changing the ambient representative. -/
+private lemma ab_c2_congr (hΩ : IsSmoothBoundedDomain Ω φ) {g h : Scalar n}
+    (he : EqOn g h (closure Ω)) : c2Norm Ω g = c2Norm Ω h := by
+  obtain ⟨h₁, h₂⟩ := within_jets_congr hΩ he
+  unfold c2Norm c1Norm
+  rw [ab_sup_congr he, ab_sup_congr h₁, ab_sup_congr h₂]
+
+/-- The concrete C¹ norm is invariant under changing the ambient representative. -/
+private lemma ab_c1_congr (hΩ : IsSmoothBoundedDomain Ω φ) {g h : Scalar n}
+    (he : EqOn g h (closure Ω)) : c1Norm Ω g = c1Norm Ω h := by
+  unfold c1Norm
+  rw [ab_sup_congr he, ab_sup_congr (within_jets_congr hΩ he).1]
+
+/-- A bounded continuous input has a relatively continuous ambient representative. -/
+private lemma ab_ambient_cont (f : KFun Ω) : ContinuousOn (ambient Ω f) (closure Ω) := by
+  apply continuousOn_iff_continuous_restrict.mpr
+  change Continuous (fun x : ↥(closure Ω) => ambient Ω f x)
+  have he : (fun x : ↥(closure Ω) => ambient Ω f x) = fun x => f x :=
+    funext fun x => ambient_apply f x.property
+  rw [he]
+  exact f.continuous
+
+/-- An equality of closed-domain values identifies the concrete and Banach norms. -/
+private lemma ab_norm_eq {f : KFun Ω} {g : Scalar n}
+    (he : EqOn (ambient Ω f) g (closure Ω)) : ‖f‖ = supNorm Ω g :=
+  (supNorm_ambient Ω f).2.symm.trans (ab_sup_congr he)
+
+/-- Subtraction of ambient representatives agrees with pointwise subtraction. -/
+private lemma ab_ambient_sub (f g : KFun Ω) :
+    ambient Ω (f - g) = ambient Ω f - ambient Ω g := by
+  classical
+  funext x
+  by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+
+/-- The norm of a difference of two represented functions is the concrete supremum. -/
+private lemma ab_norm_sub_eq {f g : KFun Ω} {F G : Scalar n}
+    (hf : EqOn (ambient Ω f) F (closure Ω))
+    (hg : EqOn (ambient Ω g) G (closure Ω)) :
+    ‖f - g‖ = supNorm Ω (fun x => F x - G x) := by
+  apply ab_norm_eq
+  intro x hx
+  rw [ab_ambient_sub, Pi.sub_apply, hf hx, hg hx]
+
+/-- The joint approximate operator gives a smooth spatial slice at every positive time. -/
+private lemma ab_approx_smooth (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t : ℝ} (ht : 0 < t) {f : Scalar n} (hf : ContinuousOn f (closure Ω)) :
+    ContDiff ℝ ∞ (approxOp A a t f) :=
+  ab_space_smooth (approxOp_joint_contDiff hn hΩ A a hf) ht
+
+/-- Spatial bounds for the ordinary iterated jets are exactly bounds for the within jets. -/
+private lemma ab_spatial_norms (hΩ : IsSmoothBoundedDomain Ω φ) {g : Scalar n}
+    (hg : ContDiff ℝ ∞ g) :
+    supNorm Ω g = supNorm Ω (iteratedFDeriv ℝ 0 g) ∧
+      supNorm Ω (dWithin Ω g) = supNorm Ω (iteratedFDeriv ℝ 1 g) ∧
+      supNorm Ω (d2Within Ω g) = supNorm Ω (iteratedFDeriv ℝ 2 g) := by
+  obtain ⟨h₁, h₂⟩ := ab_within_jets hΩ hg
+  refine ⟨?_, ?_, ?_⟩
+  · apply ab_sup_norm_congr
+    intro x hx
+    rw [norm_iteratedFDeriv_zero]
+  · apply ab_sup_norm_congr
+    intro x hx
+    rw [h₁ hx, norm_iteratedFDeriv_one]
+  · apply ab_sup_norm_congr
+    intro x hx
+    rw [h₂ hx, ← norm_iteratedFDeriv_fderiv (n := 1), norm_iteratedFDeriv_one]
+
+/-- A uniform bound for operator differences implies positive-time norm continuity. -/
+private lemma ab_operator_cont (Q : ℝ → KFun Ω →L[ℝ] KFun Ω)
+    (h : ∀ t : ℝ, 0 < t → ∀ ε : ℝ, 0 < ε →
+      ∃ ρ : ℝ, 0 < ρ ∧ ∀ s : ℝ, 0 < s → |s - t| < ρ →
+        ‖Q s - Q t‖ ≤ ε) : ContinuousOn Q (Ioi 0) := by
+  intro t ht
+  apply Metric.continuousWithinAt_iff.mpr
+  intro ε hε
+  obtain ⟨ρ, hρ, hb⟩ := h t ht (ε / 2) (half_pos hε)
+  refine ⟨ρ, hρ, ?_⟩
+  intro s hs hd
+  rw [Real.dist_eq] at hd
+  rw [dist_eq_norm]
+  exact (hb s hs hd).trans_lt (half_lt_self hε)
+
 /-- P09: the residual remains smooth in the ambient variables at positive
 times. -/
 theorem errorOp_joint_contDiff (hn : 0 < n)
@@ -110,7 +409,46 @@ theorem errorOp_joint_contDiff (hn : 0 < n)
     ContDiffOn ℝ ∞
       (fun q : ℝ × E n => errorOp A a q.1 f q.2)
       (Ioi 0 ×ˢ univ) := by
-  sorry
+  let G : ℝ × E n → ℝ := fun q => approxOp A a q.1 f q.2
+  let S : Set (ℝ × E n) := Ioi 0 ×ˢ univ
+  have hO : IsOpen S := isOpen_Ioi.prod isOpen_univ
+  have hG : ContDiffOn ℝ ∞ G S := approxOp_joint_contDiff hn hΩ A a hf
+  have hD : ContDiffOn ℝ ∞ (fderiv ℝ G) S := hG.fderiv_of_isOpen hO (by simp)
+  let J (i : Fin n) (q : ℝ × E n) := fderiv ℝ G q (0, coordBasis n i)
+  have hJ (i : Fin n) : ContDiffOn ℝ ∞ (J i) S :=
+    hD.clm_apply contDiffOn_const
+  have hJd (i : Fin n) : ContDiffOn ℝ ∞ (fderiv ℝ (J i)) S :=
+    (hJ i).fderiv_of_isOpen hO (by simp)
+  have hL : ContDiffOn ℝ ∞
+      (fun q : ℝ × E n => ∑ i : Fin n, fderiv ℝ (J i) q (0, coordBasis n i)) S := by
+    apply ContDiffOn.sum
+    intro i _
+    exact (hJd i).clm_apply contDiffOn_const
+  have htime := ab_time_smooth hn hΩ A a hf
+  apply (htime.sub hL).congr
+  intro q hq
+  change timeApproxOp A a q.1 f q.2 - Δ (approxOp A a q.1 f) q.2 =
+    timeApproxOp A a q.1 f q.2 -
+      ∑ i : Fin n, fderiv ℝ (J i) q (0, coordBasis n i)
+  congr 1
+  rw [ab_lap_eq]
+  apply Finset.sum_congr rfl
+  intro i _
+  let e := coordBasis n i
+  let g := approxOp A a q.1 f
+  have hg : ContDiff ℝ ∞ g := ab_approx_smooth hn hΩ A a hq.1 hf
+  have hg' : ContDiff ℝ ∞ (fderiv ℝ g) := hg.fderiv_right (by simp)
+  have h₁ : (fun x => fderiv ℝ g x e) = fun x => J i (q.1, x) :=
+    funext fun x => ab_space_deriv hG hq.1 x e
+  have hd := (hg'.differentiable (by simp) q.2).hasFDerivAt
+  have he := (ContinuousLinearMap.apply ℝ ℝ e).hasFDerivAt.comp q.2 hd
+  change fderiv ℝ (fderiv ℝ g) q.2 e e = fderiv ℝ (J i) q (0, e)
+  calc
+    _ = fderiv ℝ (fun x => fderiv ℝ g x e) q.2 e := by
+      exact (congrArg (fun L : E n →L[ℝ] ℝ => L e) he.fderiv).symm
+    _ = _ := by
+      rw [h₁]
+      exact ab_space_deriv (hJ i) hq.1 q.2 e
 
 /-- P09: one spatial power in the coefficient difference makes the residual
 integrable in time as an operator on continuous functions. -/
@@ -150,7 +488,66 @@ theorem errorOp_holder_bound (hn : 0 < n)
         HolderFinite Ω η (errorOp A a t f) ∧
         holderNorm Ω η (errorOp A a t f) ≤
           C * t ^ (-(1 + η) / 2) * supNorm Ω f := by
-  sorry
+  obtain ⟨B, hB, hsup⟩ := errorOp_sup_bound hn hΩ A a
+  obtain ⟨D, hD, hfirst⟩ := errorOp_first_order_bound hn hΩ A a
+  obtain ⟨I, hI, hinterp⟩ := c1_to_holder_interpolation hΩ hη0 hη1
+  let C := max B D
+  have hC : 0 < C := hB.trans_le (le_max_left _ _)
+  refine ⟨I * C, mul_pos (zero_lt_one.trans_le hI) hC, ?_⟩
+  intro t ht f hf
+  let g := errorOp A a t f
+  have hg : ContDiff ℝ ∞ g := ab_space_smooth
+    (errorOp_joint_contDiff hn hΩ A a hf) ht.1
+  have hr : C1Regular Ω g := c1Regular_of_contDiffOn hΩ
+    ((hg.of_le (by simp : (1 : ℕ∞ω) ≤ ∞)).contDiffOn)
+  obtain ⟨hh, hi⟩ := hinterp g hr
+  have hF := ab_sup_nonneg (ab_bounded hΩ hf)
+  have hv := ab_sup_nonneg hr.2.1
+  have hd : 0 ≤ c1Norm Ω g := add_nonneg hv (ab_sup_nonneg hr.2.2)
+  let M := C * supNorm Ω f
+  have hM : 0 ≤ M := mul_nonneg hC.le hF
+  have h₀ : supNorm Ω g ≤ M * t ^ (-(1 : ℝ) / 2) := by
+    calc
+      _ ≤ B * t ^ (-(1 : ℝ) / 2) * supNorm Ω f := hsup t ht f hf
+      _ ≤ C * t ^ (-(1 : ℝ) / 2) * supNorm Ω f :=
+        mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_right (le_max_left B D) (Real.rpow_nonneg ht.1.le _)) hF
+      _ = _ := by dsimp only [M]; ring
+  have h₁ : c1Norm Ω g ≤ M * t ^ (-(1 : ℝ)) := by
+    calc
+      _ ≤ D * t ^ (-(1 : ℝ)) * supNorm Ω f := hfirst t ht f hf
+      _ ≤ C * t ^ (-(1 : ℝ)) * supNorm Ω f :=
+        mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_right (le_max_right B D) (Real.rpow_nonneg ht.1.le _)) hF
+      _ = _ := by dsimp only [M]; ring
+  have hpow : (M * t ^ (-(1 : ℝ) / 2)) ^ (1 - η) *
+      (M * t ^ (-(1 : ℝ))) ^ η = M * t ^ (-(1 + η) / 2) := by
+    rw [Real.mul_rpow hM (Real.rpow_nonneg ht.1.le _),
+      Real.mul_rpow hM (Real.rpow_nonneg ht.1.le _),
+      ← Real.rpow_mul ht.1.le, ← Real.rpow_mul ht.1.le]
+    calc
+      _ = (M ^ (1 - η) * M ^ η) *
+          (t ^ (-(1 : ℝ) / 2 * (1 - η)) * t ^ (-(1 : ℝ) * η)) := by ring
+      _ = _ := by
+        rw [← Real.rpow_add_of_nonneg hM (sub_nonneg.mpr hη1.le) hη0.le,
+          ← Real.rpow_add ht.1]
+        have he : 1 - η + η = 1 := by ring
+        have he' : -(1 : ℝ) / 2 * (1 - η) + -(1 : ℝ) * η = -(1 + η) / 2 := by
+          ring
+        rw [he, he', Real.rpow_one]
+  refine ⟨hh.2.2, hi.trans ?_⟩
+  calc
+    _ ≤ I * (M * t ^ (-(1 : ℝ) / 2)) ^ (1 - η) *
+        (M * t ^ (-(1 : ℝ))) ^ η := by
+      apply mul_le_mul
+      · exact mul_le_mul_of_nonneg_left
+          (Real.rpow_le_rpow hv h₀ (sub_nonneg.mpr hη1.le)) (zero_le_one.trans hI)
+      · exact Real.rpow_le_rpow hd h₁ hη0.le
+      · exact Real.rpow_nonneg hd _
+      · exact mul_nonneg (zero_le_one.trans hI)
+          (Real.rpow_nonneg (mul_nonneg hM (Real.rpow_nonneg ht.1.le _)) _)
+    _ = I * (M * t ^ (-(1 + η) / 2)) := by rw [mul_assoc, hpow]
+    _ = _ := by dsimp only [M]; ring
 
 /-- P10: positive-time continuity in the operator norm from continuous inputs
 to Hölder outputs, expressed without requiring a separate Hölder-space instance. -/
@@ -219,7 +616,79 @@ theorem parametrixOperators_hasDerivAt (hn : 0 < n)
       ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
     (O : ParametrixOperators A a) {t : ℝ} (ht : 0 < t) :
     HasDerivAt O.Z (O.Zd t) t := by
-  sorry
+  have hrep (s : ℝ) (hs : 0 < s) (f : KFun Ω) :
+      EqOn (ambient Ω (O.Zd s f)) (timeApproxOp A a s (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    rw [ambient_apply _ hx]
+    exact O.zd_representation s hs f ⟨x, hx⟩
+  apply hasDerivAt_iff_isLittleO.mpr
+  apply Asymptotics.isLittleO_iff.mpr
+  intro ε hε
+  obtain ⟨ρ, hρ, hclose⟩ := approxOp_jet_time_continuity hn hΩ A a ht hε
+  have hδ : 0 < min ρ (t / 2) := lt_min hρ (half_pos ht)
+  filter_upwards [Metric.ball_mem_nhds t hδ] with s hs
+  have hdist : |s - t| < min ρ (t / 2) := by
+    simpa only [Metric.mem_ball, Real.dist_eq] using hs
+  have hs0 : 0 < s := by
+    have h := abs_lt.mp (hdist.trans_le (min_le_right _ _))
+    linarith only [h.1, ht]
+  let B := ε * ‖s - t‖
+  have hB : 0 ≤ B := mul_nonneg hε.le (norm_nonneg _)
+  change ‖O.Z s - O.Z t - (s - t) • O.Zd t‖ ≤ B
+  apply ContinuousLinearMap.opNorm_le_bound _ hB
+  intro f
+  apply (BoundedContinuousFunction.norm_le (mul_nonneg hB (norm_nonneg _))).2
+  intro x
+  let F : ℝ → ℝ := fun r => approxOp A a r (ambient Ω f) x
+  let D : ℝ → ℝ := fun r => timeApproxOp A a r (ambient Ω f) x
+  let G : ℝ → ℝ := fun r => F r - (r - t) * D t
+  have hF : ContDiffOn ℝ ∞ (fun q : ℝ × E n => approxOp A a q.1 (ambient Ω f) q.2)
+      (Ioi 0 ×ˢ univ) := approxOp_joint_contDiff hn hΩ A a (ab_ambient_cont f)
+  let K := Icc (min s t) (max s t)
+  have hK (r : ℝ) (hr : r ∈ K) : 0 < r ∧ |r - t| < ρ := by
+    have h0 : 0 < min s t := lt_min hs0 ht
+    have hh := abs_lt.mp (hdist.trans_le (min_le_left _ _))
+    have hmin : t - ρ < min s t := lt_min (by linarith only [hh.1]) (by linarith)
+    have hmax : max s t < t + ρ :=
+      max_lt_iff.mpr ⟨by linarith only [hh.2], by linarith⟩
+    exact ⟨h0.trans_le hr.1, abs_lt.mpr
+      ⟨by linarith only [hmin, hr.1], by linarith only [hmax, hr.2]⟩⟩
+  have hder (r : ℝ) (hr : r ∈ K) :
+      HasDerivWithinAt G (D r - D t) K r := by
+    have h := ab_time_deriv hF (hK r hr).1 (x : E n)
+    have h' : HasDerivAt F (D r) r := by
+      change HasDerivAt F (deriv F r) r
+      exact h.differentiableAt.hasDerivAt
+    have hlin : HasDerivAt (fun u : ℝ => (u - t) * D t) (D t) r := by
+      simpa only [one_mul] using (((hasDerivAt_id r).sub_const t).mul_const (D t))
+    exact (h'.sub hlin).hasDerivWithinAt
+  have hd (r : ℝ) (hr : r ∈ K) : ‖D r - D t‖ ≤ ε * ‖f‖ := by
+    have hh := hclose r (hK r hr).1 (hK r hr).2 (ambient Ω f) (ab_ambient_cont f)
+    rw [(supNorm_ambient Ω f).2] at hh
+    have hg : ContDiff ℝ ∞
+        (fun y => approxOp A a r (ambient Ω f) y - approxOp A a t (ambient Ω f) y) :=
+      (ab_approx_smooth hn hΩ A a (hK r hr).1 (ab_ambient_cont f)).sub
+        (ab_approx_smooth hn hΩ A a ht (ab_ambient_cont f))
+    have hr0 := ab_c2_nonneg (c2Regular_of_contDiffOn hΩ
+      (contDiff_infty.mp hg 2).contDiffOn)
+    have hb := (le_add_of_nonneg_left hr0).trans hh
+    have he := ab_norm_sub_eq (hrep r (hK r hr).1 f) (hrep t ht f)
+    have hp := BoundedContinuousFunction.norm_coe_le_norm (O.Zd r f - O.Zd t f) x
+    rw [he] at hp
+    change ‖O.Zd r f x - O.Zd t f x‖ ≤ _ at hp
+    rw [O.zd_representation r (hK r hr).1 f x, O.zd_representation t ht f x] at hp
+    exact hp.trans hb
+  have htK : t ∈ K := ⟨min_le_right _ _, le_max_right _ _⟩
+  have hsK : s ∈ K := ⟨min_le_left _ _, le_max_left _ _⟩
+  have hM := (convex_Icc (min s t) (max s t)).norm_image_sub_le_of_norm_hasDerivWithin_le
+    hder hd htK hsK
+  change ‖O.Z s f x - O.Z t f x - (s - t) * O.Zd t f x‖ ≤ B * ‖f‖
+  rw [O.z_representation s hs0 f x, O.z_representation t ht f x,
+    O.zd_representation t ht f x]
+  change ‖F s - F t - (s - t) * D t‖ ≤ B * ‖f‖
+  have he : G s - G t = F s - F t - (s - t) * D t := by dsimp [G]; ring
+  rw [he] at hM
+  exact hM.trans_eq (by dsimp only [B]; ring)
 
 /-- P05--P10: all three operator families are norm-continuous away from zero. -/
 theorem parametrixOperators_continuous (hn : 0 < n)
@@ -229,7 +698,127 @@ theorem parametrixOperators_continuous (hn : 0 < n)
     (O : ParametrixOperators A a) :
     ContinuousOn O.Z (Ioi 0) ∧
       ContinuousOn O.Zd (Ioi 0) ∧ ContinuousOn O.E (Ioi 0) := by
-  sorry
+  have hz (s : ℝ) (hs : 0 < s) (f : KFun Ω) :
+      EqOn (ambient Ω (O.Z s f)) (approxOp A a s (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    rw [ambient_apply _ hx]
+    exact O.z_representation s hs f ⟨x, hx⟩
+  have hd (s : ℝ) (hs : 0 < s) (f : KFun Ω) :
+      EqOn (ambient Ω (O.Zd s f)) (timeApproxOp A a s (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    rw [ambient_apply _ hx]
+    exact O.zd_representation s hs f ⟨x, hx⟩
+  have he (s : ℝ) (hs : 0 < s) (f : KFun Ω) :
+      EqOn (ambient Ω (O.E s f)) (errorOp A a s (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    rw [ambient_apply _ hx]
+    exact O.e_representation s hs f ⟨x, hx⟩
+  refine ⟨?_, ?_, ?_⟩
+  · apply ab_operator_cont
+    intro t ht ε hε
+    obtain ⟨ρ, hρ, hb⟩ := approxOp_jet_time_continuity hn hΩ A a ht hε
+    refine ⟨ρ, hρ, ?_⟩
+    intro s hs hst
+    apply ContinuousLinearMap.opNorm_le_bound _ hε.le
+    intro f
+    let g := fun x => approxOp A a s (ambient Ω f) x - approxOp A a t (ambient Ω f) x
+    let d := fun x => timeApproxOp A a s (ambient Ω f) x -
+      timeApproxOp A a t (ambient Ω f) x
+    have hreg : C2Regular Ω g := c2Regular_of_contDiffOn hΩ
+      (contDiff_infty.mp
+        ((ab_approx_smooth hn hΩ A a hs (ab_ambient_cont f)).sub
+          (ab_approx_smooth hn hΩ A a ht (ab_ambient_cont f))) 2).contDiffOn
+    have hd0 : 0 ≤ supNorm Ω d := by
+      rw [← ab_norm_sub_eq (hd s hs f) (hd t ht f)]
+      exact norm_nonneg _
+    have hh := hb s hs hst (ambient Ω f) (ab_ambient_cont f)
+    rw [(supNorm_ambient Ω f).2] at hh
+    change ‖O.Z s f - O.Z t f‖ ≤ ε * ‖f‖
+    rw [ab_norm_sub_eq (hz s hs f) (hz t ht f)]
+    exact ((c1_controls_values (c2_controls_c1 hΩ hreg).1).trans
+      (c2_controls_c1 hΩ hreg).2).trans ((le_add_of_nonneg_right hd0).trans hh)
+  · apply ab_operator_cont
+    intro t ht ε hε
+    obtain ⟨ρ, hρ, hb⟩ := approxOp_jet_time_continuity hn hΩ A a ht hε
+    refine ⟨ρ, hρ, ?_⟩
+    intro s hs hst
+    apply ContinuousLinearMap.opNorm_le_bound _ hε.le
+    intro f
+    have hreg : C2Regular Ω
+        (fun x => approxOp A a s (ambient Ω f) x - approxOp A a t (ambient Ω f) x) :=
+      c2Regular_of_contDiffOn hΩ
+        (contDiff_infty.mp
+          ((ab_approx_smooth hn hΩ A a hs (ab_ambient_cont f)).sub
+            (ab_approx_smooth hn hΩ A a ht (ab_ambient_cont f))) 2).contDiffOn
+    have hh := hb s hs hst (ambient Ω f) (ab_ambient_cont f)
+    rw [(supNorm_ambient Ω f).2] at hh
+    change ‖O.Zd s f - O.Zd t f‖ ≤ ε * ‖f‖
+    rw [ab_norm_sub_eq (hd s hs f) (hd t ht f)]
+    exact (le_add_of_nonneg_left (ab_c2_nonneg hreg)).trans hh
+  · apply ab_operator_cont
+    intro t ht ε hε
+    let K := ∑ i : Fin n, ‖coordBasis n i‖ * ‖coordBasis n i‖
+    have hK : 0 ≤ K :=
+      Finset.sum_nonneg fun i _ => mul_nonneg (norm_nonneg _) (norm_nonneg _)
+    have hK1 : 0 < K + 1 := by linarith
+    obtain ⟨ρ, hρ, hb⟩ :=
+      approxOp_jet_time_continuity hn hΩ A a ht (div_pos hε hK1)
+    refine ⟨ρ, hρ, ?_⟩
+    intro s hs hst
+    apply ContinuousLinearMap.opNorm_le_bound _ hε.le
+    intro f
+    let g := fun x => approxOp A a s (ambient Ω f) x - approxOp A a t (ambient Ω f) x
+    let d := fun x => timeApproxOp A a s (ambient Ω f) x -
+      timeApproxOp A a t (ambient Ω f) x
+    let R := fun x => errorOp A a s (ambient Ω f) x - errorOp A a t (ambient Ω f) x
+    have hgs := ab_approx_smooth hn hΩ A a hs (ab_ambient_cont f)
+    have hgt := ab_approx_smooth hn hΩ A a ht (ab_ambient_cont f)
+    have hg : ContDiff ℝ ∞ g := hgs.sub hgt
+    have hr := c2Regular_of_contDiffOn hΩ
+      (contDiff_infty.mp hg 2).contDiffOn
+    have htime := ab_time_smooth hn hΩ A a (ab_ambient_cont f)
+    have hdB : ValuesBounded Ω d := ab_bounded hΩ
+      (((ab_space_smooth htime hs).continuous.sub
+        (ab_space_smooth htime ht).continuous).continuousOn)
+    have hd0 := ab_sup_nonneg hdB
+    have hC0 := ab_c2_nonneg hr
+    have hh := hb s hs hst (ambient Ω f) (ab_ambient_cont f)
+    rw [(supNorm_ambient Ω f).2] at hh
+    change c2Norm Ω g + supNorm Ω d ≤ ε / (K + 1) * ‖f‖ at hh
+    have hD : supNorm Ω (d2Within Ω g) ≤ c2Norm Ω g :=
+      le_add_of_nonneg_left (add_nonneg (ab_sup_nonneg hr.2.1)
+        (ab_sup_nonneg hr.2.2.1))
+    have hL := (ab_lap_bound hΩ hg).trans (mul_le_mul_of_nonneg_left hD hK)
+    have hR : supNorm Ω R ≤ supNorm Ω d + K * c2Norm Ω g := by
+      apply ab_sup_le (add_nonneg hd0 (mul_nonneg hK hC0))
+      intro x hx
+      have hx' : R x = d x - Δ g x := by
+        dsimp only [R, d, g, errorOp]
+        rw [ab_lap_sub hgs hgt]
+        ring
+      rw [hx']
+      have hlB : ValuesBounded Ω (Δ g) := by
+        apply ab_bounded hΩ
+        have hlap : (Δ g) = (fun x => ∑ i : Fin n,
+            fderiv ℝ (fderiv ℝ g) x (coordBasis n i) (coordBasis n i)) :=
+          funext (ab_lap_eq g)
+        rw [hlap]
+        have hg1 : ContDiff ℝ ∞ (fderiv ℝ g) := hg.fderiv_right (by simp)
+        have hg2 : ContDiff ℝ ∞ (fderiv ℝ (fderiv ℝ g)) := hg1.fderiv_right (by simp)
+        exact (ContDiff.sum (fun i _ =>
+          (hg2.clm_apply contDiff_const).clm_apply contDiff_const) :
+          ContDiff ℝ ∞ (fun x => ∑ i : Fin n,
+            fderiv ℝ (fderiv ℝ g) x (coordBasis n i) (coordBasis n i))).continuous.continuousOn
+      exact (norm_sub_le _ _).trans
+        (add_le_add (ab_point_le hdB hx) ((ab_point_le hlB hx).trans hL))
+    change ‖O.E s f - O.E t f‖ ≤ ε * ‖f‖
+    rw [ab_norm_sub_eq (he s hs f) (he t ht f)]
+    calc
+      _ ≤ supNorm Ω d + K * c2Norm Ω g := hR
+      _ ≤ (K + 1) * (c2Norm Ω g + supNorm Ω d) := by nlinarith
+      _ ≤ (K + 1) * (ε / (K + 1) * ‖f‖) :=
+        mul_le_mul_of_nonneg_left hh hK1.le
+      _ = _ := by field_simp [hK1.ne']
 
 /-- P05: the operator realization has the required strong initial trace. -/
 theorem parametrixOperators_initial (hn : 0 < n)
@@ -239,7 +828,15 @@ theorem parametrixOperators_initial (hn : 0 < n)
     (O : ParametrixOperators A a) (f : KFun Ω) :
     Tendsto (fun t : ℝ => O.Z t f)
       (nhdsWithin 0 (Ioi 0)) (nhds f) := by
-  sorry
+  apply tendsto_iff_norm_sub_tendsto_zero.mpr
+  have h := approxOp_initial_tendsto hn hΩ A a (ab_ambient_cont f)
+  refine h.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with t ht
+  have he : EqOn (ambient Ω (O.Z t f)) (approxOp A a t (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    rw [ambient_apply _ hx]
+    exact O.z_representation t ht f ⟨x, hx⟩
+  exact (ab_norm_sub_eq he (fun _ _ => rfl)).symm
 
 /-- P05: the realization has classical spatial derivatives and Neumann data. -/
 theorem parametrixOperators_spatial_regular (hn : 0 < n)
@@ -249,7 +846,20 @@ theorem parametrixOperators_spatial_regular (hn : 0 < n)
     (O : ParametrixOperators A a) {t : ℝ} (ht : 0 < t) (f : KFun Ω) :
     ContDiffOn ℝ 2 (ambient Ω (O.Z t f)) (closure Ω) ∧
       NeumannBC Ω φ (ambient Ω (O.Z t f)) := by
-  sorry
+  have he : EqOn (ambient Ω (O.Z t f)) (approxOp A a t (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    rw [ambient_apply _ hx]
+    exact O.z_representation t ht f ⟨x, hx⟩
+  have hg := ab_approx_smooth hn hΩ A a ht (ab_ambient_cont f)
+  have hreg : ContDiffOn ℝ 2 (ambient Ω (O.Z t f)) (closure Ω) :=
+    (contDiff_infty.mp hg 2).contDiffOn.congr he
+  refine ⟨hreg, ?_⟩
+  have hb := approxOp_neumann hn hΩ A a ht (ab_ambient_cont f)
+  intro x hx
+  have h₁ := (within_jets_congr hΩ he).1 (frontier_subset_closure hx)
+  change dWithin Ω (ambient Ω (O.Z t f)) x (gradient φ x) = 0
+  rw [h₁]
+  exact hb x hx
 
 /-- P06 and P09: operator-norm and first/second spatial smoothing estimates,
 with one common finite constant. -/
@@ -268,7 +878,98 @@ theorem parametrixOperators_basic_bounds (hn : 0 < n)
               C * t ^ (-(1 : ℝ) / 2) * ‖f‖ ∧
           c2Norm Ω (ambient Ω (O.Z t f)) + ‖O.Zd t f‖ ≤
               C * t ^ (-(1 : ℝ)) * ‖f‖ := by
-  sorry
+  obtain ⟨B, hB, hsp⟩ := approxOp_spatial_bounds hn hΩ A a
+  obtain ⟨D, hD, htm⟩ := approxOp_time_bounds hn hΩ A a
+  obtain ⟨R, hR, hres⟩ := errorOp_sup_bound hn hΩ A a
+  let C := 1 + 3 * B + D + R
+  have hC : 1 ≤ C := by dsimp only [C]; linarith
+  have hBC : B ≤ C := by dsimp only [C]; linarith
+  have hDC : D ≤ C := by dsimp only [C]; linarith
+  have hRC : R ≤ C := by dsimp only [C]; linarith
+  have hC0 : 0 ≤ C := zero_le_one.trans hC
+  refine ⟨C, hC, ?_⟩
+  intro t ht
+  have hdata (f : KFun Ω) :
+      ‖O.Z t f‖ ≤ B * ‖f‖ ∧
+      ‖O.Zd t f‖ ≤ D * t ^ (-(1 : ℝ)) * ‖f‖ ∧
+      ‖O.E t f‖ ≤ R * t ^ (-(1 : ℝ) / 2) * ‖f‖ ∧
+      c1Norm Ω (ambient Ω (O.Z t f)) ≤ 2 * B * t ^ (-(1 : ℝ) / 2) * ‖f‖ ∧
+      c2Norm Ω (ambient Ω (O.Z t f)) ≤ 3 * B * t ^ (-(1 : ℝ)) * ‖f‖ := by
+    let g := approxOp A a t (ambient Ω f)
+    have hz : EqOn (ambient Ω (O.Z t f)) g (closure Ω) := by
+      intro x hx
+      rw [ambient_apply _ hx]
+      exact O.z_representation t ht.1 f ⟨x, hx⟩
+    have hd : EqOn (ambient Ω (O.Zd t f))
+        (timeApproxOp A a t (ambient Ω f)) (closure Ω) := by
+      intro x hx
+      rw [ambient_apply _ hx]
+      exact O.zd_representation t ht.1 f ⟨x, hx⟩
+    have he : EqOn (ambient Ω (O.E t f)) (errorOp A a t (ambient Ω f)) (closure Ω) := by
+      intro x hx
+      rw [ambient_apply _ hx]
+      exact O.e_representation t ht.1 f ⟨x, hx⟩
+    obtain ⟨h₀, h₁, h₂⟩ := ab_spatial_norms hΩ
+      (ab_approx_smooth hn hΩ A a ht.1 (ab_ambient_cont f))
+    have hsp' (p : ℕ) (hp : p ≤ 3) :
+        supNorm Ω (iteratedFDeriv ℝ p g) ≤ B * t ^ (-(p : ℝ) / 2) * ‖f‖ := by
+      simpa only [(supNorm_ambient Ω f).2] using
+        hsp t ht (ambient Ω f) (ab_ambient_cont f) p hp
+    have b₀ : supNorm Ω g ≤ B * ‖f‖ := by
+      rw [h₀]
+      simpa using hsp' 0 (by norm_num)
+    have b₁ : supNorm Ω (dWithin Ω g) ≤ B * t ^ (-(1 : ℝ) / 2) * ‖f‖ := by
+      rw [h₁]
+      simpa only [Nat.cast_one] using hsp' 1 (by norm_num)
+    have b₂ : supNorm Ω (d2Within Ω g) ≤ B * t ^ (-(1 : ℝ)) * ‖f‖ := by
+      rw [h₂]
+      have hh := hsp' 2 (by norm_num)
+      have he : -((2 : ℕ) : ℝ) / 2 = -(1 : ℝ) := by norm_num
+      rw [he] at hh
+      exact hh
+    have ht₀ : 1 ≤ t ^ (-(1 : ℝ) / 2) := by
+      simpa only [Real.rpow_zero] using
+        Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by norm_num : -(1 : ℝ) / 2 ≤ 0)
+    have ht₁ : t ^ (-(1 : ℝ) / 2) ≤ t ^ (-(1 : ℝ)) :=
+      Real.rpow_le_rpow_of_exponent_ge ht.1 ht.2 (by norm_num)
+    have b₀' : supNorm Ω g ≤ B * t ^ (-(1 : ℝ) / 2) * ‖f‖ := b₀.trans (by
+      simpa only [mul_one] using mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left ht₀ hB.le) (norm_nonneg f))
+    have hmove : B * t ^ (-(1 : ℝ) / 2) * ‖f‖ ≤ B * t ^ (-(1 : ℝ)) * ‖f‖ :=
+      mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left ht₁ hB.le) (norm_nonneg f)
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · rw [ab_norm_eq hz]
+      exact b₀
+    · rw [ab_norm_eq hd]
+      simpa only [(supNorm_ambient Ω f).2] using (htm t ht _ (ab_ambient_cont f)).1
+    · rw [ab_norm_eq he]
+      simpa only [(supNorm_ambient Ω f).2] using hres t ht _ (ab_ambient_cont f)
+    · rw [ab_c1_congr hΩ hz]
+      unfold c1Norm
+      linarith only [b₀', b₁]
+    · rw [ab_c2_congr hΩ hz]
+      unfold c2Norm c1Norm
+      linarith only [b₀'.trans hmove, b₁.trans hmove, b₂]
+  have hmul {x y : ℝ} (hxy : x ≤ y) (p : ℝ) (f : KFun Ω) :
+      x * t ^ p * ‖f‖ ≤ y * t ^ p * ‖f‖ :=
+    mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hxy
+      (Real.rpow_nonneg ht.1.le _)) (norm_nonneg _)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact (O.Z t).opNorm_le_bound hC0 fun f =>
+      (hdata f).1.trans (mul_le_mul_of_nonneg_right hBC (norm_nonneg _))
+  · apply (O.Zd t).opNorm_le_bound (mul_nonneg hC0 (Real.rpow_nonneg ht.1.le _))
+    intro f
+    exact (hdata f).2.1.trans (hmul hDC _ f)
+  · apply (O.E t).opNorm_le_bound (mul_nonneg hC0 (Real.rpow_nonneg ht.1.le _))
+    intro f
+    exact (hdata f).2.2.1.trans (hmul hRC _ f)
+  · intro f
+    refine ⟨(hdata f).2.2.2.1.trans (hmul (by dsimp only [C]; linarith) _ f), ?_⟩
+    calc
+      _ ≤ 3 * B * t ^ (-(1 : ℝ)) * ‖f‖ + D * t ^ (-(1 : ℝ)) * ‖f‖ :=
+        add_le_add (hdata f).2.2.2.2 (hdata f).2.1
+      _ = (3 * B + D) * t ^ (-(1 : ℝ)) * ‖f‖ := by ring
+      _ ≤ _ := hmul (by dsimp only [C]; linarith) _ f
 
 /-- P08 and P10: the two Hölder bounds required by the singular convolution
 argument. The first assumes Hölder input; the second gains Hölder regularity. -/
@@ -287,7 +988,40 @@ theorem parametrixOperators_holder_bounds (hn : 0 < n)
         HolderFinite Ω η (ambient Ω (O.E t f)) ∧
         holderNorm Ω η (ambient Ω (O.E t f)) ≤
           C * t ^ (-(1 + η) / 2) * ‖f‖ := by
-  sorry
+  obtain ⟨B, hB, hsecond⟩ := approxOp_holder_second_order_bound hn hΩ A a hη0 hη1
+  obtain ⟨D, hD, herr⟩ := errorOp_holder_bound hn hΩ A a hη0 hη1
+  let C := max B D
+  refine ⟨C, hB.trans_le (le_max_left _ _), ?_⟩
+  intro t ht f
+  have hz : EqOn (ambient Ω (O.Z t f)) (approxOp A a t (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    rw [ambient_apply _ hx]
+    exact O.z_representation t ht.1 f ⟨x, hx⟩
+  have hd : EqOn (ambient Ω (O.Zd t f))
+      (timeApproxOp A a t (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    rw [ambient_apply _ hx]
+    exact O.zd_representation t ht.1 f ⟨x, hx⟩
+  have he : EqOn (ambient Ω (O.E t f)) (errorOp A a t (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    rw [ambient_apply _ hx]
+    exact O.e_representation t ht.1 f ⟨x, hx⟩
+  obtain ⟨hh, hb⟩ := herr t ht (ambient Ω f) (ab_ambient_cont f)
+  have hcongr := ab_holder_congr (η := η) he
+  refine ⟨?_, hcongr.1.mpr hh, ?_⟩
+  · intro hf
+    rw [ab_c2_congr hΩ hz, ab_norm_eq hd]
+    have hnorm : 0 ≤ holderNorm Ω η (ambient Ω f) :=
+      add_nonneg (ab_sup_nonneg (supNorm_ambient Ω f).1)
+        (le_csSup hf (Set.mem_insert 0 _))
+    exact (hsecond t ht _ (ab_ambient_cont f) hf).trans
+      (mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right (le_max_left B D) (Real.rpow_nonneg ht.1.le _)) hnorm)
+  · rw [hcongr.2]
+    rw [(supNorm_ambient Ω f).2] at hb
+    exact hb.trans (mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_right (le_max_right B D) (Real.rpow_nonneg ht.1.le _))
+      (norm_nonneg _))
 
 /-- P09: the operator residual identity uses the within Hessian on the closed
 domain, so it is independent of the zero-extension representative. -/
@@ -302,7 +1036,15 @@ theorem parametrixOperators_residual_identity (hn : 0 < n)
         ∑ i : Fin n,
           d2Within Ω (ambient Ω (O.Z t f)) x
             (coordBasis n i) (coordBasis n i) := by
-  sorry
+  have hz : EqOn (ambient Ω (O.Z t f)) (approxOp A a t (ambient Ω f)) (closure Ω) := by
+    intro y hy
+    rw [ambient_apply _ hy]
+    exact O.z_representation t ht f ⟨y, hy⟩
+  have hg := ab_approx_smooth hn hΩ A a ht (ab_ambient_cont f)
+  have h₂ := (within_jets_congr hΩ hz).2 hx
+  rw [ambient_apply (O.E t f) hx, ambient_apply (O.Zd t f) hx,
+    O.e_representation t ht f ⟨x, hx⟩, O.zd_representation t ht f ⟨x, hx⟩,
+    errorOp, ab_lap_within hΩ hg hx, h₂]
 
 end
 
