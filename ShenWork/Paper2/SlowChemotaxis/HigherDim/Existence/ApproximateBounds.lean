@@ -549,6 +549,408 @@ theorem errorOp_holder_bound (hn : 0 < n)
     _ = I * (M * t ^ (-(1 + η) / 2)) := by rw [mul_assoc, hpow]
     _ = _ := by dsimp only [M]; ring
 
+/-- The Laplacian of a smooth ambient function is smooth. -/
+private lemma ab_lap_smooth {g : Scalar n} (hg : ContDiff ℝ ∞ g) :
+    ContDiff ℝ ∞ (Δ g) := by
+  have he : (Δ g) = (fun x => ∑ i : Fin n,
+      fderiv ℝ (fderiv ℝ g) x (coordBasis n i) (coordBasis n i)) :=
+    funext (ab_lap_eq g)
+  rw [he]
+  have h1 := (contDiff_infty_iff_fderiv.mp hg).2
+  have h2 := (contDiff_infty_iff_fderiv.mp h1).2
+  exact ContDiff.sum (fun i _ =>
+    (h2.clm_apply contDiff_const).clm_apply contDiff_const)
+
+/-- The Laplacian is additive on smooth ambient functions. -/
+private lemma ab_lap_add {g h : Scalar n} (hg : ContDiff ℝ ∞ g)
+    (hh : ContDiff ℝ ∞ h) (x : E n) :
+    Δ (fun y => g y + h y) x = Δ g x + Δ h x := by
+  have h1 : fderiv ℝ (fun y => g y + h y) =
+      fun y => fderiv ℝ g y + fderiv ℝ h y := by
+    funext y
+    exact fderiv_fun_add (hg.differentiable (by simp) y) (hh.differentiable (by simp) y)
+  have hg' := (contDiff_infty_iff_fderiv.mp hg).2
+  have hh' := (contDiff_infty_iff_fderiv.mp hh).2
+  simp only [ab_lap_eq, h1, fderiv_fun_add (hg'.differentiable (by simp) x)
+    (hh'.differentiable (by simp) x), ContinuousLinearMap.add_apply, Finset.sum_add_distrib]
+
+/-- The Laplacian commutes with scalar multiplication of smooth functions. -/
+private lemma ab_lap_smul {g : Scalar n} (hg : ContDiff ℝ ∞ g) (r : ℝ) (x : E n) :
+    Δ (fun y => r * g y) x = r * Δ g x := by
+  have h1 : fderiv ℝ (fun y => r * g y) = fun y => r • fderiv ℝ g y := by
+    funext y
+    exact fderiv_const_smul (hg.differentiable (by simp) y) r
+  have hg' := (contDiff_infty_iff_fderiv.mp hg).2
+  have h2 : fderiv ℝ (fun y => r • fderiv ℝ g y) x =
+      r • fderiv ℝ (fderiv ℝ g) x :=
+    fderiv_const_smul (hg'.differentiable (by simp) x) r
+  simp only [ab_lap_eq, h1, h2, ContinuousLinearMap.smul_apply, smul_eq_mul, Finset.mul_sum]
+
+/-- All three scalar operators have a common uniform local time modulus for their values. -/
+private lemma ab_local_value_modulus (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t e : ℝ} (ht : 0 < t) (he : 0 < e) :
+    ∃ ρ : ℝ, 0 < ρ ∧ ∀ s : ℝ, 0 < s → |s - t| < ρ →
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω,
+        ‖approxOp A a s f x - approxOp A a t f x‖ ≤ e * supNorm Ω f ∧
+        ‖timeApproxOp A a s f x - timeApproxOp A a t f x‖ ≤ e * supNorm Ω f ∧
+        ‖errorOp A a s f x - errorOp A a t f x‖ ≤ e * supNorm Ω f := by
+  let K := ∑ i : Fin n, ‖coordBasis n i‖ * ‖coordBasis n i‖
+  have hK : 0 ≤ K :=
+    Finset.sum_nonneg fun i _ => mul_nonneg (norm_nonneg _) (norm_nonneg _)
+  have hK1 : 0 < K + 1 := by linarith only [hK]
+  obtain ⟨ρ, hρ, hb⟩ := approxOp_jet_time_continuity hn hΩ A a ht (div_pos he hK1)
+  refine ⟨ρ, hρ, ?_⟩
+  intro s hs hst f hf x hx
+  let g := fun y => approxOp A a s f y - approxOp A a t f y
+  let d := fun y => timeApproxOp A a s f y - timeApproxOp A a t f y
+  have hgs := ab_approx_smooth hn hΩ A a hs hf
+  have hgt := ab_approx_smooth hn hΩ A a ht hf
+  have hg : ContDiff ℝ ∞ g := hgs.sub hgt
+  have hr := c2Regular_of_contDiffOn hΩ (contDiff_infty.mp hg 2).contDiffOn
+  have htj := ab_time_smooth hn hΩ A a hf
+  have hdB : ValuesBounded Ω d := ab_bounded hΩ
+    (((ab_space_smooth htj hs).continuous.sub
+      (ab_space_smooth htj ht).continuous).continuousOn)
+  have hG0 := ab_c2_nonneg hr
+  have hd0 := ab_sup_nonneg hdB
+  have hsum : c2Norm Ω g + supNorm Ω d ≤ e / (K + 1) * supNorm Ω f :=
+    hb s hs hst f hf
+  have hfinal : (K + 1) * (c2Norm Ω g + supNorm Ω d) ≤ e * supNorm Ω f := by
+    calc
+      _ ≤ (K + 1) * (e / (K + 1) * supNorm Ω f) :=
+        mul_le_mul_of_nonneg_left hsum hK1.le
+      _ = _ := by field_simp [hK1.ne']
+  have hgK := mul_nonneg hK hG0
+  have hdK := mul_nonneg hK hd0
+  have hgv : c2Norm Ω g ≤ (K + 1) * (c2Norm Ω g + supNorm Ω d) := by
+    nlinarith only [hd0, hgK, hdK]
+  have hdv : supNorm Ω d ≤ (K + 1) * (c2Norm Ω g + supNorm Ω d) := by
+    nlinarith only [hG0, hgK, hdK]
+  have hgval : supNorm Ω g ≤ c2Norm Ω g :=
+    (c1_controls_values (c2_controls_c1 hΩ hr).1).trans (c2_controls_c1 hΩ hr).2
+  have hD : supNorm Ω (d2Within Ω g) ≤ c2Norm Ω g :=
+    le_add_of_nonneg_left (add_nonneg (ab_sup_nonneg hr.2.1)
+      (ab_sup_nonneg hr.2.2.1))
+  have hL : supNorm Ω (Δ g) ≤ K * c2Norm Ω g :=
+    (ab_lap_bound hΩ hg).trans (mul_le_mul_of_nonneg_left hD hK)
+  have hlB : ValuesBounded Ω (Δ g) :=
+    ab_bounded hΩ (ab_lap_smooth hg).continuous.continuousOn
+  have hR : errorOp A a s f x - errorOp A a t f x = d x - Δ g x := by
+    dsimp only [d, g, errorOp]
+    rw [ab_lap_sub hgs hgt]
+    ring
+  refine ⟨(ab_point_le hr.2.1 hx).trans (hgval.trans (hgv.trans hfinal)),
+    (ab_point_le hdB hx).trans (hdv.trans hfinal), ?_⟩
+  rw [hR]
+  calc
+    _ ≤ ‖d x‖ + ‖Δ g x‖ := norm_sub_le _ _
+    _ ≤ supNorm Ω d + K * c2Norm Ω g :=
+      add_le_add (ab_point_le hdB hx) ((ab_point_le hlB hx).trans hL)
+    _ ≤ (K + 1) * (c2Norm Ω g + supNorm Ω d) := by
+      nlinarith only [hG0, hdK]
+    _ ≤ _ := hfinal
+
+/-- Local bounded differences propagate an operator bound throughout positive time. -/
+private lemma ab_propagate_bound (hΩ : IsSmoothBoundedDomain Ω φ)
+    (F : ℝ → Scalar n → Scalar n)
+    (hbase : ∃ C : ℝ, 0 ≤ C ∧ ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω, ‖F 1 f x‖ ≤ C * supNorm Ω f)
+    (hlocal : ∀ t : ℝ, 0 < t → ∃ ρ : ℝ, 0 < ρ ∧
+      ∀ s : ℝ, 0 < s → |s - t| < ρ →
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ x ∈ closure Ω,
+        ‖F s f x - F t f x‖ ≤ supNorm Ω f) :
+    ∀ t : ℝ, 0 < t → ∃ C : ℝ, 0 ≤ C ∧
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω, ‖F t f x‖ ≤ C * supNorm Ω f := by
+  let P : ℝ → Prop := fun t => ∃ C : ℝ, 0 ≤ C ∧
+    ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+    ∀ x ∈ closure Ω, ‖F t f x‖ ≤ C * supNorm Ω f
+  let U : Set ℝ := {t | 0 < t ∧ P t}
+  have hmove (s t : ℝ)
+      (hd : ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ x ∈ closure Ω,
+        ‖F s f x - F t f x‖ ≤ supNorm Ω f) (ht : P t) : P s := by
+    obtain ⟨C, hC, hbound⟩ := ht
+    refine ⟨C + 1, by linarith only [hC], ?_⟩
+    intro f hf x hx
+    calc
+      ‖F s f x‖ = ‖(F s f x - F t f x) + F t f x‖ := by rw [sub_add_cancel]
+      _ ≤ ‖F s f x - F t f x‖ + ‖F t f x‖ := norm_add_le _ _
+      _ ≤ supNorm Ω f + C * supNorm Ω f := add_le_add (hd f hf x hx) (hbound f hf x hx)
+      _ = _ := by ring
+  have hU : IsOpen U := by
+    apply Metric.isOpen_iff.mpr
+    intro t ht
+    obtain ⟨ht0, htP⟩ := ht
+    obtain ⟨ρ, hρ, hρb⟩ := hlocal t ht0
+    refine ⟨min ρ (t / 2), lt_min hρ (half_pos ht0), ?_⟩
+    intro s hs
+    have hd : |s - t| < min ρ (t / 2) := by
+      simpa only [Metric.mem_ball, Real.dist_eq] using hs
+    have hs0 : 0 < s := by
+      have h := abs_lt.mp (hd.trans_le (min_le_right _ _))
+      linarith only [h.1, ht0]
+    exact ⟨hs0, hmove s t (hρb s hs0 (hd.trans_le (min_le_left _ _))) htP⟩
+  have hclosed : closure U ∩ Ioi (0 : ℝ) ⊆ U := by
+    intro t ht
+    have ht0 : 0 < t := ht.2
+    obtain ⟨ρ, hρ, hρb⟩ := hlocal t ht0
+    obtain ⟨s, hs, hd⟩ := Metric.mem_closure_iff.mp ht.1 ρ hρ
+    have hs0 : 0 < s := hs.1
+    have hst : |s - t| < ρ := by
+      rw [dist_comm, Real.dist_eq] at hd
+      exact hd
+    have hrev (f : Scalar n) (hf : ContinuousOn f (closure Ω))
+        (x : E n) (hx : x ∈ closure Ω) :
+        ‖F t f x - F s f x‖ ≤ supNorm Ω f := by
+      rw [norm_sub_rev]
+      exact hρb s hs0 hst f hf x hx
+    exact ⟨ht0, hmove t s hrev hs.2⟩
+  have hne : (Ioi (0 : ℝ) ∩ U).Nonempty := by
+    refine ⟨1, ?_⟩
+    change (0 : ℝ) < 1 ∧ 0 < (1 : ℝ) ∧ P 1
+    exact ⟨one_pos, one_pos, hbase⟩
+  have hall : Ioi (0 : ℝ) ⊆ U :=
+    isPreconnected_Ioi.subset_of_closure_inter_subset hU hne hclosed
+  intro t ht
+  exact (hall ht).2
+
+/-- Pointwise bounds for all three operators, including times greater than one. -/
+private lemma ab_positive_bounds (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (t : ℝ) (ht : 0 < t) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω,
+        ‖approxOp A a t f x‖ ≤ B * supNorm Ω f ∧
+        ‖timeApproxOp A a t f x‖ ≤ B * supNorm Ω f ∧
+        ‖errorOp A a t f x‖ ≤ B * supNorm Ω f := by
+  obtain ⟨C, hC, hsp⟩ := approxOp_spatial_bounds hn hΩ A a
+  obtain ⟨D, hD, htm⟩ := approxOp_time_bounds hn hΩ A a
+  obtain ⟨R, hR, herr⟩ := errorOp_sup_bound hn hΩ A a
+  have h1 : (1 : ℝ) ∈ Ioc 0 1 := ⟨one_pos, le_rfl⟩
+  have hz0 : ∃ B : ℝ, 0 ≤ B ∧ ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω, ‖approxOp A a 1 f x‖ ≤ B * supNorm Ω f := by
+    refine ⟨C, hC.le, ?_⟩
+    intro f hf x hx
+    have hg := ab_approx_smooth hn hΩ A a one_pos hf
+    have hb := ab_point_le (ab_bounded hΩ hg.continuous.continuousOn) hx
+    have he := (ab_spatial_norms hΩ hg).1
+    rw [he] at hb
+    have hb₀ := hsp 1 h1 f hf 0 (by norm_num)
+    exact hb.trans (by simpa only [Real.one_rpow, mul_one] using hb₀)
+  have hd0 : ∃ B : ℝ, 0 ≤ B ∧ ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω, ‖timeApproxOp A a 1 f x‖ ≤ B * supNorm Ω f := by
+    refine ⟨D, hD.le, ?_⟩
+    intro f hf x hx
+    have hg := ab_space_smooth (ab_time_smooth hn hΩ A a hf) one_pos
+    exact (ab_point_le (ab_bounded hΩ hg.continuous.continuousOn) hx).trans
+      (by simpa only [Real.one_rpow, mul_one] using (htm 1 h1 f hf).1)
+  have he0 : ∃ B : ℝ, 0 ≤ B ∧ ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+      ∀ x ∈ closure Ω, ‖errorOp A a 1 f x‖ ≤ B * supNorm Ω f := by
+    refine ⟨R, hR.le, ?_⟩
+    intro f hf x hx
+    have hg := ab_space_smooth (errorOp_joint_contDiff hn hΩ A a hf) one_pos
+    exact (ab_point_le (ab_bounded hΩ hg.continuous.continuousOn) hx).trans
+      (by simpa only [Real.one_rpow, mul_one] using herr 1 h1 f hf)
+  have hz := ab_propagate_bound hΩ (approxOp A a) hz0 (by
+    intro u hu
+    obtain ⟨ρ, hρ, hb⟩ := ab_local_value_modulus hn hΩ A a hu one_pos
+    refine ⟨ρ, hρ, ?_⟩
+    intro s hs hsu f hf x hx
+    simpa only [one_mul] using (hb s hs hsu f hf x hx).1)
+  have hd := ab_propagate_bound hΩ (timeApproxOp A a) hd0 (by
+    intro u hu
+    obtain ⟨ρ, hρ, hb⟩ := ab_local_value_modulus hn hΩ A a hu one_pos
+    refine ⟨ρ, hρ, ?_⟩
+    intro s hs hsu f hf x hx
+    simpa only [one_mul] using (hb s hs hsu f hf x hx).2.1)
+  have he := ab_propagate_bound hΩ (errorOp A a) he0 (by
+    intro u hu
+    obtain ⟨ρ, hρ, hb⟩ := ab_local_value_modulus hn hΩ A a hu one_pos
+    refine ⟨ρ, hρ, ?_⟩
+    intro s hs hsu f hf x hx
+    simpa only [one_mul] using (hb s hs hsu f hf x hx).2.2)
+  obtain ⟨Bz, hzB, hzb⟩ := hz t ht
+  obtain ⟨Bd, hdB, hdb⟩ := hd t ht
+  obtain ⟨Be, heB, heb⟩ := he t ht
+  let B := Bz + Bd + Be
+  refine ⟨B, add_nonneg (add_nonneg hzB hdB) heB, ?_⟩
+  intro f hf x hx
+  have hF := ab_sup_nonneg (ab_bounded hΩ hf)
+  have hzle : Bz ≤ B := by dsimp only [B]; linarith only [hdB, heB]
+  have hdle : Bd ≤ B := by dsimp only [B]; linarith only [hzB, heB]
+  have hele : Be ≤ B := by dsimp only [B]; linarith only [hzB, hdB]
+  exact ⟨(hzb f hf x hx).trans (mul_le_mul_of_nonneg_right hzle hF),
+    (hdb f hf x hx).trans (mul_le_mul_of_nonneg_right hdle hF),
+    (heb f hf x hx).trans (mul_le_mul_of_nonneg_right hele hF)⟩
+
+/-- The scalar operator is additive on zero-extended bounded continuous inputs. -/
+private lemma ab_approx_input_add (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t : ℝ} (ht : 0 < t) (f g : KFun Ω) :
+    approxOp A a t (ambient Ω (f + g)) =
+      fun x => approxOp A a t (ambient Ω f) x + approxOp A a t (ambient Ω g) x := by
+  have he : ambient Ω (f + g) = fun x => ambient Ω f x + ambient Ω g x := by
+    classical
+    funext x
+    by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+  rw [he]
+  exact approxOp_add hn hΩ A a ht (ab_ambient_cont f) (ab_ambient_cont g)
+
+/-- The scalar operator is homogeneous on zero-extended bounded continuous inputs. -/
+private lemma ab_approx_input_smul (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t : ℝ} (ht : 0 < t) (r : ℝ) (f : KFun Ω) :
+    approxOp A a t (ambient Ω (r • f)) =
+      fun x => r * approxOp A a t (ambient Ω f) x := by
+  have he : ambient Ω (r • f) = fun x => r * ambient Ω f x := by
+    classical
+    funext x
+    by_cases hx : x ∈ closure Ω <;> simp [ambient, hx, smul_eq_mul]
+  rw [he]
+  exact approxOp_smul hn hΩ A a ht (ab_ambient_cont f) r
+
+/-- The pointwise time derivative of the approximate operator is its named time operator. -/
+private lemma ab_approx_hasDeriv (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t : ℝ} (ht : 0 < t) (f : KFun Ω) (x : E n) :
+    HasDerivAt (fun s => approxOp A a s (ambient Ω f) x)
+      (timeApproxOp A a t (ambient Ω f) x) t := by
+  have hd := ab_time_deriv
+    (approxOp_joint_contDiff hn hΩ A a (ab_ambient_cont f)) ht x
+  exact hd.differentiableAt.hasDerivAt
+
+/-- The time derivative is additive, by local equality of differentiable functions. -/
+private lemma ab_time_input_add (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t : ℝ} (ht : 0 < t) (f g : KFun Ω) (x : E n) :
+    timeApproxOp A a t (ambient Ω (f + g)) x =
+      timeApproxOp A a t (ambient Ω f) x + timeApproxOp A a t (ambient Ω g) x := by
+  have he : (fun s => approxOp A a s (ambient Ω (f + g)) x) =ᶠ[𝓝 t]
+      (fun s => approxOp A a s (ambient Ω f) x + approxOp A a s (ambient Ω g) x) := by
+    filter_upwards [Ioi_mem_nhds ht] with s hs
+    exact congrFun (ab_approx_input_add hn hΩ A a hs f g) x
+  exact (((ab_approx_hasDeriv hn hΩ A a ht f x).add
+    (ab_approx_hasDeriv hn hΩ A a ht g x)).congr_of_eventuallyEq he).deriv
+
+/-- The time derivative is homogeneous. -/
+private lemma ab_time_input_smul (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t : ℝ} (ht : 0 < t) (r : ℝ) (f : KFun Ω) (x : E n) :
+    timeApproxOp A a t (ambient Ω (r • f)) x =
+      r * timeApproxOp A a t (ambient Ω f) x := by
+  have he : (fun s => approxOp A a s (ambient Ω (r • f)) x) =ᶠ[𝓝 t]
+      (fun s => r * approxOp A a s (ambient Ω f) x) := by
+    filter_upwards [Ioi_mem_nhds ht] with s hs
+    exact congrFun (ab_approx_input_smul hn hΩ A a hs r f) x
+  have hd := (ab_approx_hasDeriv hn hΩ A a ht f x).const_mul r
+  exact (hd.congr_of_eventuallyEq he).deriv
+
+/-- Additivity of the residual follows from additivity of both differential operations. -/
+private lemma ab_error_input_add (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t : ℝ} (ht : 0 < t) (f g : KFun Ω) (x : E n) :
+    errorOp A a t (ambient Ω (f + g)) x =
+      errorOp A a t (ambient Ω f) x + errorOp A a t (ambient Ω g) x := by
+  unfold errorOp
+  rw [ab_time_input_add hn hΩ A a ht f g x, ab_approx_input_add hn hΩ A a ht f g,
+    ab_lap_add (ab_approx_smooth hn hΩ A a ht (ab_ambient_cont f))
+      (ab_approx_smooth hn hΩ A a ht (ab_ambient_cont g))]
+  ring
+
+/-- Homogeneity of the residual follows from homogeneity of the differential operations. -/
+private lemma ab_error_input_smul (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t : ℝ} (ht : 0 < t) (r : ℝ) (f : KFun Ω) (x : E n) :
+    errorOp A a t (ambient Ω (r • f)) x = r * errorOp A a t (ambient Ω f) x := by
+  unfold errorOp
+  rw [ab_time_input_smul hn hΩ A a ht r f x, ab_approx_input_smul hn hΩ A a ht r f,
+    ab_lap_smul (ab_approx_smooth hn hΩ A a ht (ab_ambient_cont f))]
+  ring
+
+/-- Package a relatively continuous, linearly dependent scalar output with a uniform bound. -/
+private lemma ab_package (hΩ : IsSmoothBoundedDomain Ω φ) (F : KFun Ω → Scalar n)
+    (hcont : ∀ f, ContinuousOn (F f) (closure Ω))
+    (hadd : ∀ f g : KFun Ω, ∀ x ∈ closure Ω, F (f + g) x = F f x + F g x)
+    (hsmul : ∀ (r : ℝ) (f : KFun Ω), ∀ x ∈ closure Ω, F (r • f) x = r * F f x)
+    {B : ℝ} (hB : 0 ≤ B)
+    (hbound : ∀ f : KFun Ω, ∀ x ∈ closure Ω, ‖F f x‖ ≤ B * ‖f‖) :
+    ∃ L : KFun Ω →L[ℝ] KFun Ω, ∀ f : KFun Ω, ∀ x : ↥(closure Ω), L f x = F f x := by
+  letI : CompactSpace (↥(closure Ω)) :=
+    isCompact_iff_compactSpace.mp (compact_closure hΩ)
+  let L₀ : KFun Ω → KFun Ω := fun f =>
+    BoundedContinuousFunction.mkOfCompact ⟨fun x => F f x, continuous_restrict (hcont f)⟩
+  have hrep (f : KFun Ω) (x : ↥(closure Ω)) : L₀ f x = F f x := rfl
+  let L : KFun Ω →ₗ[ℝ] KFun Ω :=
+    { toFun := L₀
+      map_add' := by
+        intro f g
+        ext x
+        change L₀ (f + g) x = L₀ f x + L₀ g x
+        simp only [hrep]
+        exact hadd f g x x.property
+      map_smul' := by
+        intro r f
+        ext x
+        change L₀ (r • f) x = r * L₀ f x
+        simp only [hrep]
+        exact hsmul r f x x.property }
+  have hb : ∀ f : KFun Ω, ‖L f‖ ≤ B * ‖f‖ := by
+    intro f
+    apply (BoundedContinuousFunction.norm_le (mul_nonneg hB (norm_nonneg f))).2
+    intro x
+    change ‖L₀ f x‖ ≤ _
+    rw [hrep]
+    exact hbound f x x.property
+  exact ⟨L.mkContinuous B hb, hrep⟩
+
+/-- At any positive time, all three explicit scalar operators admit bounded realizations. -/
+private lemma ab_positive_realizations (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count, ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (t : ℝ) (ht : 0 < t) :
+    ∃ Z Zd R : KFun Ω →L[ℝ] KFun Ω,
+      (∀ f : KFun Ω, ∀ x : ↥(closure Ω),
+        Z f x = approxOp A a t (ambient Ω f) x) ∧
+      (∀ f : KFun Ω, ∀ x : ↥(closure Ω),
+        Zd f x = timeApproxOp A a t (ambient Ω f) x) ∧
+      (∀ f : KFun Ω, ∀ x : ↥(closure Ω),
+        R f x = errorOp A a t (ambient Ω f) x) := by
+  obtain ⟨B, hB, hb⟩ := ab_positive_bounds hn hΩ A a t ht
+  have hbound (f : KFun Ω) (x : E n) (hx : x ∈ closure Ω) :=
+    hb (ambient Ω f) (ab_ambient_cont f) x hx
+  have hnorm (f : KFun Ω) := (supNorm_ambient Ω f).2
+  obtain ⟨Z, hZ⟩ := ab_package hΩ (fun f => approxOp A a t (ambient Ω f))
+    (fun f => (ab_approx_smooth hn hΩ A a ht (ab_ambient_cont f)).continuous.continuousOn)
+    (fun f g x _ => congrFun (ab_approx_input_add hn hΩ A a ht f g) x)
+    (fun r f x _ => congrFun (ab_approx_input_smul hn hΩ A a ht r f) x)
+    hB (fun f x hx => by rw [← hnorm f]; exact (hbound f x hx).1)
+  obtain ⟨Zd, hZd⟩ := ab_package hΩ (fun f => timeApproxOp A a t (ambient Ω f))
+    (fun f => by
+      have hg := ab_space_smooth (ab_time_smooth hn hΩ A a (ab_ambient_cont f)) ht
+      exact hg.continuous.continuousOn)
+    (fun f g x _ => ab_time_input_add hn hΩ A a ht f g x)
+    (fun r f x _ => ab_time_input_smul hn hΩ A a ht r f x)
+    hB (fun f x hx => by rw [← hnorm f]; exact (hbound f x hx).2.1)
+  obtain ⟨R, hR⟩ := ab_package hΩ (fun f => errorOp A a t (ambient Ω f))
+    (fun f => by
+      have hg := ab_space_smooth (errorOp_joint_contDiff hn hΩ A a (ab_ambient_cont f)) ht
+      exact hg.continuous.continuousOn)
+    (fun f g x _ => ab_error_input_add hn hΩ A a ht f g x)
+    (fun r f x _ => ab_error_input_smul hn hΩ A a ht r f x)
+    hB (fun f x hx => by rw [← hnorm f]; exact (hbound f x hx).2.2)
+  exact ⟨Z, Zd, R, hZ, hZd, hR⟩
+
 /-- P10: positive-time continuity in the operator norm from continuous inputs
 to Hölder outputs, expressed without requiring a separate Hölder-space instance. -/
 theorem errorOp_holder_time_continuity (hn : 0 < n)
@@ -598,7 +1000,28 @@ theorem parametrixOperators_nonempty (hn : 0 < n)
     (a : ∀ i : Fin A.count,
       ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i)) :
     Nonempty (ParametrixOperators A a) := by
-  sorry
+  classical
+  have hpos (t : {t : ℝ // 0 < t}) := ab_positive_realizations hn hΩ A a t.1 t.2
+  choose Z Zd R hZ hZd hR using hpos
+  let Zall (t : ℝ) : KFun Ω →L[ℝ] KFun Ω := if ht : 0 < t then Z ⟨t, ht⟩ else 0
+  let Zdall (t : ℝ) : KFun Ω →L[ℝ] KFun Ω := if ht : 0 < t then Zd ⟨t, ht⟩ else 0
+  let Rall (t : ℝ) : KFun Ω →L[ℝ] KFun Ω := if ht : 0 < t then R ⟨t, ht⟩ else 0
+  refine ⟨{
+    Z := Zall
+    Zd := Zdall
+    E := Rall
+    nonpositive := ?_
+    z_representation := ?_
+    zd_representation := ?_
+    e_representation := ?_ }⟩
+  · intro t ht
+    simp [Zall, Zdall, Rall, not_lt.mpr ht]
+  · intro t ht f x
+    simpa only [Zall, dif_pos ht] using hZ ⟨t, ht⟩ f x
+  · intro t ht f x
+    simpa only [Zdall, dif_pos ht] using hZd ⟨t, ht⟩ f x
+  · intro t ht f x
+    simpa only [Rall, dif_pos ht] using hR ⟨t, ht⟩ f x
 
 /-- Choose the bounded-operator realization whose existence was just proved. -/
 def parametrixOperators (hn : 0 < n)
