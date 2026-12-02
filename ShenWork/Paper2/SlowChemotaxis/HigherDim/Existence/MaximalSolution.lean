@@ -21,7 +21,8 @@ def UnboundedNear (Ω : Set (E n)) (T : ℝ) (u : ℝ → Scalar n) : Prop :=
   ∀ K : ℝ, ∀ s ∈ Ico 0 T,
     ∃ t ∈ Ioo s T, ∃ x ∈ closure Ω, K < u t x
 
-/-- Arbitrarily small positive values occur arbitrarily close to the terminal time. -/
+/-- Values fall below every positive threshold arbitrarily close to the terminal time.
+The predicate does not assert positivity; `IsSolution.pos` supplies it. -/
 def ArbitrarilySmallNear (Ω : Set (E n)) (T : ℝ) (u : ℝ → Scalar n) : Prop :=
   ∀ δ : ℝ, 0 < δ → ∀ s ∈ Ico 0 T,
     ∃ t ∈ Ioo s T, ∃ x ∈ closure Ω, u t x < δ
