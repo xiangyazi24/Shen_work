@@ -1,5 +1,6 @@
 import ShenWork.Paper2.SlowChemotaxis.HigherDim.Existence.NormalAtlas
 import ShenWork.Paper2.SlowChemotaxis.HigherDim.Divergence
+import Mathlib.Geometry.Manifold.PartitionOfUnity
 
 /-!
 # Completeness, finite-order extensions, and Hölder estimates
@@ -12,6 +13,7 @@ with explicit norm Cauchy and convergence predicates.
 
 open Set Filter Topology InnerProductSpace
 open scoped ContDiff BigOperators
+open scoped Manifold
 
 namespace ShenWork.HigherDim.Existence
 
@@ -1647,6 +1649,85 @@ theorem secondOrderReflection_bound (k : Fin n) :
         (mul_le_mul_of_nonneg_right hC₁ hA))
     · simpa only [C, mul_assoc] using hh
 
+/-- Every point has a neighbourhood with a local order-two extension of the
+closed-domain data. At boundary points the reflection is used in a strictly
+smaller coordinate box, so all reflected source points stay in the chart. -/
+private lemma je_local_c2_extension {Ω : Set (E n)} {φ f : Scalar n}
+    (hΩ : IsSmoothBoundedDomain Ω φ) (hf : ContDiffOn ℝ 2 f (closure Ω))
+    (x : E n) :
+    ∃ U : Set (E n), U ∈ 𝓝 x ∧
+      ∃ g : Scalar n, ContDiffOn ℝ 2 g U ∧
+        ∀ y ∈ U, y ∈ closure Ω → g y = f y := by
+  classical
+  rcases Nat.eq_zero_or_pos n with hn | hn
+  · subst n
+    refine ⟨univ, univ_mem, fun _ => f x, contDiffOn_const, ?_⟩
+    intro y _ _
+    have he : x = y := by
+      ext i
+      exact Fin.elim0 i
+    exact congrArg f he
+  · by_cases hx : x ∈ closure Ω
+    · by_cases hi : x ∈ Ω
+      · exact ⟨Ω, hΩ.isOpen.mem_nhds hi, f, hf.mono subset_closure, fun _ _ _ => rfl⟩
+      · have hbdy : x ∈ frontier Ω := by
+          rw [frontier, hΩ.isOpen.interior_eq]
+          exact ⟨hx, hi⟩
+        let k : Fin n := ⟨0, hn⟩
+        obtain ⟨c, hb, hc⟩ := exists_boundary_normal_chart hΩ k hbdy
+        have h0 : (0 : E n) ∈ coordBox n c.radius := by
+          intro j
+          simpa only [PiLp.zero_apply, abs_zero] using c.radius_pos
+        have hxt : x ∈ c.target := hc ▸ c.maps_of h0
+        have hxto : c.toChart x = 0 := by rw [← hc, c.left_inv 0 h0]
+        let R := c.radius / 2
+        have hR : 0 < R := half_pos c.radius_pos
+        have hRlt : R < c.radius := half_lt_self c.radius_pos
+        let S := closedHalfBox k R
+        have hSQ : S ⊆ coordBox n c.radius := by
+          intro z hz j
+          exact (hz.1 j).trans_lt hRlt
+        have hm : MapsTo c.ofChart S (closure Ω) := by
+          intro z hz
+          apply je_of_model c (hSQ hz)
+          have hz0 : 0 ≤ z k := hz.2
+          simpa [chartModel, hb, modelHalfSpace] using hz0
+        let F : Scalar n := fun z => f (c.ofChart z)
+        have hco : ContDiffOn ℝ 2 c.ofChart S :=
+          (contDiffOn_infty.mp c.smooth_of 2).mono hSQ
+        have hF : ContDiffOn ℝ 2 F S := hf.comp hco hm
+        have hr := secondOrderReflection_contDiff hR hF
+        have hsmall : 0 < R / 3 := by linarith only [hR]
+        have hz0 : (0 : E n) ∈ coordBox n (R / 3) := by
+          intro j
+          simpa only [PiLp.zero_apply, abs_zero] using hsmall
+        let U := c.target ∩ c.toChart ⁻¹' coordBox n (R / 3)
+        have hto : ContinuousAt c.toChart x :=
+          (c.smooth_to.continuousOn x hxt).continuousAt (c.target_open.mem_nhds hxt)
+        have hnear : ∀ᶠ y in 𝓝 x, c.toChart y ∈ coordBox n (R / 3) := by
+          apply hto.eventually
+          rw [hxto]
+          exact (je_box_open _).mem_nhds hz0
+        have hU : U ∈ 𝓝 x := inter_mem (c.target_open.mem_nhds hxt) hnear
+        have hct : ContDiffOn ℝ 2 c.toChart U :=
+          (contDiffOn_infty.mp c.smooth_to 2).mono inter_subset_left
+        have hmap : MapsTo c.toChart U (coordBox n (R / 3)) :=
+          fun _ hy => hy.2
+        let g : Scalar n := fun y => secondOrderReflection k F (c.toChart y)
+        have hg : ContDiffOn ℝ 2 g U := hr.comp hct hmap
+        refine ⟨U, hU, g, hg, ?_⟩
+        intro y hy hycl
+        have hy0 : 0 ≤ c.toChart y k := by
+          simpa [chartModel, hb, modelHalfSpace] using je_to_model hΩ c hycl hy.1
+        change secondOrderReflection k F (c.toChart y) = f y
+        rw [secondOrderReflection_eq hy0]
+        change f (c.ofChart (c.toChart y)) = f y
+        rw [c.right_inv y hy.1]
+    · refine ⟨(closure Ω)ᶜ, isClosed_closure.isOpen_compl.mem_nhds hx,
+        fun _ => 0, contDiffOn_const, ?_⟩
+      intro y hy hycl
+      exact (hy hycl).elim
+
 /-- A `C²` function on the smooth closure has a local ambient `C²` extension. -/
 theorem exists_c2_extension {Ω : Set (E n)} {φ f : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ)
@@ -1657,7 +1738,43 @@ theorem exists_c2_extension {Ω : Set (E n)} {φ f : Scalar n}
         ∀ x ∈ closure Ω,
           fderiv ℝ g x = dWithin Ω f x ∧
           fderiv ℝ (fderiv ℝ g) x = d2Within Ω f x := by
-  sorry
+  classical
+  let T (x : E n) : Set ℝ := if x ∈ closure Ω then {f x} else univ
+  have hT (x : E n) : Convex ℝ (T x) := by
+    by_cases hx : x ∈ closure Ω
+    · simpa only [T, if_pos hx] using (convex_singleton (𝕜 := ℝ) (f x))
+    · simpa only [T, if_neg hx] using (convex_univ : Convex ℝ (univ : Set ℝ))
+  obtain ⟨g, hmem⟩ := exists_contMDiffMap_forall_mem_convex_of_local
+    (𝓘(ℝ, E n)) (n := 2) hT (by
+      intro x
+      obtain ⟨U, hU, g, hg, he⟩ := je_local_c2_extension hΩ hf x
+      refine ⟨U, hU, g, hg.contMDiffOn, ?_⟩
+      intro y hy
+      by_cases hycl : y ∈ closure Ω
+      · simpa only [T, if_pos hycl, mem_singleton_iff] using he y hy hycl
+      · simp only [T, if_neg hycl, mem_univ])
+  have hg : ContDiff ℝ 2 (g : E n → ℝ) := g.contMDiff.contDiff
+  have he : EqOn (g : E n → ℝ) f (closure Ω) := by
+    intro x hx
+    simpa only [T, if_pos hx, mem_singleton_iff] using hmem x
+  have hfirst : EqOn (dWithin Ω (g : E n → ℝ))
+      (fderiv ℝ (g : E n → ℝ)) (closure Ω) := by
+    intro x hx
+    exact fderivWithin_eq_fderiv (uniqueDiffOn_closure hΩ x hx)
+      (hg.differentiable (by norm_num) x)
+  have hd : ContDiff ℝ 1 (fderiv ℝ (g : E n → ℝ)) :=
+    hg.fderiv_right (by norm_num)
+  obtain ⟨h₁, h₂⟩ := within_jets_congr hΩ he
+  refine ⟨univ, isOpen_univ, subset_univ _, g, hg.contDiffOn, he, ?_⟩
+  intro x hx
+  refine ⟨(hfirst hx).symm.trans (h₁ hx), ?_⟩
+  have hsecond : d2Within Ω (g : E n → ℝ) x =
+      fderiv ℝ (fderiv ℝ (g : E n → ℝ)) x := by
+    unfold d2Within
+    rw [fderivWithin_congr' (𝕜 := ℝ) hfirst hx]
+    exact fderivWithin_eq_fderiv (uniqueDiffOn_closure hΩ x hx)
+      (hd.differentiable (by norm_num) x)
+  exact hsecond.symm.trans (h₂ hx)
 
 /-- Order-two extensions can be chosen with a uniform bound near the closure. -/
 theorem exists_bounded_c2_extension {Ω : Set (E n)} {φ : Scalar n}
