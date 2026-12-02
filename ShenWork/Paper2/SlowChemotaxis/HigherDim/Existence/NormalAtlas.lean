@@ -4,6 +4,10 @@ import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.InverseFunctionTheorem.ContDiff
 import Mathlib.Analysis.Normed.Ring.Units
+import Mathlib.Analysis.Calculus.BumpFunction.InnerProduct
+import Mathlib.Topology.MetricSpace.Thickening
+import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
+import Mathlib.Data.Fintype.EquivFin
 
 /-!
 # Finite normal atlases and normal-flat cutoffs
@@ -1500,11 +1504,386 @@ structure NormalAtlas (Ω : Set (E n)) (φ : Scalar n) (k : Fin n) where
           cutoff i ((chart i).ofChart z) =
             cutoff i ((chart i).ofChart (normalProjection k z))
 
+/-- A product of one-dimensional plateau bumps, extended by zero off the chart. -/
+private def na_raw_bump {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (c : NormalChart Ω φ k) (b : ContDiffBump (0 : ℝ)) : Scalar n := by
+  classical
+  exact fun x => if x ∈ c.target then ∏ j : Fin n, b (c.toChart x j) else 0
+
+/-- Evaluation on the chart source removes the zero extension. -/
+private lemma na_raw_bump_chart {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (c : NormalChart Ω φ k) (b : ContDiffBump (0 : ℝ))
+    {z : E n} (hz : z ∈ coordBox n c.radius) :
+    na_raw_bump c b (c.ofChart z) = ∏ j : Fin n, b (z j) := by
+  classical
+  rw [na_raw_bump, if_pos (c.maps_of hz), c.left_inv z hz]
+
+/-- The zero-extended product has support inside the image of the closed outer box. -/
+private lemma na_raw_bump_support {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (c : NormalChart Ω φ k) (b : ContDiffBump (0 : ℝ)) (hb : b.rOut < c.radius) :
+    IsCompact (c.ofChart '' closedCoordBox n b.rOut) ∧
+      tsupport (na_raw_bump c b) ⊆ c.ofChart '' closedCoordBox n b.rOut := by
+  classical
+  have hsub := closedCoordBox_subset_coordBox (n := n) b.rOut_pos.le hb
+  have hK : IsCompact (c.ofChart '' closedCoordBox n b.rOut) :=
+    (na_closed_box_compact b.rOut_pos.le).image_of_continuousOn
+      (c.smooth_of.continuousOn.mono hsub)
+  refine ⟨hK, hK.isClosed.closure_subset_iff.mpr ?_⟩
+  intro x hx
+  have hnz : na_raw_bump c b x ≠ 0 := hx
+  by_cases hxt : x ∈ c.target
+  · refine ⟨c.toChart x, ?_, c.right_inv x hxt⟩
+    intro j
+    by_contra hj
+    have hzero : b (c.toChart x j) = 0 := by
+      apply b.zero_of_le_dist
+      rw [Real.dist_eq, sub_zero]
+      exact (lt_of_not_ge hj).le
+    apply hnz
+    rw [na_raw_bump, if_pos hxt]
+    exact Finset.prod_eq_zero (Finset.mem_univ j) hzero
+  · exact (hnz (by simp [na_raw_bump, hxt])).elim
+
+/-- The supported chart bump is smooth on the whole ambient space. -/
+private lemma na_raw_bump_smooth {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (c : NormalChart Ω φ k) (b : ContDiffBump (0 : ℝ))
+    (hs : tsupport (na_raw_bump c b) ⊆ c.target) :
+    ContDiff ℝ ∞ (na_raw_bump c b) := by
+  classical
+  apply contDiff_iff_contDiffAt.mpr
+  intro x
+  by_cases hx : x ∈ c.target
+  · have hp : ContDiffOn ℝ ∞
+        (fun y => ∏ j : Fin n, b (c.toChart y j)) c.target := by
+      apply contDiffOn_prod
+      intro j _
+      let P : E n →L[ℝ] ℝ := EuclideanSpace.proj (𝕜 := ℝ) j
+      exact b.contDiff.comp_contDiffOn (P.contDiff.comp_contDiffOn c.smooth_to)
+    have he : na_raw_bump c b =ᶠ[𝓝 x]
+        (fun y => ∏ j : Fin n, b (c.toChart y j)) := by
+      filter_upwards [c.target_open.mem_nhds hx] with y hy
+      simp only [na_raw_bump, if_pos hy]
+    exact (hp.contDiffAt (c.target_open.mem_nhds hx)).congr_of_eventuallyEq he
+  · have hx' : x ∉ tsupport (na_raw_bump c b) := fun h => hx (hs h)
+    have he : na_raw_bump c b =ᶠ[𝓝 x] (fun _ => (0 : ℝ)) := by
+      filter_upwards [isClosed_closure.isOpen_compl.mem_nhds hx'] with y hy
+      by_contra h
+      exact hy (subset_closure h)
+    exact contDiffAt_const.congr_of_eventuallyEq he
+
+/-- A chart bump is flat along every sufficiently short physical normal fiber.
+The compact support gives a uniform buffer, including at chart edges. -/
+private lemma na_raw_bump_flat {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (hΩ : IsSmoothBoundedDomain Ω φ) (c : NormalChart Ω φ k)
+    (b : ContDiffBump (0 : ℝ)) (hb : b.rOut < c.radius)
+    (hcompact : HasCompactSupport (na_raw_bump c b))
+    (hs : tsupport (na_raw_bump c b) ⊆ c.target) :
+    ∃ ε : ℝ, 0 < ε ∧ ∀ q ∈ frontier Ω, ∀ t : ℝ, |t| < ε →
+      na_raw_bump c b (q - t • outwardNormal φ q) = na_raw_bump c b q := by
+  classical
+  have hK : IsCompact (tsupport (na_raw_bump c b)) := hcompact
+  obtain ⟨δ, hδ, hδsub⟩ := hK.exists_thickening_subset_open c.target_open hs
+  refine ⟨min δ b.rIn, lt_min hδ b.rIn_pos, ?_⟩
+  intro q hq t ht
+  let p := q - t • outwardNormal φ q
+  change na_raw_bump c b p = na_raw_bump c b q
+  by_cases hqt : q ∈ c.target
+  · by_cases hc : c.boundary = true
+    · let z := c.toChart q
+      have hz : z ∈ coordBox n c.radius := c.maps_to hqt
+      have hzq : c.ofChart z = q := c.right_inv q hqt
+      have hzk : z k = 0 :=
+        (c.boundary_frontier hc z hz).mp (by rw [hzq]; exact hq)
+      have hprojz : normalProjection k z = z := by
+        rw [normalProjection, hzk, zero_smul, sub_zero]
+      have htI : |t| < b.rIn := ht.trans_le (min_le_right _ _)
+      have htR : |t| < c.radius := htI.trans (b.rIn_lt_rOut.trans hb)
+      let u := normalProjection k z + t • coordBasis n k
+      have hu' : u ∈ coordBox n c.radius ∧
+          normalProjection k u = normalProjection k z ∧ u k = t :=
+        na_fiber_box k hz htR
+      obtain ⟨hu, hproj, huk⟩ := hu'
+      have hup : c.ofChart u = p := by
+        rw [c.normal_form hc u hu, hproj, hprojz, hzq, huk]
+      have h1 := na_raw_bump_chart c b hu
+      have h2 := na_raw_bump_chart c b hz
+      rw [hup] at h1
+      rw [hzq] at h2
+      rw [h1, h2]
+      apply Finset.prod_congr rfl
+      intro j _
+      by_cases hj : j = k
+      · subst j
+        rw [huk, hzk]
+        have ht1 : b t = 1 := by
+          apply b.one_of_mem_closedBall
+          rw [Metric.mem_closedBall, Real.dist_eq, sub_zero]
+          exact htI.le
+        rw [ht1, b.one_of_mem_closedBall (Metric.mem_closedBall_self b.rIn_pos.le)]
+      · have he : u j = z j := by
+          dsimp only [u]
+          rw [PiLp.add_apply, PiLp.smul_apply, na_projection_apply, coordBasis,
+            PiLp.single_apply, if_neg hj, if_neg hj, smul_eq_mul, mul_zero, add_zero]
+        rw [he]
+    · have hc' : c.boundary = false := by cases h : c.boundary <;> simp_all
+      have hqΩ := c.interior_domain hc' hqt
+      exact (hq.2 (by rwa [hΩ.isOpen.interior_eq])).elim
+  · have hq0 : na_raw_bump c b q = 0 := by simp [na_raw_bump, hqt]
+    have hp0 : na_raw_bump c b p = 0 := by
+      by_contra hp
+      have hps : p ∈ tsupport (na_raw_bump c b) := subset_closure hp
+      have hd : dist q p < δ := by
+        rw [dist_eq_norm]
+        have he : q - p = t • outwardNormal φ q := by dsimp only [p]; abel
+        rw [he, norm_smul, outwardNormal_norm hΩ hq, mul_one, Real.norm_eq_abs]
+        exact ht.trans_le (min_le_left _ _)
+      exact hqt (hδsub (Metric.mem_thickening_iff.mpr ⟨p, hps, hd⟩))
+    rw [hp0, hq0]
+
+/-- Each chart provides a compactly supported smooth cutoff equal to one at its center. -/
+private lemma na_local_cutoff {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (hΩ : IsSmoothBoundedDomain Ω φ) (c : NormalChart Ω φ k) :
+    ∃ (w : Scalar n) (ε : ℝ), ContDiff ℝ ∞ w ∧ HasCompactSupport w ∧
+      tsupport w ⊆ c.ofChart '' coordBox n (c.radius / 2) ∧
+      w (c.ofChart 0) = 1 ∧ 0 < ε ∧
+      ∀ q ∈ frontier Ω, ∀ t : ℝ, |t| < ε →
+        w (q - t • outwardNormal φ q) = w q := by
+  classical
+  let b : ContDiffBump (0 : ℝ) :=
+    ⟨c.radius / 8, c.radius / 4, by linarith [c.radius_pos],
+      by linarith [c.radius_pos]⟩
+  have hb : b.rOut < c.radius := by
+    change c.radius / 4 < c.radius
+    linarith [c.radius_pos]
+  have hb' : b.rOut < c.radius / 2 := by
+    change c.radius / 4 < c.radius / 2
+    linarith [c.radius_pos]
+  obtain ⟨hK, hs⟩ := na_raw_bump_support c b hb
+  have hcompact : HasCompactSupport (na_raw_bump c b) :=
+    hK.of_isClosed_subset isClosed_closure hs
+  have hs' : tsupport (na_raw_bump c b) ⊆ c.ofChart '' coordBox n (c.radius / 2) :=
+    hs.trans (image_mono (closedCoordBox_subset_coordBox b.rOut_pos.le hb'))
+  have htarget : tsupport (na_raw_bump c b) ⊆ c.target := by
+    intro x hx
+    obtain ⟨z, hz, rfl⟩ := hs hx
+    exact c.maps_of (closedCoordBox_subset_coordBox b.rOut_pos.le hb hz)
+  have hz : (0 : E n) ∈ coordBox n c.radius := by
+    intro j
+    simpa only [PiLp.zero_apply, abs_zero] using c.radius_pos
+  have hzero : b 0 = 1 := b.one_of_mem_closedBall (Metric.mem_closedBall_self b.rIn_pos.le)
+  have hone : na_raw_bump c b (c.ofChart 0) = 1 := by
+    rw [na_raw_bump_chart c b hz]
+    simp only [PiLp.zero_apply, hzero, Finset.prod_const_one]
+  obtain ⟨ε, hε, hflat⟩ := na_raw_bump_flat hΩ c b hb hcompact htarget
+  exact ⟨na_raw_bump c b, ε, na_raw_bump_smooth c b htarget,
+    hcompact, hs', hone, hε, hflat⟩
+
+/-- A finite family of positive normal-fiber widths has a positive common lower bound. -/
+private lemma na_common_width {m : ℕ} (r : Fin m → ℝ) (hr : ∀ i, 0 < r i) :
+    ∃ δ : ℝ, 0 < δ ∧ ∀ i, δ ≤ r i := by
+  classical
+  have h (s : Finset (Fin m)) : ∃ δ : ℝ, 0 < δ ∧ ∀ i ∈ s, δ ≤ r i := by
+    induction s using Finset.induction_on with
+    | empty => exact ⟨1, one_pos, by simp⟩
+    | @insert i s hi ih =>
+      obtain ⟨δ, hδ, hd⟩ := ih
+      refine ⟨min (r i) δ, lt_min (hr i) hδ, ?_⟩
+      intro j hj
+      rcases Finset.mem_insert.mp hj with hji | hjs
+      · rw [hji]
+        exact min_le_left _ _
+      · exact (min_le_right _ _).trans (hd j hjs)
+  obtain ⟨δ, hδ, hd⟩ := h Finset.univ
+  exact ⟨δ, hδ, fun i => hd i (Finset.mem_univ i)⟩
+
+/-- Normalize the finite raw family by a smooth strictly positive denominator.
+The scalar correction is zero on the closed domain, and depends only on the
+sum of squares, so it preserves the common normal-fiber identity. -/
+private lemma na_normalize_cutoffs {Ω : Set (E n)} {φ : Scalar n} {m : ℕ}
+    (hΩ : IsSmoothBoundedDomain Ω φ) (w : Fin m → Scalar n)
+    (hsm : ∀ i, ContDiff ℝ ∞ (w i))
+    (hcover : ∀ x ∈ closure Ω, ∃ i, w i x ≠ 0)
+    (r : Fin m → ℝ) (hr : ∀ i, 0 < r i)
+    (hflat : ∀ i, ∀ q ∈ frontier Ω, ∀ t : ℝ, |t| < r i →
+      w i (q - t • outwardNormal φ q) = w i q) :
+    ∃ (χ : Fin m → Scalar n) (δ : ℝ),
+      (∀ i, ContDiff ℝ ∞ (χ i)) ∧
+      (∀ i, tsupport (χ i) ⊆ tsupport (w i)) ∧
+      (∀ x ∈ closure Ω, ∑ i : Fin m, (χ i x) ^ 2 = 1) ∧
+      0 < δ ∧ ∀ i, ∀ q ∈ frontier Ω, ∀ t : ℝ, |t| < δ →
+        χ i (q - t • outwardNormal φ q) = χ i q := by
+  classical
+  let S : Scalar n := fun x => ∑ i : Fin m, (w i x) ^ 2
+  have hSsm : ContDiff ℝ ∞ S := ContDiff.sum fun i _ => (hsm i).pow 2
+  have hS0 (x : E n) : 0 ≤ S x := Finset.sum_nonneg fun i _ => sq_nonneg _
+  have hSpos (x : E n) (hx : x ∈ closure Ω) : 0 < S x := by
+    obtain ⟨i, hi⟩ := hcover x hx
+    exact (sq_pos_of_ne_zero hi).trans_le
+      (Finset.single_le_sum (f := fun j : Fin m => (w j x) ^ 2)
+        (fun j _ => sq_nonneg (w j x)) (Finset.mem_univ i))
+  obtain ⟨x₀, hx₀⟩ := domain_nonempty hΩ
+  obtain ⟨z, hz, hmin⟩ := (compact_closure hΩ).exists_isMinOn
+    ⟨x₀, subset_closure hx₀⟩ hSsm.continuous.continuousOn
+  let a := S z
+  have ha : 0 < a := hSpos z hz
+  let b : ContDiffBump (0 : ℝ) :=
+    ⟨a / 4, a / 2, by linarith only [ha], by linarith only [ha]⟩
+  let D : Scalar n := fun x => S x + b (S x)
+  have hDsm : ContDiff ℝ ∞ D := hSsm.add (b.contDiff.comp hSsm)
+  have hDpos (x : E n) : 0 < D x := by
+    change 0 < S x + b (S x)
+    by_cases h : S x = 0
+    · rw [h, b.one_of_mem_closedBall (Metric.mem_closedBall_self b.rIn_pos.le), zero_add]
+      exact one_pos
+    · exact add_pos_of_pos_of_nonneg (lt_of_le_of_ne (hS0 x) (Ne.symm h)) b.nonneg
+  have hD_eq (x : E n) (hx : x ∈ closure Ω) : D x = S x := by
+    have hle : a ≤ S x := hmin hx
+    have hb : b (S x) = 0 := by
+      apply b.zero_of_le_dist
+      rw [Real.dist_eq, sub_zero, abs_of_nonneg (hS0 x)]
+      change a / 2 ≤ S x
+      linarith only [hle, ha]
+    change S x + b (S x) = S x
+    rw [hb, add_zero]
+  let F : Scalar n := fun x => Real.sqrt (D x)
+  have hFsm : ContDiff ℝ ∞ F := by
+    have he : F = fun x => D x ^ (1 / (2 : ℝ)) := by
+      funext x
+      exact Real.sqrt_eq_rpow (D x)
+    rw [he]
+    exact hDsm.rpow_const_of_ne (fun x => (hDpos x).ne')
+  let χ : Fin m → Scalar n := fun i x => w i x / F x
+  have hχsm (i : Fin m) : ContDiff ℝ ∞ (χ i) :=
+    (hsm i).div hFsm (fun x => (Real.sqrt_pos.2 (hDpos x)).ne')
+  have hχsupp (i : Fin m) : tsupport (χ i) ⊆ tsupport (w i) := by
+    apply closure_mono
+    intro x hx
+    change χ i x ≠ 0 at hx
+    change w i x ≠ 0
+    intro h
+    apply hx
+    change w i x / F x = 0
+    rw [h, zero_div]
+  have hpart (x : E n) (hx : x ∈ closure Ω) : ∑ i : Fin m, (χ i x) ^ 2 = 1 := by
+    change (∑ i : Fin m, (w i x / F x) ^ 2) = 1
+    simp_rw [div_pow]
+    rw [← Finset.sum_div]
+    change S x / F x ^ 2 = 1
+    have he : F x ^ 2 = S x := (Real.sq_sqrt (hDpos x).le).trans (hD_eq x hx)
+    rw [he, div_self (hSpos x hx).ne']
+  obtain ⟨δ, hδ, hδr⟩ := na_common_width r hr
+  refine ⟨χ, δ, hχsm, hχsupp, hpart, hδ, ?_⟩
+  intro i q hq t ht
+  let p := q - t • outwardNormal φ q
+  have hw (j : Fin m) : w j p = w j q :=
+    hflat j q hq t (ht.trans_le (hδr j))
+  have hSp : S p = S q := by
+    apply Finset.sum_congr rfl
+    intro j _
+    rw [hw j]
+  change w i p / Real.sqrt (S p + b (S p)) = w i q / Real.sqrt (S q + b (S q))
+  rw [hw i, hSp]
+
+/-- Constancy along physical normal segments implies the within-domain Neumann condition. -/
+private lemma na_flat_neumann {Ω : Set (E n)} {φ f : Scalar n}
+    (hΩ : IsSmoothBoundedDomain Ω φ) (hf : ContDiff ℝ ∞ f)
+    {δ : ℝ} (hδ : 0 < δ)
+    (hflat : ∀ q ∈ frontier Ω, ∀ t : ℝ, |t| < δ →
+      f (q - t • outwardNormal φ q) = f q) :
+    NeumannBC Ω φ f := by
+  rw [neumann_iff_unit_normal hΩ]
+  intro q hq
+  have hfd : DifferentiableAt ℝ f q := hf.differentiable (by simp) q
+  rw [fderivWithin_eq_fderiv (uniqueDiffOn_closure hΩ q (frontier_subset_closure hq)) hfd]
+  let ν := outwardNormal φ q
+  let p : ℝ → E n := fun t => q - t • ν
+  have hp : HasDerivAt p (-ν) 0 := by
+    simpa only [one_smul] using ((hasDerivAt_id' (0 : ℝ)).smul_const ν).const_sub q
+  have hp0 : p 0 = q := by simp [p]
+  have he : (fun t => f (p t)) =ᶠ[𝓝 (0 : ℝ)] (fun _ => f q) := by
+    filter_upwards [Metric.ball_mem_nhds (0 : ℝ) hδ] with t ht
+    have ht' : |t| < δ := by
+      simpa only [Metric.mem_ball, Real.dist_eq, sub_zero] using ht
+    exact hflat q hq t ht'
+  have hd := hfd.hasFDerivAt.comp_hasDerivAt_of_eq 0 hp hp0.symm
+  have hzero : HasDerivAt (fun t => f (p t)) 0 0 :=
+    (hasDerivAt_const (x := (0 : ℝ)) (c := f q)).congr_of_eventuallyEq he
+  have hh : fderiv ℝ f q (-ν) = 0 := hd.unique hzero
+  rw [map_neg, neg_eq_zero] at hh
+  exact hh
+
 /-- A smooth bounded domain has a finite normal atlas with a chosen normal index. -/
 theorem exists_normal_atlas_at_index {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ) (k : Fin n) :
     Nonempty (NormalAtlas Ω φ k) := by
-  sorry
+  classical
+  have hcharts (x : ↥(closure Ω)) : ∃ c : NormalChart Ω φ k, c.ofChart 0 = x := by
+    by_cases hx : (x : E n) ∈ Ω
+    · obtain ⟨c, _, hc⟩ := exists_interior_chart hΩ k hx
+      exact ⟨c, hc⟩
+    · have hx' : (x : E n) ∈ frontier Ω :=
+        ⟨x.property, fun h => hx (interior_subset h)⟩
+      obtain ⟨c, _, hc⟩ := exists_boundary_normal_chart hΩ k hx'
+      exact ⟨c, hc⟩
+  choose c hc using hcharts
+  have hlocal (x : ↥(closure Ω)) := na_local_cutoff hΩ (c x)
+  choose w r hwsm hwcomp hwsupp hwone hr hwflat using hlocal
+  have hone (x : ↥(closure Ω)) : w x x = 1 := by
+    simpa only [hc x] using hwone x
+  let U (x : ↥(closure Ω)) : Set (E n) := {y | w x y ≠ 0}
+  have hU (x : ↥(closure Ω)) : IsOpen (U x) :=
+    (isClosed_eq (hwsm x).continuous continuous_const).isOpen_compl
+  have hcover : closure Ω ⊆ ⋃ x, U x := by
+    intro y hy
+    refine mem_iUnion.mpr ⟨⟨y, hy⟩, ?_⟩
+    change w ⟨y, hy⟩ y ≠ 0
+    rw [hone ⟨y, hy⟩]
+    exact one_ne_zero
+  obtain ⟨s, hs⟩ := (compact_closure hΩ).elim_finite_subcover U hU hcover
+  let e : Fin s.card ≃ ↥s := s.equivFin.symm
+  let idx (i : Fin s.card) : ↥(closure Ω) := (e i).1
+  let C (i : Fin s.card) := c (idx i)
+  let W (i : Fin s.card) := w (idx i)
+  have hWcover (x : E n) (hx : x ∈ closure Ω) : ∃ i, W i x ≠ 0 := by
+    obtain ⟨j, hj, hxj⟩ := mem_iUnion₂.mp (hs hx)
+    refine ⟨e.symm ⟨j, hj⟩, ?_⟩
+    change w (e (e.symm ⟨j, hj⟩)).1 x ≠ 0
+    rw [e.apply_symm_apply]
+    exact hxj
+  obtain ⟨χ, δ, hχsm, hχsupp, hpart, hδ, hflat⟩ :=
+    na_normalize_cutoffs hΩ W (fun i => hwsm (idx i)) hWcover
+      (fun i => r (idx i)) (fun i => hr (idx i)) (fun i => hwflat (idx i))
+  have hworking (i : Fin s.card) :
+      tsupport (χ i) ⊆ (C i).ofChart '' coordBox n ((C i).radius / 2) :=
+    (hχsupp i).trans (hwsupp (idx i))
+  have htarget (i : Fin s.card) : tsupport (χ i) ⊆ (C i).target := by
+    intro x hx
+    obtain ⟨z, hz, rfl⟩ := hworking i hx
+    have hR : (C i).radius / 2 < (C i).radius := half_lt_self (C i).radius_pos
+    exact (C i).maps_of (fun j => (hz j).trans hR)
+  refine ⟨{
+    count := s.card
+    chart := C
+    cutoff := χ
+    workRadius := fun i => (C i).radius / 2
+    workRadius_pos := fun i => half_pos (C i).radius_pos
+    workRadius_lt := fun i => half_lt_self (C i).radius_pos
+    cutoff_smooth := hχsm
+    cutoff_compact := fun i => (hwcomp (idx i)).of_isClosed_subset
+      isClosed_closure (hχsupp i)
+    cutoff_support := htarget
+    cutoff_working := hworking
+    square_partition := hpart
+    cutoff_neumann := fun i => na_flat_neumann hΩ (hχsm i) hδ (hflat i)
+    interior_support := fun i hi => (htarget i).trans ((C i).interior_domain hi)
+    boundary_flat := ?_ }⟩
+  intro i hi
+  refine ⟨δ, hδ, ?_⟩
+  intro z hz hzk
+  have hfront := na_projected_frontier (C i) hi hz
+  have he := (C i).normal_form hi z hz
+  rw [he]
+  exact hflat i _ hfront (z k) hzk
 
 /-- In positive dimension a smooth bounded domain has a finite normal atlas. -/
 theorem exists_normal_atlas (hn : 0 < n) {Ω : Set (E n)} {φ : Scalar n}
