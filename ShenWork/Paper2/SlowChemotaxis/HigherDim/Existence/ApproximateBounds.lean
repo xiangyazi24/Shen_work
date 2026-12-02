@@ -951,6 +951,59 @@ private lemma ab_positive_realizations (hn : 0 < n) (hΩ : IsSmoothBoundedDomain
     hB (fun f x hx => by rw [← hnorm f]; exact (hbound f x hx).2.2)
   exact ⟨Z, Zd, R, hZ, hZd, hR⟩
 
+set_option maxHeartbeats 2000000 in
+-- The nested operator norms and differentiation of the trace are costly to elaborate.
+/-- Differentiating the coordinate trace bounds the Laplacian's derivative
+by the third ordinary derivative, without choosing a matrix norm. -/
+private lemma ab_lap_fderiv_bound {g : Scalar n} (hg : ContDiff ℝ ∞ g)
+    (x : E n) :
+    ‖fderiv ℝ (Δ g) x‖ ≤
+      (∑ i : Fin n, ‖coordBasis n i‖ * ‖coordBasis n i‖) *
+        ‖fderiv ℝ (fderiv ℝ (fderiv ℝ g)) x‖ := by
+  classical
+  let H := fderiv ℝ (fderiv ℝ g)
+  let D := fderiv ℝ H x
+  let L (i : Fin n) : (E n →L[ℝ] (E n →L[ℝ] ℝ)) →L[ℝ] ℝ :=
+    (ContinuousLinearMap.apply ℝ ℝ (coordBasis n i)).comp
+      (ContinuousLinearMap.apply ℝ (E n →L[ℝ] ℝ) (coordBasis n i))
+  have hG : ContDiff ℝ ∞ (fderiv ℝ g) := hg.fderiv_right (by simp)
+  have hH : ContDiff ℝ ∞ H := hG.fderiv_right (by simp)
+  have he : (Δ g) = fun y => ∑ i : Fin n, L i (H y) := by
+    funext y
+    exact ab_lap_eq g y
+  have hd : HasFDerivAt (Δ g) (∑ i : Fin n, (L i).comp D) x := by
+    rw [he]
+    exact HasFDerivAt.fun_sum fun i _ =>
+      (L i).hasFDerivAt.comp x (hH.differentiable (by simp) x).hasFDerivAt
+  let K := ∑ i : Fin n, ‖coordBasis n i‖ * ‖coordBasis n i‖
+  have hK : 0 ≤ K := Finset.sum_nonneg fun i _ =>
+    mul_nonneg (norm_nonneg _) (norm_nonneg _)
+  change ‖fderiv ℝ (Δ g) x‖ ≤ K * ‖D‖
+  apply ContinuousLinearMap.opNorm_le_bound _ (mul_nonneg hK (norm_nonneg _))
+  intro v
+  rw [hd.fderiv, ContinuousLinearMap.sum_apply]
+  change ‖∑ i : Fin n, D v (coordBasis n i) (coordBasis n i)‖ ≤
+    K * ‖D‖ * ‖v‖
+  calc
+    _ ≤ ∑ i : Fin n, ‖D v (coordBasis n i) (coordBasis n i)‖ := norm_sum_le _ _
+    _ ≤ _ := by
+      dsimp only [K]
+      rw [Finset.sum_mul, Finset.sum_mul]
+      apply Finset.sum_le_sum
+      intro i _
+      let e := coordBasis n i
+      calc
+        ‖D v e e‖ ≤ ‖D v e‖ * ‖e‖ := (D v e).le_opNorm e
+        _ ≤ (‖D v‖ * ‖e‖) * ‖e‖ :=
+          mul_le_mul_of_nonneg_right ((D v).le_opNorm e) (norm_nonneg _)
+        _ ≤ ((‖D‖ * ‖v‖) * ‖e‖) * ‖e‖ :=
+          mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_right (D.le_opNorm v) (norm_nonneg _))
+            (norm_nonneg _)
+        _ = _ := by ring
+
+set_option maxHeartbeats 2000000 in
+-- The third jet and mixed jet estimates feed the interpolation argument.
 /-- P10: positive-time continuity in the operator norm from continuous inputs
 to Hölder outputs, expressed without requiring a separate Hölder-space instance. -/
 theorem errorOp_holder_time_continuity (hn : 0 < n)
@@ -965,7 +1018,116 @@ theorem errorOp_holder_time_continuity (hn : 0 < n)
         HolderFinite Ω η (fun x => errorOp A a s f x - errorOp A a t f x) ∧
         holderNorm Ω η (fun x => errorOp A a s f x - errorOp A a t f x) ≤
           ε * supNorm Ω f := by
-  sorry
+  obtain ⟨I, hI, hinterp⟩ := c1_to_holder_interpolation hΩ hη0 hη1
+  have hI0 : 0 < I := zero_lt_one.trans_le hI
+  let K := ∑ i : Fin n, ‖coordBasis n i‖ * ‖coordBasis n i‖
+  have hK : 0 ≤ K := Finset.sum_nonneg fun i _ =>
+    mul_nonneg (norm_nonneg _) (norm_nonneg _)
+  have hK1 : 0 < K + 1 := by linarith only [hK]
+  let b := ε / (2 * I)
+  have hb : 0 < b := div_pos hε (mul_pos (by norm_num) hI0)
+  let δ := b / (K + 1)
+  have hδ : 0 < δ := div_pos hb hK1
+  have hδeq : (K + 1) * δ = b := by
+    dsimp only [δ]
+    field_simp [hK1.ne']
+  have hbeq : I * (2 * b) = ε := by
+    dsimp only [b]
+    field_simp [hI0.ne'] <;> ring
+  obtain ⟨ρ₀, hρ₀, hlow⟩ := ab_local_value_modulus hn hΩ A a ht hb
+  obtain ⟨ρ₁, hρ₁, hhigh⟩ := approxOp_high_jet_time_continuity hΩ A a ht hδ
+  refine ⟨min ρ₀ ρ₁, lt_min hρ₀ hρ₁, ?_⟩
+  intro s hs hst f hf
+  have hs₀ := hst.trans_le (min_le_left ρ₀ ρ₁)
+  have hs₁ := hst.trans_le (min_le_right ρ₀ ρ₁)
+  let gs := approxOp A a s f
+  let gt := approxOp A a t f
+  let g := fun y => gs y - gt y
+  let d := fun y => timeApproxOp A a s f y - timeApproxOp A a t f y
+  let R := fun y => errorOp A a s f y - errorOp A a t f y
+  have hgs : ContDiff ℝ ∞ gs := ab_approx_smooth hn hΩ A a hs hf
+  have hgt : ContDiff ℝ ∞ gt := ab_approx_smooth hn hΩ A a ht hf
+  have hg : ContDiff ℝ ∞ g := hgs.sub hgt
+  have htj := ab_time_smooth hn hΩ A a hf
+  have hds := ab_space_smooth htj hs
+  have hdt := ab_space_smooth htj ht
+  have hd : ContDiff ℝ ∞ d := hds.sub hdt
+  have hlap := ab_lap_smooth hg
+  have hR : R = fun y => d y - Δ g y := by
+    funext y
+    dsimp only [R, d, g, gs, gt, errorOp]
+    rw [ab_lap_sub hgs hgt]
+    ring
+  have hRs : ContDiff ℝ ∞ R := by
+    rw [hR]
+    exact hd.sub hlap
+  have hr : C1Regular Ω R :=
+    c1Regular_of_contDiffOn hΩ (contDiff_infty.mp hRs 1).contDiffOn
+  have hval := ab_sup_nonneg (ab_bounded hΩ hf)
+  have hbF : 0 ≤ b * supNorm Ω f := mul_nonneg hb.le hval
+  have hv : supNorm Ω R ≤ b * supNorm Ω f :=
+    ab_sup_le hbF (fun x hx => (hlow s hs hs₀ f hf x hx).2.2)
+  have hgs₁ : ContDiff ℝ ∞ (fderiv ℝ gs) := hgs.fderiv_right (by simp)
+  have hgt₁ : ContDiff ℝ ∞ (fderiv ℝ gt) := hgt.fderiv_right (by simp)
+  have hgs₂ : ContDiff ℝ ∞ (fderiv ℝ (fderiv ℝ gs)) :=
+    hgs₁.fderiv_right (by simp)
+  have hgt₂ : ContDiff ℝ ∞ (fderiv ℝ (fderiv ℝ gt)) :=
+    hgt₁.fderiv_right (by simp)
+  have hg₁ : fderiv ℝ g =
+      fun y => fderiv ℝ gs y - fderiv ℝ gt y := by
+    funext y
+    exact fderiv_fun_sub (hgs.differentiable (by simp) y)
+      (hgt.differentiable (by simp) y)
+  have hg₂ : fderiv ℝ (fderiv ℝ g) =
+      fun y => fderiv ℝ (fderiv ℝ gs) y - fderiv ℝ (fderiv ℝ gt) y := by
+    rw [hg₁]
+    funext y
+    exact fderiv_fun_sub (hgs₁.differentiable (by simp) y)
+      (hgt₁.differentiable (by simp) y)
+  have hgrad (x : E n) (hx : x ∈ closure Ω) :
+      ‖dWithin Ω R x‖ ≤ b * supNorm Ω f := by
+    obtain ⟨h3, hT⟩ := hhigh s hs hs₁ f hf x hx
+    have hG : ‖fderiv ℝ (fderiv ℝ (fderiv ℝ g)) x‖ ≤ δ * supNorm Ω f := by
+      rw [hg₂, fderiv_fun_sub (hgs₂.differentiable (by simp) x)
+        (hgt₂.differentiable (by simp) x)]
+      exact h3
+    have hD : ‖fderiv ℝ d x‖ ≤ δ * supNorm Ω f := by
+      change ‖fderiv ℝ (fun y => timeApproxOp A a s f y -
+        timeApproxOp A a t f y) x‖ ≤ _
+      rw [fderiv_fun_sub (hds.differentiable (by simp) x)
+        (hdt.differentiable (by simp) x)]
+      exact hT
+    rw [(ab_within_jets hΩ hRs).1 hx, hR,
+      fderiv_fun_sub (hd.differentiable (by simp) x)
+        (hlap.differentiable (by simp) x)]
+    calc
+      _ ≤ ‖fderiv ℝ d x‖ + ‖fderiv ℝ (Δ g) x‖ := norm_sub_le _ _
+      _ ≤ δ * supNorm Ω f + K * (δ * supNorm Ω f) :=
+        add_le_add hD ((ab_lap_fderiv_bound hg x).trans
+          (mul_le_mul_of_nonneg_left hG hK))
+      _ = ((K + 1) * δ) * supNorm Ω f := by ring
+      _ = _ := by rw [hδeq]
+  have hgrad' := ab_sup_le hbF hgrad
+  have hC1 : c1Norm Ω R ≤ (2 * b) * supNorm Ω f := by
+    unfold c1Norm
+    linarith only [hv, hgrad']
+  obtain ⟨hh, hi⟩ := hinterp R hr
+  have hv0 := ab_sup_nonneg hr.2.1
+  have hc0 : 0 ≤ c1Norm Ω R := add_nonneg hv0 (ab_sup_nonneg hr.2.2)
+  have hvc := c1_controls_values hr
+  refine ⟨hh.2.2, hi.trans ?_⟩
+  calc
+    _ ≤ I * (c1Norm Ω R) ^ (1 - η) * (c1Norm Ω R) ^ η :=
+      mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left
+          (Real.rpow_le_rpow hv0 hvc (sub_nonneg.mpr hη1.le)) hI0.le)
+        (Real.rpow_nonneg hc0 _)
+    _ = I * c1Norm Ω R := by
+      rw [mul_assoc, ← Real.rpow_add_of_nonneg hc0 (sub_nonneg.mpr hη1.le) hη0.le]
+      have he : 1 - η + η = 1 := by ring
+      rw [he, Real.rpow_one]
+    _ ≤ I * ((2 * b) * supNorm Ω f) := mul_le_mul_of_nonneg_left hC1 hI0.le
+    _ = _ := by rw [← mul_assoc, hbeq]
 
 /-- Bounded continuous-operator realizations of the three explicitly defined
 kernel operators. Their values at nonpositive times are fixed to zero. -/
