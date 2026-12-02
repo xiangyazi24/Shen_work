@@ -229,13 +229,304 @@ structure MildClassicalRegularity (H : NeumannHeat Ω φ) (P : Parameters)
     ambient Ω (deriv U t) x =
       lapWithin Ω (ambient Ω (U t)) x + rawNonlinearForcing H P (U t) x
 
+/-- The zero ambient representative commutes with differences. -/
+private lemma ms_ambient_sub (f g : KFun Ω) :
+    ambient Ω (f - g) = ambient Ω f - ambient Ω g := by
+  classical
+  funext x
+  by_cases hx : x ∈ closure Ω
+  · simp [ambient, hx]
+  · simp [ambient, hx]
+
+/-- On nonnegative data the scaled source agrees with the ordinary power,
+also outside the closure because the positive exponent annihilates zero. -/
+private lemma ms_source_ambient (P : Parameters) (f : KFun Ω)
+    (hf : ∀ x : ↥(closure Ω), 0 ≤ f x) :
+    ambient Ω (P.ν • positivePartPower P.γ P.γ_pos f) =
+      fun x => P.ν * ambient Ω f x ^ P.γ := by
+  classical
+  funext x
+  by_cases hx : x ∈ closure Ω
+  · rw [ambient_apply (P.ν • positivePartPower P.γ P.γ_pos f) hx]
+    change P.ν * (max (ambient Ω f x) 0) ^ P.γ =
+      P.ν * ambient Ω f x ^ P.γ
+    have h0 : 0 ≤ ambient Ω f x := by
+      rw [ambient_apply f hx]
+      exact hf ⟨x, hx⟩
+    rw [max_eq_left h0]
+  · simp [ambient, hx, Real.zero_rpow P.γ_pos.ne']
+
+/-- The finite first-order norm is nonnegative. -/
+private lemma ms_c1_nonneg {g : Scalar n} (hg : C1Regular Ω g) :
+    0 ≤ c1Norm Ω g := by
+  have h : 0 ≤ supNorm Ω g := le_csSup hg.2.1 (by simp [normValues])
+  exact h.trans (c1_controls_values hg)
+
+/-- Quarter-Hölder regularity follows linearly from the finite first-order norm. -/
+private theorem ms_c1_to_quarter (hΩ : IsSmoothBoundedDomain Ω φ) :
+    ∃ I : ℝ, 0 ≤ I ∧ ∀ g : Scalar n, C1Regular Ω g →
+      HolderRegular Ω (1 / 4) g ∧ holderNorm Ω (1 / 4) g ≤ I * c1Norm Ω g := by
+  obtain ⟨I, hI, h⟩ := c1_to_holder_interpolation hΩ
+    (θ := (1 / 4 : ℝ)) (by norm_num) (by norm_num)
+  have hI0 : 0 ≤ I := zero_le_one.trans hI
+  refine ⟨I, hI0, ?_⟩
+  intro g hg
+  obtain ⟨hr, hb⟩ := h g hg
+  have h0 : 0 ≤ supNorm Ω g := le_csSup hg.2.1 (by simp [normValues])
+  have hD := ms_c1_nonneg hg
+  have hp := Real.rpow_le_rpow h0 (c1_controls_values hg)
+    (by norm_num : 0 ≤ (1 : ℝ) - 1 / 4)
+  have he : c1Norm Ω g ^ (1 - (1 / 4 : ℝ)) * c1Norm Ω g ^ (1 / 4 : ℝ) =
+      c1Norm Ω g := by
+    rw [← Real.rpow_add_of_nonneg hD
+      (by norm_num : 0 ≤ (1 : ℝ) - 1 / 4) (by norm_num : 0 ≤ (1 / 4 : ℝ))]
+    have he' : (1 : ℝ) - 1 / 4 + 1 / 4 = 1 := by norm_num
+    rw [he', Real.rpow_one]
+  refine ⟨hr, hb.trans ?_⟩
+  calc
+    _ ≤ I * (c1Norm Ω g ^ (1 - (1 / 4 : ℝ)) * c1Norm Ω g ^ (1 / 4 : ℝ)) := by
+      rw [mul_assoc]
+      exact mul_le_mul_of_nonneg_left
+        (mul_le_mul_of_nonneg_right hp (Real.rpow_nonneg hD _)) hI0
+    _ = _ := by rw [he]
+
+/-- The classical elliptic lift is continuous in the second-jet norm on a
+compact positive-time slab, and satisfies the prescribed signal equation. -/
+private theorem ms_signal_slab (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ) (P : Parameters)
+    {T a b : ℝ} {f : KFun Ω} {U : ℝ → KFun Ω}
+    (hU : IsMildSolution H P T f U)
+    (ha : 0 < a) (hab : a < b) (hbT : b < T) :
+    C2TimeContinuous Ω (Icc a b) (fun t => signalValue H P (U t)) ∧
+      ∀ t ∈ Icc a b, IsSignal Ω φ P (ambient Ω (U t))
+        (ambient Ω (signalValue H P (U t))) := by
+  have hsub : Icc a b ⊆ Ioo 0 T :=
+    fun _ hs => ⟨ha.trans_le hs.1, hs.2.trans_lt hbT⟩
+  obtain ⟨δ, M, hδ, hδM, hband⟩ :=
+    mild_prefix_band hΩ H P hU (ha.le.trans hab.le) hbT
+  have hband' (t : ℝ) (ht : t ∈ Icc a b) :
+      ∀ x ∈ closure Ω, ambient Ω (U t) x ∈ Icc (δ / 2) (2 * M) := by
+    intro x hx
+    rw [ambient_apply (U t) hx]
+    have h := hband t ⟨ha.le.trans ht.1, ht.2⟩ ⟨x, hx⟩
+    exact ⟨by linarith only [h.1, hδ], by linarith only [h.2, hδ, hδM]⟩
+  obtain ⟨B, hB, hfirst⟩ := mild_first_holder hn hΩ H P hU ha hab hbT
+  have hUbd (t : ℝ) (ht : t ∈ Icc a b) : c1Norm Ω (ambient Ω (U t)) ≤ B := by
+    have h := hfirst t ht
+    have hu := c1Holder_controls_c1 h.1
+    have hv := c1Holder_controls_c1 h.2.1
+    have hv0 := (ms_c1_nonneg hv.1).trans hv.2
+    exact hu.2.trans ((le_add_of_nonneg_right hv0).trans h.2.2)
+  let G : ℝ → KFun Ω := fun t => P.ν • positivePartPower P.γ P.γ_pos (U t)
+  let V : ℝ → KFun Ω := fun t => signalValue H P (U t)
+  let p : ℝ → ℝ := fun r => P.ν * r ^ P.γ
+  have hG (t : ℝ) (ht : t ∈ Icc a b) :
+      ambient Ω (G t) = fun x => p (ambient Ω (U t) x) :=
+    ms_source_ambient P (U t) (fun x =>
+      (hU.positive t ⟨(hsub ht).1.le, (hsub ht).2⟩ x).le)
+  have hp (r : ℝ) (hr : r ∈ Icc (δ / 2) (2 * M)) : ContDiffAt ℝ 2 p r := by
+    have hr0 : 0 < r := (half_pos hδ).trans_le hr.1
+    have hpow : ContDiffAt ℝ 2 (fun y : ℝ => y ^ P.γ) r :=
+      Real.contDiffAt_rpow_const_of_ne hr0.ne'
+    exact contDiffAt_const.mul hpow
+  have hlr : δ / 2 < 2 * M := by linarith only [hδ, hδM]
+  obtain ⟨L, hL, hcomp⟩ :=
+    composition_c1_difference hΩ hlr hB hp
+  have hcmp (s t : ℝ) (hs : s ∈ Icc a b) (ht : t ∈ Icc a b) :
+      C1Regular Ω (ambient Ω (G s)) ∧ C1Regular Ω (ambient Ω (G t)) ∧
+      c1Norm Ω (ambient Ω (G s - G t)) ≤ L * c1Norm Ω (ambient Ω (U s - U t)) := by
+    have h := hcomp (ambient Ω (U s)) (ambient Ω (U t))
+      (hU.c1 s (hsub hs)) (hU.c1 t (hsub ht)) (hUbd s hs) (hUbd t ht)
+      (hband' s hs) (hband' t ht)
+    refine ⟨?_, ?_, ?_⟩
+    · rw [hG s hs]
+      exact h.1
+    · rw [hG t ht]
+      exact h.2.1
+    · rw [ms_ambient_sub (G s) (G t), hG s hs, hG t ht, ms_ambient_sub (U s) (U t)]
+      exact h.2.2
+  obtain ⟨I, hI, hinterp⟩ := ms_c1_to_quarter hΩ
+  obtain ⟨R, hR, hres⟩ := resolvent_classical hn hΩ H P.μ_pos
+    (η := (1 / 4 : ℝ)) (by norm_num) (by norm_num)
+  have hVeq (s : ℝ) : V s = resolventValue H P.μ (G s) :=
+    ms_signal_as_resolvent H P (U s)
+  have hGholder (s : ℝ) (hs : s ∈ Icc a b) :
+      HolderRegular Ω (1 / 4) (ambient Ω (G s)) :=
+    (hinterp _ (hcmp s s hs hs).1).1
+  have hVreg (s : ℝ) (hs : s ∈ Icc a b) :
+      C2Regular Ω (ambient Ω (V s)) := by
+    rw [hVeq s]
+    exact (hres (G s) (hGholder s hs)).1
+  have hdiff (s t : ℝ) (hs : s ∈ Icc a b) (ht : t ∈ Icc a b) :
+      C2Regular Ω (ambient Ω (V s - V t)) ∧
+      c2Norm Ω (ambient Ω (V s - V t)) ≤
+        (R * I * L) * c1Norm Ω (ambient Ω (U s - U t)) := by
+    have hh := hcmp s t hs ht
+    have hGdiff : C1Regular Ω (ambient Ω (G s - G t)) := by
+      apply c1Regular_of_contDiffOn hΩ
+      rw [ms_ambient_sub]
+      exact hh.1.1.sub hh.2.1.1
+    have hi := hinterp _ hGdiff
+    have h := hres (G s - G t) hi.1
+    have he : V s - V t = resolventValue H P.μ (G s - G t) := by
+      rw [hVeq s, hVeq t, ← resolventOperator_apply H P.μ_pos (G s),
+        ← resolventOperator_apply H P.μ_pos (G t),
+        ← resolventOperator_apply H P.μ_pos (G s - G t)]
+      exact (map_sub (resolventOperator H P.μ_pos) (G s) (G t)).symm
+    rw [he]
+    refine ⟨h.1, ?_⟩
+    calc
+      _ ≤ R * holderNorm Ω (1 / 4) (ambient Ω (G s - G t)) := h.2.2.1
+      _ ≤ R * (I * c1Norm Ω (ambient Ω (G s - G t))) :=
+        mul_le_mul_of_nonneg_left hi.2 hR
+      _ ≤ R * (I * (L * c1Norm Ω (ambient Ω (U s - U t)))) :=
+        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hh.2.2 hI) hR
+      _ = _ := by ring
+  change C2TimeContinuous Ω (Icc a b) V ∧
+    ∀ t ∈ Icc a b, IsSignal Ω φ P (ambient Ω (U t)) (ambient Ω (V t))
+  refine ⟨⟨hVreg, ?_⟩, ?_⟩
+  · intro t ht
+    have hlim := (hU.c1_continuous t (hsub ht)).mono_left (nhdsWithin_mono t hsub)
+    have hlim' : Tendsto
+        (fun s => (R * I * L) * c1Norm Ω (ambient Ω (U s - U t)))
+        (𝓝[Icc a b] t) (𝓝 0) := by
+      simpa only [mul_zero] using tendsto_const_nhds.mul hlim
+    apply squeeze_zero' ?_ ?_ hlim'
+    · filter_upwards [self_mem_nhdsWithin] with s hs
+      have h := c2_controls_c1 hΩ (hdiff s t hs ht).1
+      exact (ms_c1_nonneg h.1).trans h.2
+    · filter_upwards [self_mem_nhdsWithin] with s hs
+      exact (hdiff s t hs ht).2
+  · intro t ht
+    have h := hres (G t) (hGholder t ht)
+    rw [hVeq t]
+    refine ⟨h.1.1, h.2.1, ?_⟩
+    intro x hx
+    have he := h.2.2.2 x (subset_closure hx)
+    rw [hG t ht, lapWithin_eq_laplacian hΩ h.1 hx] at he
+    change P.μ * ambient Ω (resolventValue H P.μ (G t)) x -
+      Δ (ambient Ω (resolventValue H P.μ (G t))) x =
+        P.ν * ambient Ω (U t) x ^ P.γ at he
+    linarith only [he]
+
+/-- On a neighborhood of any positive interior time the restarted Duhamel
+evolution supplies all the density traces and the actual time derivative. -/
+private theorem ms_density_local (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ) (P : Parameters)
+    {T : ℝ} {f : KFun Ω} {U : ℝ → KFun Ω}
+    (hU : IsMildSolution H P T f U) {t : ℝ} (ht : t ∈ Ioo 0 T) :
+    C2Regular Ω (ambient Ω (U t)) ∧
+      Tendsto (fun s => c2Norm Ω (ambient Ω (U s - U t))) (𝓝 t) (𝓝 0) ∧
+      DifferentiableAt ℝ U t ∧ ContinuousAt (deriv U) t ∧
+      NeumannBC Ω φ (ambient Ω (U t)) ∧
+      ∀ x ∈ closure Ω, ambient Ω (deriv U t) x =
+        lapWithin Ω (ambient Ω (U t)) x + rawNonlinearForcing H P (U t) x := by
+  let a : ℝ := t / 3
+  let a' : ℝ := 2 * t / 3
+  let b : ℝ := (t + T) / 2
+  have ha : 0 < a := by dsimp only [a]; linarith only [ht.1]
+  have haa' : a < a' := by dsimp only [a, a']; linarith only [ht.1]
+  have ha't : a' < t := by dsimp only [a']; linarith only [ht.1]
+  have htb : t < b := by dsimp only [b]; linarith only [ht.2]
+  have hbT : b < T := by dsimp only [b]; linarith only [ht.2]
+  have hab : a < b := haa'.trans (ha't.trans htb)
+  have hb : 0 < b := ha.trans hab
+  let F : ℝ → KFun Ω := fun s => nonlinearForcing H P (U s)
+  have hFc := ms_forcing_prefix_continuous hn hΩ H P hU hbT
+  obtain ⟨A, B, hA, hB, hbound⟩ := mild_prefix_forcing_bound hn hΩ H P hU hb hbT
+  have hFc' : ContinuousOn F (Icc a b) :=
+    mild_forcing_continuous hn hΩ H P hU ha hab.le hbT
+  have hFθ : HolderTimeContinuous Ω (1 / 4) (Icc a b) F :=
+    (mild_forcing_holder hn hΩ H P hU ha hab hbT).1
+  let V := evolutionFrom H a (U a) F
+  let D := evolutionDerivative H a (U a) F
+  have hup := evolution_classical_upgrade hn hΩ H haa' (ha't.trans htb)
+    (θ := (1 / 4 : ℝ)) (by norm_num) (by norm_num) (U a) F hFc' hFθ
+  have heq := evolution_classical_equation hn hΩ H hab
+    (θ := (1 / 4 : ℝ)) (by norm_num) (by norm_num) (U a) F hFc' hFθ
+  have hV (s : ℝ) (hs : s ∈ Ioo a b) : U s = V s := by
+    have hsT : s ∈ Ico 0 T := ⟨ha.le.trans hs.1.le, hs.2.trans hbT⟩
+    have haT : a ∈ Ico 0 T := ⟨ha.le, hab.trans hbT⟩
+    have hsEq : U s = evolutionFrom H 0 f F s := by
+      simpa only [evolutionFrom, sub_zero, duhamelFrom, F] using hU.mild s hsT
+    have haEq : U a = evolutionFrom H 0 f F a := by
+      simpa only [evolutionFrom, sub_zero, duhamelFrom, F] using hU.mild a haT
+    change U s = H.op (s - a) (U a) + duhamelFrom H a F s
+    rw [hsEq, evolution_restart H hb hA hB hFc hbound ha.le hs.1 hs.2.le, ← haEq]
+  have hD (s : ℝ) (hs : s ∈ Ioo a b) : HasDerivAt U (D s) s := by
+    apply (heq s hs).1.congr_of_eventuallyEq
+    filter_upwards [Ioo_mem_nhds hs.1 hs.2] with r hr
+    exact hV r hr
+  have htV : t ∈ Ioo a b := ⟨haa'.trans ha't, htb⟩
+  have ht' : t ∈ Icc a' b := ⟨ha't.le, htb.le⟩
+  have htV' := hV t htV
+  have hreg : C2Regular Ω (ambient Ω (U t)) := by
+    rw [htV']
+    exact hup.2.1.1 t ht'
+  have hlim : Tendsto (fun s => c2Norm Ω (ambient Ω (V s - V t)))
+      (𝓝[Icc a' b] t) (𝓝 0) := hup.2.1.2 t ht'
+  rw [nhdsWithin_eq_nhds.mpr (Icc_mem_nhds ha't htb)] at hlim
+  have hlim' : Tendsto (fun s => c2Norm Ω (ambient Ω (U s - U t))) (𝓝 t) (𝓝 0) := by
+    refine hlim.congr' ?_
+    filter_upwards [Ioo_mem_nhds htV.1 htV.2] with s hs
+    rw [hV s hs, htV']
+  have hDc : ContinuousAt D t :=
+    (hup.2.2.1 t ⟨htV.1, htb.le⟩).continuousAt (Ioc_mem_nhds htV.1 htb)
+  have hUc : ContinuousAt (deriv U) t := by
+    apply hDc.congr_of_eventuallyEq
+    filter_upwards [Ioo_mem_nhds htV.1 htV.2] with s hs
+    exact (hD s hs).deriv
+  have hbc : NeumannBC Ω φ (ambient Ω (U t)) := by
+    rw [htV']
+    exact hup.2.2.2 t ht'
+  refine ⟨hreg, hlim', (hD t htV).differentiableAt, hUc, hbc, ?_⟩
+  intro x hx
+  have hs : PositiveC1Slice (U t) :=
+    ⟨hU.c1 t ht, hU.positive t ⟨ht.1.le, ht.2⟩⟩
+  have h := (heq t htV).2 x hx
+  change ambient Ω (D t) x = heatLaplacian Ω (ambient Ω (V t)) x +
+    ambient Ω (F t) x at h
+  rw [← htV', ambient_apply (F t) hx] at h
+  change ambient Ω (D t) x = lapWithin Ω (ambient Ω (U t)) x +
+    nonlinearForcing H P (U t) ⟨x, hx⟩ at h
+  rw [nonlinearForcing_apply hn hΩ H P hs ⟨x, hx⟩] at h
+  rw [(hD t htV).deriv]
+  exact h
+
 /-- N09c: the second Duhamel pass gives classicality, including the boundary traces. -/
 theorem mild_classical (hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ) (P : Parameters)
     {T : ℝ} {f : KFun Ω} {U : ℝ → KFun Ω}
     (hU : IsMildSolution H P T f U) :
     MildClassicalRegularity H P T U := by
-  sorry
+  have hd (t : ℝ) (ht : t ∈ Ioo 0 T) := ms_density_local hn hΩ H P hU ht
+  have hv (t : ℝ) (ht : t ∈ Ioo 0 T) :
+      C2Regular Ω (ambient Ω (signalValue H P (U t))) ∧
+      Tendsto (fun s => c2Norm Ω (ambient Ω
+        (signalValue H P (U s) - signalValue H P (U t)))) (𝓝 t) (𝓝 0) ∧
+      IsSignal Ω φ P (ambient Ω (U t)) (ambient Ω (signalValue H P (U t))) := by
+    let a : ℝ := t / 2
+    let b : ℝ := (t + T) / 2
+    have ha : 0 < a := by dsimp only [a]; linarith only [ht.1]
+    have hat : a < t := by dsimp only [a]; linarith only [ht.1]
+    have htb : t < b := by dsimp only [b]; linarith only [ht.2]
+    have hbT : b < T := by dsimp only [b]; linarith only [ht.2]
+    obtain ⟨hreg, hsig⟩ := ms_signal_slab hn hΩ H P hU ha (hat.trans htb) hbT
+    have ht' : t ∈ Icc a b := ⟨hat.le, htb.le⟩
+    refine ⟨hreg.1 t ht', ?_, hsig t ht'⟩
+    have hlim := hreg.2 t ht'
+    rw [nhdsWithin_eq_nhds.mpr (Icc_mem_nhds hat htb)] at hlim
+    exact hlim
+  exact
+    { spatial := ⟨fun t ht => (hd t ht).1,
+        fun t ht => (hd t ht).2.1.mono_left nhdsWithin_le_nhds⟩
+      differentiable := fun t ht => (hd t ht).2.2.1
+      derivative_continuous := fun t ht => (hd t ht).2.2.2.1.continuousWithinAt
+      neumann := fun t ht => (hd t ht).2.2.2.2.1
+      signal_spatial := ⟨fun t ht => (hv t ht).1,
+        fun t ht => (hv t ht).2.1.mono_left nhdsWithin_le_nhds⟩
+      signal := fun t ht => (hv t ht).2.2
+      equation := fun t ht => (hd t ht).2.2.2.2.2 }
 
 /-- Joint continuity of evaluation on the closure follows from continuity of
 the bounded-continuous-function-valued path. -/
