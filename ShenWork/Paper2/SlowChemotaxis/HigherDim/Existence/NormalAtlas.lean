@@ -557,6 +557,225 @@ theorem chart_ellipticity {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
       rw [mul_comm (Q q) (‖v‖ ^ 2)]
       exact mul_le_mul_of_nonneg_left (hmax hzu) (sq_nonneg _)⟩
 
+/-- Projection of a point of a boundary chart lies on the physical frontier. -/
+private lemma na_projected_frontier {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (c : NormalChart Ω φ k) (hc : c.boundary = true)
+    {y : E n} (hy : y ∈ coordBox n c.radius) :
+    c.ofChart (normalProjection k y) ∈ frontier Ω := by
+  have hy' := normalProjection_mem_box c.radius_pos k hy
+  apply (c.boundary_frontier hc (normalProjection k y) hy').2
+  rw [normalProjection, PiLp.sub_apply, PiLp.smul_apply, coordBasis,
+    PiLp.single_apply, if_pos rfl, smul_eq_mul, mul_one, sub_self]
+
+/-- The projected chart is differentiable and its normal-coordinate derivative vanishes. -/
+private lemma na_projected_derivative {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (c : NormalChart Ω φ k) {z : E n} (hz : z ∈ coordBox n c.radius) :
+    DifferentiableAt ℝ (fun y => c.ofChart (normalProjection k y)) z ∧
+      fderiv ℝ (fun y => c.ofChart (normalProjection k y)) z (coordBasis n k) = 0 := by
+  let e := coordBasis n k
+  let P : E n →L[ℝ] ℝ := EuclideanSpace.proj (𝕜 := ℝ) k
+  let D : E n →L[ℝ] E n := ContinuousLinearMap.id ℝ (E n) - P.smulRight e
+  let q : E n → E n := fun y => c.ofChart (normalProjection k y)
+  have hek : e k = 1 := by simp [e, coordBasis]
+  have hcoord : HasFDerivAt (fun y : E n => y k) P z := P.hasFDerivAt
+  have hpD : HasFDerivAt (normalProjection k) D z :=
+    (hasFDerivAt_id z).sub (hcoord.smul_const e)
+  have hDe : D e = 0 := by
+    change e - e k • e = 0
+    rw [hek, one_smul, sub_self]
+  have hqD : HasFDerivAt q
+      ((fderiv ℝ c.ofChart (normalProjection k z)).comp D) z := by
+    have hp := normalProjection_mem_box c.radius_pos k hz
+    have hd : DifferentiableAt ℝ c.ofChart (normalProjection k z) :=
+      (c.smooth_of.contDiffAt ((na_coordBox_open c.radius).mem_nhds hp)).differentiableAt
+        (by simp)
+    exact hd.hasFDerivAt.comp z hpD
+  refine ⟨hqD.differentiableAt, ?_⟩
+  change fderiv ℝ q z e = 0
+  rw [hqD.fderiv, ContinuousLinearMap.comp_apply, hDe, map_zero]
+
+/-- The unit normal is differentiable at every zero of the defining function. -/
+private lemma na_outwardNormal_diff {Ω : Set (E n)} {φ : Scalar n}
+    (hΩ : IsSmoothBoundedDomain Ω φ) {x : E n} (hx : φ x = 0) :
+    DifferentiableAt ℝ (outwardNormal φ) x := by
+  have hgc : Continuous (gradient φ) := by
+    change Continuous
+      (fun y => (InnerProductSpace.toDual ℝ (E n)).symm (fderiv ℝ φ y))
+    exact (InnerProductSpace.toDual ℝ (E n)).symm.continuous.comp
+      ((contDiff_infty_iff_fderiv.mp hΩ.smooth).2.continuous)
+  have hO : IsOpen {y : E n | gradient φ y ≠ 0} :=
+    (isClosed_eq hgc continuous_const).isOpen_compl
+  exact ((outwardNormal_smooth hΩ).contDiffAt
+    (hO.mem_nhds (hΩ.gradient_ne_zero x hx))).differentiableAt (by simp)
+
+/-- Derivatives of a parametrized zero level are orthogonal to its normal. -/
+private lemma na_zero_level_tangent {φ : Scalar n} {q : E n → E n} {z : E n}
+    (hf : DifferentiableAt ℝ φ (q z)) (hq : DifferentiableAt ℝ q z)
+    (he : φ ∘ q =ᶠ[𝓝 z] (fun _ => (0 : ℝ))) (v : E n) :
+    inner ℝ (outwardNormal φ (q z)) (fderiv ℝ q z v) = 0 := by
+  have hzero : HasFDerivAt (φ ∘ q) (0 : E n →L[ℝ] ℝ) z :=
+    (hasFDerivAt_const (0 : ℝ) z).congr_of_eventuallyEq he
+  have hd := hf.hasFDerivAt.comp z hq.hasFDerivAt
+  have hh := congrArg (fun F : E n →L[ℝ] ℝ => F v) (hd.unique hzero)
+  change fderiv ℝ φ (q z) (fderiv ℝ q z v) = 0 at hh
+  change inner ℝ (‖gradient φ (q z)‖⁻¹ • gradient φ (q z)) (fderiv ℝ q z v) = 0
+  rw [real_inner_smul_left, inner_gradient_left hf, hh, mul_zero]
+
+/-- A locally unit-length vector field has derivative orthogonal to itself. -/
+private lemma na_unit_field_tangent {F : E n → E n} {z : E n}
+    (hd : DifferentiableAt ℝ F z)
+    (he : (fun y => ‖F y‖ ^ 2) =ᶠ[𝓝 z] (fun _ => (1 : ℝ))) (v : E n) :
+    inner ℝ (F z) (fderiv ℝ F z v) = 0 := by
+  have hzero : HasFDerivAt (fun y => ‖F y‖ ^ 2) (0 : E n →L[ℝ] ℝ) z :=
+    (hasFDerivAt_const (1 : ℝ) z).congr_of_eventuallyEq he
+  have hh := congrArg (fun D : E n →L[ℝ] ℝ => D v)
+    (hd.hasFDerivAt.norm_sq.unique hzero)
+  have hh' : 2 * inner ℝ (F z) (fderiv ℝ F z v) = 0 := by
+    simpa only [two_nsmul, ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply,
+      ContinuousLinearMap.comp_apply, innerSL_apply_apply, smul_eq_mul, two_mul,
+      ContinuousLinearMap.zero_apply] using hh
+  linarith only [hh']
+
+/-- Evaluate the derivative of a normal-fiber parametrization on a vector. -/
+private lemma na_normal_form_derivative {f q N : E n → E n} {z : E n} (k : Fin n)
+    (hq : DifferentiableAt ℝ q z) (hN : DifferentiableAt ℝ N z)
+    (he : f =ᶠ[𝓝 z] (fun y => q y - y k • N y)) (v : E n) :
+    fderiv ℝ f z v = fderiv ℝ q z v - (z k • fderiv ℝ N z v + v k • N z) := by
+  let P : E n →L[ℝ] ℝ := EuclideanSpace.proj (𝕜 := ℝ) k
+  have hcoord : HasFDerivAt (fun y : E n => y k) P z := P.hasFDerivAt
+  have hd : HasFDerivAt f
+      (fderiv ℝ q z - (z k • fderiv ℝ N z + P.smulRight (N z))) z :=
+    (hq.hasFDerivAt.sub (hcoord.smul hN.hasFDerivAt)).congr_of_eventuallyEq he
+  have hh := congrArg (fun D : E n →L[ℝ] E n => D v) hd.fderiv
+  simpa only [ContinuousLinearMap.sub_apply, ContinuousLinearMap.add_apply,
+    ContinuousLinearMap.smul_apply, ContinuousLinearMap.smulRight_apply] using hh
+
+/-- The physical normal extracts the negative normal-coordinate component of the derivative. -/
+private lemma na_chart_normal_differential {Ω : Set (E n)} {φ : Scalar n}
+    (hΩ : IsSmoothBoundedDomain Ω φ) {k : Fin n}
+    (c : NormalChart Ω φ k) (hc : c.boundary = true)
+    {z : E n} (hz : z ∈ coordBox n c.radius) :
+    (∀ v : E n, inner ℝ (outwardNormal φ (c.ofChart (normalProjection k z)))
+        (fderiv ℝ c.ofChart z v) = -v k) ∧
+      fderiv ℝ c.ofChart z (coordBasis n k) =
+        -outwardNormal φ (c.ofChart (normalProjection k z)) := by
+  let S := coordBox n c.radius
+  let e := coordBasis n k
+  let q : E n → E n := fun y => c.ofChart (normalProjection k y)
+  let N : E n → E n := fun y => outwardNormal φ (q y)
+  let M := fderiv ℝ c.ofChart z
+  have hSn : S ∈ 𝓝 z := (na_coordBox_open c.radius).mem_nhds hz
+  have hfront (y : E n) (hy : y ∈ S) : q y ∈ frontier Ω :=
+    na_projected_frontier c hc hy
+  have hphi (y : E n) (hy : y ∈ S) : φ (q y) = 0 := by
+    have h := hfront y hy
+    rw [frontier_eq_zero_level hΩ] at h
+    exact h
+  have hek : e k = 1 := by simp [e, coordBasis]
+  have hproj : DifferentiableAt ℝ q z ∧ fderiv ℝ q z e = 0 :=
+    na_projected_derivative c hz
+  obtain ⟨hqd, hqe⟩ := hproj
+  have hN0 : DifferentiableAt ℝ (outwardNormal φ) (q z) :=
+    na_outwardNormal_diff hΩ (hphi z hz)
+  have hND : HasFDerivAt N
+      ((fderiv ℝ (outwardNormal φ) (q z)).comp (fderiv ℝ q z)) z :=
+    hN0.hasFDerivAt.comp z hqd.hasFDerivAt
+  have hNd := hND.differentiableAt
+  have hNe : fderiv ℝ N z e = 0 := by
+    rw [hND.fderiv, ContinuousLinearMap.comp_apply, hqe, map_zero]
+  have hlev : φ ∘ q =ᶠ[𝓝 z] (fun _ => (0 : ℝ)) := by
+    filter_upwards [hSn] with y hy
+    exact hphi y hy
+  have hf : DifferentiableAt ℝ φ (q z) := hΩ.smooth.differentiable (by simp) (q z)
+  have hqt (v : E n) : inner ℝ (N z) (fderiv ℝ q z v) = 0 :=
+    na_zero_level_tangent hf hqd hlev v
+  have hunit : (fun y => ‖N y‖ ^ 2) =ᶠ[𝓝 z] (fun _ => (1 : ℝ)) := by
+    filter_upwards [hSn] with y hy
+    change ‖outwardNormal φ (q y)‖ ^ 2 = 1
+    rw [outwardNormal_norm hΩ (hfront y hy), one_pow]
+  have hNt (v : E n) : inner ℝ (N z) (fderiv ℝ N z v) = 0 :=
+    na_unit_field_tangent hNd hunit v
+  have hNN : inner ℝ (N z) (N z) = 1 := by
+    rw [real_inner_self_eq_norm_sq]
+    change ‖outwardNormal φ (q z)‖ ^ 2 = 1
+    rw [outwardNormal_norm hΩ (hfront z hz), one_pow]
+  have hform : c.ofChart =ᶠ[𝓝 z] (fun y => q y - y k • N y) := by
+    filter_upwards [hSn] with y hy
+    exact c.normal_form hc y hy
+  have hM (v : E n) : M v =
+      fderiv ℝ q z v - (z k • fderiv ℝ N z v + v k • N z) :=
+    na_normal_form_derivative k hqd hNd hform v
+  change (∀ v : E n, inner ℝ (N z) (M v) = -v k) ∧ M e = -N z
+  refine ⟨?_, ?_⟩
+  · intro v
+    simp only [hM v, inner_sub_right, inner_add_right, real_inner_smul_right,
+      hqt v, hNt v, hNN, mul_zero, mul_one, zero_add, zero_sub]
+  · rw [hM e, hqe, hNe, hek, smul_zero, one_smul, zero_add, zero_sub]
+
+/-- Differentiating the physical inverse identity gives a right inverse. -/
+private lemma na_deriv_inverse_right {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
+    (c : NormalChart Ω φ k) {z : E n} (hz : z ∈ coordBox n c.radius) :
+    (fderiv ℝ c.ofChart z).comp (fderiv ℝ c.toChart (c.ofChart z)) =
+      ContinuousLinearMap.id ℝ (E n) := by
+  have hSn := (na_coordBox_open (n := n) c.radius).mem_nhds hz
+  have hL : DifferentiableAt ℝ c.toChart (c.ofChart z) :=
+    (c.smooth_to.contDiffAt (c.target_open.mem_nhds (c.maps_of hz))).differentiableAt
+      (by simp)
+  have hdo : HasFDerivAt c.ofChart (fderiv ℝ c.ofChart z) (c.toChart (c.ofChart z)) := by
+    rw [c.left_inv z hz]
+    exact ((c.smooth_of.contDiffAt hSn).differentiableAt (by simp)).hasFDerivAt
+  have he : (id : E n → E n) =ᶠ[𝓝 (c.ofChart z)] c.ofChart ∘ c.toChart := by
+    filter_upwards [c.target_open.mem_nhds (c.maps_of hz)] with y hy
+    exact (c.right_inv y hy).symm
+  have hd := (hdo.comp (c.ofChart z) hL.hasFDerivAt).congr_of_eventuallyEq he
+  exact hd.unique (hasFDerivAt_id (c.ofChart z))
+
+/-- An inverse pair of derivatives transfers the physical normal to the coordinate row. -/
+private lemma na_inverse_normal_row {k : Fin n} (L M : E n →L[ℝ] E n) (ν : E n)
+    (hML : M.comp L = ContinuousLinearMap.id ℝ (E n))
+    (hLM : L.comp M = ContinuousLinearMap.id ℝ (E n))
+    (hMnormal : ∀ v : E n, inner ℝ ν (M v) = -v k)
+    (hMe : M (coordBasis n k) = -ν) :
+    (∀ v : E n, (L v) k = -inner ℝ ν v) ∧ L ν = -coordBasis n k := by
+  refine ⟨?_, ?_⟩
+  · intro v
+    have hMLv : M (L v) = v :=
+      congrArg (fun F : E n →L[ℝ] E n => F v) hML
+    have hh := hMnormal (L v)
+    rw [hMLv] at hh
+    calc
+      (L v) k = -(-(L v) k) := (neg_neg _).symm
+      _ = -inner ℝ ν v := congrArg Neg.neg hh.symm
+  · have hh : L (M (coordBasis n k)) = coordBasis n k :=
+      congrArg (fun F : E n →L[ℝ] E n => F (coordBasis n k)) hLM
+    rw [hMe, map_neg] at hh
+    calc
+      L ν = -(-L ν) := (neg_neg _).symm
+      _ = -coordBasis n k := congrArg Neg.neg hh
+
+/-- The normal row of the Gram matrix is the corresponding coordinate basis row. -/
+private lemma na_normal_gram {k : Fin n} (L : E n →L[ℝ] E n) (ν : E n)
+    (hrow : ∀ v : E n, (L v) k = -inner ℝ ν v)
+    (hLN : L ν = -coordBasis n k) (j : Fin n) :
+    (∑ l : Fin n, (L (coordBasis n l)) k * (L (coordBasis n l)) j) =
+      (coordBasis n k) j := by
+  have hb (l : Fin n) : inner ℝ ν (coordBasis n l) = ν l := by
+    simpa only [EuclideanSpace.basisFun_apply, coordBasis] using
+      EuclideanSpace.inner_basisFun_real (Fin n) ν l
+  let Q : E n →L[ℝ] ℝ := EuclideanSpace.proj (𝕜 := ℝ) j
+  have hsum : (L ν) j = ∑ l : Fin n, ν l * (L (coordBasis n l)) j := by
+    simpa only [ContinuousLinearMap.comp_apply, smul_eq_mul] using
+      na_linear_expand (Q.comp L) ν
+  calc
+    _ = ∑ l : Fin n, (-(ν l)) * (L (coordBasis n l)) j := by
+      apply Finset.sum_congr rfl
+      intro l _
+      rw [hrow, hb]
+    _ = -(∑ l : Fin n, ν l * (L (coordBasis n l)) j) := by
+      simp only [neg_mul, Finset.sum_neg_distrib]
+    _ = -(L ν) j := by rw [← hsum]
+    _ = (coordBasis n k) j := by rw [hLN, PiLp.neg_apply, neg_neg]
+
 /-- Normal coordinates have unit normal diffusion and no mixed normal terms. -/
 theorem normal_chart_principal_block {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ) {k : Fin n}
@@ -564,7 +783,25 @@ theorem normal_chart_principal_block {Ω : Set (E n)} {φ : Scalar n}
     {z : E n} (hz : z ∈ coordBox n c.radius) :
     chartA c z k k = 1 ∧
       ∀ j : Fin n, j ≠ k → chartA c z k j = 0 := by
-  sorry
+  classical
+  let ν := outwardNormal φ (c.ofChart (normalProjection k z))
+  let M := fderiv ℝ c.ofChart z
+  let L := fderiv ℝ c.toChart (c.ofChart z)
+  have hgeom : (∀ v : E n, inner ℝ ν (M v) = -v k) ∧
+      M (coordBasis n k) = -ν :=
+    na_chart_normal_differential hΩ c hc hz
+  have hML : M.comp L = ContinuousLinearMap.id ℝ (E n) :=
+    na_deriv_inverse_right c hz
+  have hLM : L.comp M = ContinuousLinearMap.id ℝ (E n) :=
+    na_deriv_inverse c hz
+  obtain ⟨hrow, hLN⟩ := na_inverse_normal_row L M ν hML hLM hgeom.1 hgeom.2
+  have hA (j : Fin n) : chartA c z k j = (coordBasis n k) j :=
+    na_normal_gram L ν hrow hLN j
+  have hek : (coordBasis n k) k = 1 := by simp [coordBasis]
+  refine ⟨(hA k).trans hek, ?_⟩
+  intro j hj
+  rw [hA j]
+  simp [coordBasis, hj]
 
 /-- The coordinate coefficients of an interior translation chart are constant. -/
 theorem interior_chart_coefficients {Ω : Set (E n)} {φ : Scalar n}
