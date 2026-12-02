@@ -29,23 +29,48 @@ theorem approxOp_mass_cancellation (hn : 0 < n)
         supNorm Ω (iteratedFDeriv ℝ 2 (approxOp A a t (fun _ => 1))) +
           supNorm Ω (timeApproxOp A a t (fun _ => 1)) ≤
             C * t ^ (-(1 : ℝ) / 2) := by
-  sorry
-
-/-- P08: spatial Hölder cancellation makes the second-order singularity
-integrable in time. -/
-theorem approxOp_holder_second_order_bound (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
-    (a : ∀ i : Fin A.count,
-      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
-    {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1) :
-    ∃ C : ℝ, 0 < C ∧
-      ∀ t ∈ Ioc (0 : ℝ) 1,
-      ∀ f : Scalar n,
-      ContinuousOn f (closure Ω) → HolderFinite Ω η f →
-        c2Norm Ω (approxOp A a t f) +
-          supNorm Ω (timeApproxOp A a t f) ≤
-            C * t ^ (-1 + η / 2) * holderNorm Ω η f := by
-  sorry
+  obtain ⟨C, hC, hb⟩ := approxOp_cancelled_bounds hn hΩ A a
+    (η := 1) (by norm_num) le_rfl
+  let f : Scalar n := fun _ => 1
+  have hf : ContinuousOn f (closure Ω) := continuousOn_const
+  have hs (r : ℝ) (hr : r ∈ holderValues Ω 1 f) : r ≤ 0 := by
+    change r ∈ insert 0 {v | ∃ x ∈ closure Ω, ∃ y ∈ closure Ω,
+      x ≠ y ∧ v = ‖f x - f y‖ / ‖x - y‖ ^ (1 : ℝ)} at hr
+    rcases Set.mem_insert_iff.mp hr with he | he
+    · exact he.le
+    · obtain ⟨x, hx, y, hy, hxy, rfl⟩ := he
+      simp [f]
+  have hfin : HolderFinite Ω 1 f := ⟨0, hs⟩
+  have hsemi : holderSeminorm Ω 1 f ≤ 0 :=
+    csSup_le ⟨0, Set.mem_insert 0 _⟩ hs
+  have hval : supNorm Ω f ≤ 1 := by
+    apply csSup_le ⟨0, Set.mem_insert 0 _⟩
+    intro r hr
+    change r ∈ insert 0 {v | ∃ x ∈ closure Ω, v = ‖f x‖} at hr
+    rcases Set.mem_insert_iff.mp hr with he | he
+    · rw [he]
+      exact zero_le_one
+    · obtain ⟨x, hx, rfl⟩ := he
+      simp [f]
+  have hnorm : holderNorm Ω 1 f ≤ 1 := by
+    unfold holderNorm
+    linarith only [hval, hsemi]
+  refine ⟨2 * C, mul_pos (by norm_num) hC, ?_⟩
+  intro t ht
+  obtain ⟨hsp, htime⟩ := hb t ht f hf hfin
+  have h₂ := hsp 2 (by decide)
+  have he : -1 + (1 : ℝ) / 2 = -(1 : ℝ) / 2 := by norm_num
+  rw [he] at h₂ htime
+  have hmul : C * t ^ (-(1 : ℝ) / 2) * holderNorm Ω 1 f ≤
+      C * t ^ (-(1 : ℝ) / 2) := by
+    simpa only [mul_one] using mul_le_mul_of_nonneg_left hnorm
+      (mul_nonneg hC.le (Real.rpow_nonneg ht.1.le _))
+  change supNorm Ω (iteratedFDeriv ℝ 2 (approxOp A a t f)) +
+    supNorm Ω (timeApproxOp A a t f) ≤ _
+  calc
+    _ ≤ C * t ^ (-(1 : ℝ) / 2) + C * t ^ (-(1 : ℝ) / 2) :=
+      add_le_add (h₂.trans hmul) (htime.trans hmul)
+    _ = _ := by ring
 
 /-- P08: a quantitative initial trace estimate for Hölder inputs, with no
 initial normal compatibility assumption. -/
@@ -555,6 +580,32 @@ private lemma ab_spatial_norms (hΩ : IsSmoothBoundedDomain Ω φ) {g : Scalar n
   · apply ab_sup_norm_congr
     intro x hx
     rw [h₂ hx, ← norm_iteratedFDeriv_fderiv (n := 1), norm_iteratedFDeriv_one]
+
+/-- P08: spatial Hölder cancellation makes the second-order singularity
+integrable in time. -/
+theorem approxOp_holder_second_order_bound (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {η : ℝ} (hη0 : 0 < η) (hη1 : η < 1) :
+    ∃ C : ℝ, 0 < C ∧
+      ∀ t ∈ Ioc (0 : ℝ) 1,
+      ∀ f : Scalar n,
+      ContinuousOn f (closure Ω) → HolderFinite Ω η f →
+        c2Norm Ω (approxOp A a t f) +
+          supNorm Ω (timeApproxOp A a t f) ≤
+            C * t ^ (-1 + η / 2) * holderNorm Ω η f := by
+  obtain ⟨C, hC, hb⟩ := approxOp_cancelled_bounds hn hΩ A a hη0 hη1.le
+  refine ⟨4 * C, mul_pos (by norm_num) hC, ?_⟩
+  intro t ht f hf hfin
+  obtain ⟨hsp, htime⟩ := hb t ht f hf hfin
+  obtain ⟨h₀, h₁, h₂⟩ := ab_spatial_norms hΩ (ab_approx_smooth hn hΩ A a ht.1 hf)
+  have b₀ := hsp 0 (by decide)
+  have b₁ := hsp 1 (by decide)
+  have b₂ := hsp 2 (by decide)
+  unfold c2Norm c1Norm
+  rw [h₀, h₁, h₂]
+  linarith only [b₀, b₁, b₂, htime]
 
 /-- A uniform bound for operator differences implies positive-time norm continuity. -/
 private lemma ab_operator_cont (Q : ℝ → KFun Ω →L[ℝ] KFun Ω)
