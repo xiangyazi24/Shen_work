@@ -1,4 +1,5 @@
 import ShenWork.Paper2.SlowChemotaxis.HigherDim.Existence.ChartCoefficients
+import Mathlib.Analysis.Calculus.ParametricIntegral
 
 /-!
 # The approximate Neumann heat operator
@@ -8,7 +9,7 @@ P06 records its uncancelled derivative estimates.
 -/
 
 open MeasureTheory Set Filter Topology Laplacian
-open scoped BigOperators ContDiff
+open scoped BigOperators ContDiff Matrix.Norms.Elementwise
 
 namespace ShenWork.HigherDim.Existence
 
@@ -206,6 +207,379 @@ theorem approxOp_smul (hn : 0 < n)
   rw [he, integral_const_mul]
   ring
 
+/-- Closed working boxes are compact in the Euclidean coordinate space. -/
+private lemma ao_closed_box_compact (r : ℝ) : IsCompact (closedCoordBox n r) := by
+  let e : E n ≃ₜ (Fin n → ℝ) := PiLp.homeomorph 2 (fun _ : Fin n => ℝ)
+  let K : Set (Fin n → ℝ) := {w | ∀ j, w j ∈ Icc (-r) r}
+  have hK : IsCompact K := isCompact_pi_infinite (fun _ : Fin n => isCompact_Icc)
+  have he : closedCoordBox n r = e.symm '' K := by
+    ext z
+    constructor
+    · intro hz
+      refine ⟨e z, ?_, e.symm_apply_apply z⟩
+      intro j
+      exact abs_le.mp (hz j)
+    · rintro ⟨w, hw, rfl⟩
+      intro j
+      exact abs_le.mpr (hw j)
+  rw [he]
+  exact hK.image e.symm.continuous
+
+/-- The model domain is closed, including for a boundary chart. -/
+private lemma ao_model_closed (k : Fin n) (b : Bool) :
+    IsClosed (modelDomain k b) := by
+  by_cases hb : b = true
+  · rw [modelDomain, if_pos hb, coordinateHalfSpace]
+    exact isClosed_le continuous_const
+      (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) k)
+  · simp [modelDomain, hb]
+
+/-- The actual source of the cutoff integral is a compact working region. -/
+private def ao_workSet (A : NormalAtlas Ω φ k) (i : Fin A.count) : Set (E n) :=
+  closedCoordBox n (A.workRadius i) ∩ modelDomain k (A.chart i).boundary
+
+/-- Compactness of the working region. -/
+private lemma ao_workSet_compact (A : NormalAtlas Ω φ k) (i : Fin A.count) :
+    IsCompact (ao_workSet A i) :=
+  (ao_closed_box_compact _).inter_right (ao_model_closed k (A.chart i).boundary)
+
+/-- The working region lies strictly inside the coordinate source. -/
+private lemma ao_workSet_box (A : NormalAtlas Ω φ k) (i : Fin A.count) :
+    ao_workSet A i ⊆ coordBox n (A.chart i).radius := by
+  intro y hy
+  exact closedCoordBox_subset_coordBox (A.workRadius_pos i).le
+    (A.workRadius_lt i) hy.1
+
+/-- The zero extension is continuous on the compact working region. -/
+private lemma ao_workInput_cont (A : NormalAtlas Ω φ k) (i : Fin A.count)
+    {f : Scalar n} (hf : ContinuousOn f (closure Ω)) :
+    ContinuousOn (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+      (ao_workSet A i) := by
+  let c := A.chart i
+  have ho : ContinuousOn c.ofChart (ao_workSet A i) :=
+    c.smooth_of.continuousOn.mono (ao_workSet_box A i)
+  have hm : MapsTo c.ofChart (ao_workSet A i) (closure Ω) :=
+    fun y hy => ao_source_mem_closure c (ao_workSet_box A i hy) hy.2
+  have hc : ContinuousOn (fun y => A.cutoff i (c.ofChart y) * f (c.ofChart y))
+      (ao_workSet A i) :=
+    ((A.cutoff_smooth i).continuous.comp_continuousOn ho).mul (hf.comp ho hm)
+  refine hc.congr ?_
+  intro y hy
+  change chartCoordinateInput c (A.cutoff i) f y = _
+  rw [chartCoordinateInput, if_pos (ao_workSet_box A i hy)]
+
+/-- The coordinate input vanishes off the working region in the model domain. -/
+private lemma ao_workInput_zero (A : NormalAtlas Ω φ k) (i : Fin A.count)
+    (f : Scalar n) {y : E n}
+    (hy : y ∈ modelDomain k (A.chart i).boundary)
+    (hK : y ∉ ao_workSet A i) :
+    chartCoordinateInput (A.chart i) (A.cutoff i) f y = 0 := by
+  classical
+  let c := A.chart i
+  by_cases hQ : y ∈ coordBox n c.radius
+  · have hχ : A.cutoff i (c.ofChart y) = 0 := by
+      by_contra hne
+      have hs : c.ofChart y ∈ tsupport (A.cutoff i) := subset_closure hne
+      obtain ⟨z, hz, he⟩ := A.cutoff_working i hs
+      have hzQ : z ∈ coordBox n c.radius := by
+        intro j
+        exact (hz j).trans (A.workRadius_lt i)
+      have hzy : z = y := by
+        calc
+          z = c.toChart (c.ofChart z) := (c.left_inv z hzQ).symm
+          _ = c.toChart (c.ofChart y) := congrArg c.toChart he
+          _ = y := c.left_inv y hQ
+      subst z
+      exact hK ⟨fun j => (hz j).le, hy⟩
+    change chartCoordinateInput c (A.cutoff i) f y = 0
+    rw [chartCoordinateInput, if_pos hQ, hχ, zero_mul]
+  · change chartCoordinateInput c (A.cutoff i) f y = 0
+    simp [chartCoordinateInput, hQ]
+
+/-- Restricting the coordinate integral to the working region changes no values. -/
+private lemma ao_chart_restrict (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) (t : ℝ) (f : Scalar n) (ξ : E n) :
+    chartApprox (A.chart i) (a i) (A.cutoff i) t f ξ =
+      ∫ y in ao_workSet A i, chartCoordinateInput (A.chart i) (A.cutoff i) f y •
+        chartKernel (A.chart i) (a i) t ξ y := by
+  classical
+  unfold chartApprox
+  calc
+    _ = ∫ y in ao_workSet A i,
+        chartKernel (A.chart i) (a i) t ξ y *
+          chartCoordinateInput (A.chart i) (A.cutoff i) f y := by
+      apply setIntegral_eq_of_subset_of_forall_diff_eq_zero
+        (ao_model_measurable k (A.chart i).boundary) inter_subset_right
+      intro y hy
+      rw [ao_workInput_zero A i f hy.1 hy.2, mul_zero]
+    _ = _ := by simp only [smul_eq_mul, mul_comm]
+
+/-- The derivative of a joint kernel in its first variable. -/
+private def ao_partial {X V : Type} [NormedAddCommGroup X] [NormedSpace ℝ X]
+    [NormedAddCommGroup V] [NormedSpace ℝ V] (F : X × E n → V)
+    (p : X × E n) : X →L[ℝ] V :=
+  (fderiv ℝ F p).comp (ContinuousLinearMap.inl ℝ X (E n))
+
+/-- The first-variable derivative of a smooth joint kernel remains smooth. -/
+private lemma ao_partial_smooth {X V : Type} [NormedAddCommGroup X] [NormedSpace ℝ X]
+    [NormedAddCommGroup V] [NormedSpace ℝ V] {U : Set X} (hU : IsOpen U)
+    {F : X × E n → V} (hF : ContDiffOn ℝ ∞ F (U ×ˢ univ)) :
+    ContDiffOn ℝ ∞ (ao_partial F) (U ×ˢ univ) := by
+  have hOpen : IsOpen (U ×ˢ (univ : Set (E n))) := hU.prod isOpen_univ
+  have hd : ContDiffOn ℝ ∞ (fderiv ℝ F) (U ×ˢ univ) :=
+    ((contDiffOn_infty_iff_fderiv_of_isOpen hOpen).mp hF).2
+  let L : ((X × E n) →L[ℝ] V) →L[ℝ] (X →L[ℝ] V) :=
+    (ContinuousLinearMap.compL ℝ X (X × E n) V).flip
+      (ContinuousLinearMap.inl ℝ X (E n))
+  exact L.contDiff.comp_contDiffOn hd
+
+set_option maxHeartbeats 1000000 in
+/-- Compact source and local compact parameter sets justify differentiation
+under the weighted integral, without differentiating the source weight. -/
+private lemma ao_compact_integral_deriv {X V : Type}
+    [NormedAddCommGroup X] [NormedSpace ℝ X] [ProperSpace X]
+    [NormedAddCommGroup V] [NormedSpace ℝ V]
+    {U : Set X} (hU : IsOpen U) {K : Set (E n)} (hK : IsCompact K)
+    {w : E n → ℝ} (hw : ContinuousOn w K) {F : X × E n → V}
+    (hF : ContDiffOn ℝ ∞ F (U ×ˢ univ)) {x : X} (hx : x ∈ U) :
+    IntegrableOn (fun y => w y • ao_partial F (x, y)) K ∧
+      HasFDerivAt (fun v => ∫ y in K, w y • F (v, y))
+        (∫ y in K, w y • ao_partial F (x, y)) x := by
+  let G := ao_partial F
+  have hG : ContDiffOn ℝ ∞ G (U ×ˢ univ) := ao_partial_smooth hU hF
+  have hOpen : IsOpen (U ×ˢ (univ : Set (E n))) := hU.prod isOpen_univ
+  have hKm : MeasurableSet K := hK.isClosed.measurableSet
+  have hFc (v : X) (hv : v ∈ U) :
+      ContinuousOn (fun y => w y • F (v, y)) K := by
+    have hc : Continuous (fun y : E n => (v, y)) :=
+      continuous_const.prodMk continuous_id
+    exact hw.smul (hF.continuousOn.comp hc.continuousOn
+      (fun _ _ => ⟨hv, mem_univ _⟩))
+  have hGc (v : X) (hv : v ∈ U) :
+      ContinuousOn (fun y => w y • G (v, y)) K := by
+    have hc : Continuous (fun y : E n => (v, y)) :=
+      continuous_const.prodMk continuous_id
+    exact hw.smul (hG.continuousOn.comp hc.continuousOn
+      (fun _ _ => ⟨hv, mem_univ _⟩))
+  have hi : IntegrableOn (fun y => w y • G (x, y)) K :=
+    (hGc x hx).integrableOn_compact hK
+  refine ⟨hi, ?_⟩
+  obtain ⟨δ, hδ, hδU⟩ := Metric.mem_nhds_iff.mp (hU.mem_nhds hx)
+  let S := Metric.closedBall x (δ / 2)
+  have hS : IsCompact S := isCompact_closedBall _ _
+  have hSn : S ∈ 𝓝 x := Metric.closedBall_mem_nhds _ (by linarith)
+  have hSU : S ⊆ U := (Metric.closedBall_subset_ball (by linarith)).trans hδU
+  let N : X × E n → ℝ := fun p => ‖w p.2 • G p‖
+  have hc : ContinuousOn N (S ×ˢ K) := by
+    have hw' : ContinuousOn (fun p : X × E n => w p.2) (S ×ˢ K) :=
+      hw.comp continuous_snd.continuousOn (fun _ hp => hp.2)
+    have hg' : ContinuousOn G (S ×ˢ K) :=
+      hG.continuousOn.mono (fun _ hp => ⟨hSU hp.1, mem_univ _⟩)
+    exact (hw'.smul hg').norm
+  obtain ⟨M, hM⟩ := (hS.prod hK).bddAbove_image hc
+  have hMi : Integrable (fun _ : E n => M) (volume.restrict K) :=
+    (continuousOn_const : ContinuousOn (fun _ : E n => M) K).integrableOn_compact hK
+  have hBound : ∀ᵐ y ∂(volume.restrict K),
+      ∀ v ∈ S, ‖w y • G (v, y)‖ ≤ M := by
+    refine ae_restrict_of_forall_mem hKm ?_
+    intro y hy v hv
+    have hp : (v, y) ∈ S ×ˢ K := ⟨hv, hy⟩
+    have hmem : N (v, y) ∈ N '' (S ×ˢ K) := ⟨(v, y), hp, rfl⟩
+    change N (v, y) ≤ M
+    exact hM hmem
+  have hMeas : ∀ᶠ v in 𝓝 x,
+      AEStronglyMeasurable (fun y => w y • F (v, y)) (volume.restrict K) := by
+    filter_upwards [hU.mem_nhds hx] with v hv
+    exact (hFc v hv).aestronglyMeasurable hKm
+  have hFi : IntegrableOn (fun y => w y • F (x, y)) K :=
+    (hFc x hx).integrableOn_compact hK
+  have hDiff : ∀ᵐ y ∂(volume.restrict K), ∀ v ∈ S,
+      HasFDerivAt (fun z : X => w y • F (z, y)) (w y • G (v, y)) v := by
+    refine ae_restrict_of_forall_mem hKm ?_
+    intro y _ v hv
+    have hp : (v, y) ∈ U ×ˢ (univ : Set (E n)) := ⟨hSU hv, mem_univ _⟩
+    have hd : DifferentiableAt ℝ F (v, y) :=
+      ((contDiffOn_infty.mp hF 1).contDiffAt (hOpen.mem_nhds hp)).differentiableAt_one
+    have hs := hd.hasFDerivAt.comp v (hasFDerivAt_prodMk_left (𝕜 := ℝ) v y)
+    exact hs.const_smul (w y)
+  exact hasFDerivAt_integral_of_dominated_of_fderiv_le
+    (𝕜 := ℝ) (μ := volume.restrict K) (s := S) (x₀ := x)
+    (F := fun v y => w y • F (v, y))
+    (F' := fun v y => w y • G (v, y))
+    (bound := fun _ => M) hSn hMeas hFi hi.aestronglyMeasurable hBound hMi hDiff
+
+/-- Repeated differentiation of a compact weighted kernel integral gives
+arbitrary finite smoothness. The induction is uniform in its target space. -/
+private lemma ao_compact_integral_smooth {X : Type}
+    [NormedAddCommGroup X] [NormedSpace ℝ X] [ProperSpace X]
+    {U : Set X} (hU : IsOpen U) {K : Set (E n)} (hK : IsCompact K)
+    {w : E n → ℝ} (hw : ContinuousOn w K) :
+    ∀ (m : ℕ) (V : Type) [NormedAddCommGroup V] [NormedSpace ℝ V],
+      ∀ F : X × E n → V, ContDiffOn ℝ ∞ F (U ×ˢ univ) →
+        ContDiffOn ℝ m (fun x => ∫ y in K, w y • F (x, y)) U := by
+  intro m
+  induction m with
+  | zero =>
+    intro V _ _ F hF
+    apply contDiffOn_zero.mpr
+    intro x hx
+    exact (ao_compact_integral_deriv hU hK hw hF hx).2.continuousAt.continuousWithinAt
+  | succ m ih =>
+    intro V _ _ F hF
+    let H : X → V := fun x => ∫ y in K, w y • F (x, y)
+    let J : X → X →L[ℝ] V := fun x => ∫ y in K, w y • ao_partial F (x, y)
+    have hd (x : X) (hx : x ∈ U) : HasFDerivAt H (J x) x :=
+      (ao_compact_integral_deriv hU hK hw hF hx).2
+    have hj : ContDiffOn ℝ m J U :=
+      ih (X →L[ℝ] V) (ao_partial F) (ao_partial_smooth hU hF)
+    have hf' : ContDiffOn ℝ m (fderiv ℝ H) U :=
+      hj.congr (fun x hx => (hd x hx).fderiv)
+    have hs : ContDiffOn ℝ ((m : ℕ∞ω) + 1) H U := by
+      apply (contDiffOn_succ_iff_fderiv_of_isOpen hU).2
+      refine ⟨fun x hx => (hd x hx).differentiableAt.differentiableWithinAt, ?_, hf'⟩
+      intro he
+      have hne : (m : ℕ∞ω) ≠ ω := by simp
+      exact (hne he).elim
+    simpa only [Nat.cast_succ] using hs
+
+/-- Source-frozen model kernels are smooth jointly in time, evaluation,
+and source on the positive-time locus. -/
+private lemma ao_kernel_smooth (c : NormalChart Ω φ k) {R : ℝ}
+    (a : ExtendedPrincipalCoefficients c R) :
+    ContDiffOn ℝ ∞
+      (fun p : (ℝ × E n) × E n => chartKernel c a p.1.1 p.1.2 p.2)
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) := by
+  let U : Set ((ℝ × E n) × E n) :=
+    (Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ
+  have hcomp (v : E n → E n) (hv : ContDiff ℝ ∞ v) :
+      ContDiffOn ℝ ∞ (fun p : (ℝ × E n) × E n =>
+        matrixGaussian (a.matrix p.2) p.1.1 (p.1.2 - v p.2)) U := by
+    let F : (ℝ × E n) × E n → KernelMatrix n × (ℝ × E n) :=
+      fun p => (a.matrix p.2, (p.1.1, p.1.2 - v p.2))
+    have hM : ContDiff ℝ ∞ (fun p : (ℝ × E n) × E n => a.matrix p.2) :=
+      a.smooth.comp contDiff_snd
+    have hT : ContDiff ℝ ∞ (fun p : (ℝ × E n) × E n => p.1.1) :=
+      contDiff_fst.comp contDiff_fst
+    have hZ : ContDiff ℝ ∞ (fun p : (ℝ × E n) × E n => p.1.2 - v p.2) :=
+      (contDiff_snd.comp contDiff_fst).sub (hv.comp contDiff_snd)
+    have hF : ContDiff ℝ ∞ F := hM.prodMk (hT.prodMk hZ)
+    have hmap : MapsTo F U {q | 0 < Matrix.det q.1 ∧ 0 < q.2.1} := by
+      intro p hp
+      exact ⟨matrixElliptic_det_pos a.lower_pos a.lower_le_upper (a.elliptic p.2), hp.1.1⟩
+    exact matrixGaussian_joint_contDiff.comp hF.contDiffOn hmap
+  by_cases hc : c.boundary = true
+  · let P : E n →L[ℝ] ℝ := PiLp.proj (𝕜 := ℝ) 2 (fun _ : Fin n => ℝ) k
+    have hcoord : ContDiff ℝ ∞ (fun z : E n => z k) := by
+      change ContDiff ℝ ∞ (⇑P)
+      exact P.contDiff
+    have hscalar : ContDiff ℝ ∞ (fun z : E n => 2 * z k) :=
+      contDiff_const.mul hcoord
+    have href : ContDiff ℝ ∞ (coordinateReflection k : E n → E n) := by
+      unfold coordinateReflection
+      exact contDiff_id.sub (hscalar.smul contDiff_const)
+    simpa only [chartKernel, modelGaussian, if_pos hc, reflectedGaussian, id_eq] using
+      (hcomp id contDiff_id).add (hcomp _ href)
+  · simpa only [chartKernel, modelGaussian, if_neg hc, id_eq] using hcomp id contDiff_id
+
+/-- The local approximate integral is jointly smooth for positive time. -/
+private lemma ao_chart_smooth (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) {f : Scalar n} (hf : ContinuousOn f (closure Ω)) :
+    ContDiffOn ℝ ∞
+      (fun q : ℝ × E n => chartApprox (A.chart i) (a i) (A.cutoff i) q.1 f q.2)
+      (Ioi (0 : ℝ) ×ˢ univ) := by
+  let U : Set (ℝ × E n) := Ioi 0 ×ˢ univ
+  have hU : IsOpen U := isOpen_Ioi.prod isOpen_univ
+  have hi := contDiffOn_infty.mpr
+    (fun m => ao_compact_integral_smooth hU (ao_workSet_compact A i)
+      (ao_workInput_cont A i hf) m ℝ
+      (fun p : (ℝ × E n) × E n => chartKernel (A.chart i) (a i) p.1.1 p.1.2 p.2)
+      (ao_kernel_smooth (A.chart i) (a i)))
+  refine hi.congr ?_
+  intro q _
+  exact ao_chart_restrict A a i q.1 f q.2
+
+/-- A positive-time spatial slice of the local coordinate operator is smooth. -/
+private lemma ao_chart_slice (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) {f : Scalar n} (hf : ContinuousOn f (closure Ω))
+    {t : ℝ} (ht : 0 < t) :
+    ContDiff ℝ ∞ (chartApprox (A.chart i) (a i) (A.cutoff i) t f) := by
+  have hm : ContDiff ℝ ∞ (fun y : E n => (t, y)) := by fun_prop
+  exact (ao_chart_smooth A a i hf).comp_contDiff hm
+    (fun _ => ⟨ht, mem_univ _⟩)
+
+/-- The local coordinate integral has zero normal derivative on a boundary chart. -/
+private lemma ao_chart_neumann (hn : 0 < n) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) (hb : (A.chart i).boundary = true)
+    {f : Scalar n} (hf : ContinuousOn f (closure Ω)) {t : ℝ} (ht : 0 < t)
+    {ξ : E n} (hξ : ξ k = 0) :
+    fderiv ℝ (chartApprox (A.chart i) (a i) (A.cutoff i) t f) ξ
+      (coordBasis n k) = 0 := by
+  let c := A.chart i
+  let K := ao_workSet A i
+  let w := chartCoordinateInput c (A.cutoff i) f
+  let F : E n × E n → ℝ := fun p => chartKernel c (a i) t p.1 p.2
+  have hmap : ContDiff ℝ ∞ (fun p : E n × E n => ((t, p.1), p.2)) := by fun_prop
+  have hF : ContDiffOn ℝ ∞ F ((univ : Set (E n)) ×ˢ univ) := by
+    apply (ao_kernel_smooth c (a i)).comp hmap.contDiffOn
+    intro p _
+    exact ⟨⟨ht, mem_univ _⟩, mem_univ _⟩
+  obtain ⟨hi, hd⟩ := ao_compact_integral_deriv isOpen_univ
+    (ao_workSet_compact A i) (ao_workInput_cont A i hf) hF (mem_univ ξ)
+  have he : chartApprox c (a i) (A.cutoff i) t f =
+      fun z => ∫ y in K, w y • F (z, y) :=
+    funext (ao_chart_restrict A a i t f)
+  have hfd : fderiv ℝ (chartApprox c (a i) (A.cutoff i) t f) ξ =
+      ∫ y in K, w y • ao_partial F (ξ, y) := by
+    rw [he]
+    exact hd.fderiv
+  rw [hfd, ContinuousLinearMap.integral_apply hi]
+  have hzero (y : E n) : ao_partial F (ξ, y) (coordBasis n k) = 0 := by
+    have hp : (ξ, y) ∈ (univ : Set (E n)) ×ˢ univ := ⟨mem_univ _, mem_univ _⟩
+    have hO : IsOpen ((univ : Set (E n)) ×ˢ (univ : Set (E n))) :=
+      isOpen_univ.prod isOpen_univ
+    have hD : DifferentiableAt ℝ F (ξ, y) :=
+      ((contDiffOn_infty.mp hF 1).contDiffAt (hO.mem_nhds hp)).differentiableAt_one
+    have h := hD.hasFDerivAt.comp ξ (hasFDerivAt_prodMk_left (𝕜 := ℝ) ξ y)
+    have hfd : fderiv ℝ (fun z => chartKernel c (a i) t z y) ξ =
+        ao_partial F (ξ, y) := h.fderiv
+    rw [← hfd]
+    change fderiv ℝ (fun z => modelGaussian k (A.chart i).boundary ((a i).matrix y) t z y) ξ
+      (coordBasis n k) = 0
+    simp only [modelGaussian, if_pos hb]
+    exact reflectedGaussian_neumann hn k (a i).lower_pos (a i).lower_le_upper
+      ((a i).elliptic y) ((a i).normal_block hb y) ht hξ y
+  have hEq : (fun y => (w y • ao_partial F (ξ, y)) (coordBasis n k)) =
+      fun _ => (0 : ℝ) := by
+    funext y
+    rw [ContinuousLinearMap.smul_apply, hzero, smul_zero]
+  rw [hEq, integral_zero]
+
+/-- Pulling back a positive-time local integral is smooth on the chart target. -/
+private lemma ao_pulled_smooth (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) {f : Scalar n} (hf : ContinuousOn f (closure Ω))
+    {t : ℝ} (ht : 0 < t) :
+    ContDiffOn ℝ ∞ (pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f)
+      (A.chart i).target :=
+  (ao_chart_slice A a i hf ht).comp_contDiffOn (A.chart i).smooth_to
+
+/-- Outside the topological support a cutoff is identically zero locally. -/
+private lemma ao_cutoff_zero_near {χ : Scalar n} {x : E n}
+    (hx : x ∉ tsupport χ) : χ =ᶠ[𝓝 x] (fun _ => (0 : ℝ)) := by
+  have hclosed : IsClosed (tsupport χ) := isClosed_closure
+  filter_upwards [hclosed.isOpen_compl.mem_nhds hx] with y hy
+  by_contra hne
+  exact hy (subset_closure hne)
+
 /-- P05: the cutoff construction is smooth in the ambient variables at positive
 times, including on both sides of the physical boundary. -/
 theorem approxOp_joint_contDiff (hn : 0 < n)
@@ -216,7 +590,42 @@ theorem approxOp_joint_contDiff (hn : 0 < n)
     ContDiffOn ℝ ∞
       (fun q : ℝ × E n => approxOp A a q.1 f q.2)
       (Ioi 0 ×ˢ univ) := by
-  sorry
+  classical
+  let U : Set (ℝ × E n) := Ioi 0 ×ˢ univ
+  have hU : IsOpen U := isOpen_Ioi.prod isOpen_univ
+  unfold approxOp
+  apply ContDiffOn.sum
+  intro i _
+  let c := A.chart i
+  let χ := A.cutoff i
+  let J : ℝ × E n → ℝ := fun q => chartApprox c (a i) χ q.1 f (c.toChart q.2)
+  intro q hq
+  by_cases hx : q.2 ∈ c.target
+  · have hto : ContDiffAt ℝ ∞ c.toChart q.2 :=
+      c.smooth_to.contDiffAt (c.target_open.mem_nhds hx)
+    have hmap : ContDiffAt ℝ ∞ (fun p : ℝ × E n => (p.1, c.toChart p.2)) q :=
+      contDiff_fst.contDiffAt.prodMk (hto.comp q contDiff_snd.contDiffAt)
+    have hmem : (q.1, c.toChart q.2) ∈ U := ⟨hq.1, mem_univ _⟩
+    let L : ℝ × E n → ℝ := fun p => chartApprox c (a i) χ p.1 f p.2
+    have houter : ContDiffAt ℝ ∞ L (q.1, c.toChart q.2) :=
+      (ao_chart_smooth A a i hf).contDiffAt (hU.mem_nhds hmem)
+    have hj : ContDiffAt ℝ ∞ J q := by
+      change ContDiffAt ℝ ∞ (L ∘ (fun p : ℝ × E n => (p.1, c.toChart p.2))) q
+      exact ContDiffAt.comp (g := L) (f := fun p : ℝ × E n => (p.1, c.toChart p.2))
+        q houter hmap
+    have hc : ContDiffAt ℝ ∞ (fun p : ℝ × E n => χ p.2) q :=
+      ((A.cutoff_smooth i).comp contDiff_snd).contDiffAt
+    exact (hc.mul hj).contDiffWithinAt
+  · have hs : q.2 ∉ tsupport χ := fun h => hx (A.cutoff_support i h)
+    have he : (fun p : ℝ × E n => χ p.2 * J p) =ᶠ[𝓝 q]
+        (fun _ => (0 : ℝ)) := by
+      have hnear := (ao_cutoff_zero_near hs).comp_tendsto
+        (continuous_snd.tendsto q)
+      filter_upwards [hnear] with p hp
+      change χ p.2 = 0 at hp
+      change χ p.2 * J p = 0
+      rw [hp, zero_mul]
+    exact (contDiffAt_const.congr_of_eventuallyEq he).contDiffWithinAt
 
 /-- P05: the reflected kernels and normal-flat cutoffs give the exact homogeneous
 Neumann condition before the Volterra correction. -/
@@ -227,7 +636,86 @@ theorem approxOp_neumann (hn : 0 < n)
     {t : ℝ} (ht : 0 < t) {f : Scalar n}
     (hf : ContinuousOn f (closure Ω)) :
     NeumannBC Ω φ (approxOp A a t f) := by
-  sorry
+  classical
+  intro x hx
+  have hxcl : x ∈ closure Ω := frontier_subset_closure hx
+  have hu := uniqueDiffOn_closure hΩ x hxcl
+  let v := gradient φ x
+  let F (i : Fin A.count) : Scalar n := fun y =>
+    A.cutoff i y * pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f y
+  have hterm (i : Fin A.count) :
+      DifferentiableAt ℝ (F i) x ∧ fderiv ℝ (F i) x v = 0 := by
+    let c := A.chart i
+    let χ := A.cutoff i
+    let g := pulledChartApprox c (a i) χ t f
+    by_cases hs : x ∈ tsupport χ
+    · have hxt : x ∈ c.target := A.cutoff_support i hs
+      have hb : c.boundary = true := by
+        by_cases hb : c.boundary = true
+        · exact hb
+        · have hb' : c.boundary = false := by cases h : c.boundary <;> simp_all
+          have hxΩ := A.interior_support i hb' hs
+          have hnot : x ∉ interior Ω := hx.2
+          exact (hnot (by rwa [hΩ.isOpen.interior_eq])).elim
+      let z := c.toChart x
+      have hz : z ∈ coordBox n c.radius := c.maps_to hxt
+      have hzx : c.ofChart z = x := c.right_inv x hxt
+      have hzk : z k = 0 := (c.boundary_frontier hb z hz).mp (by rw [hzx]; exact hx)
+      have hg := ao_pulled_smooth A a i hf ht
+      have hgd : DifferentiableAt ℝ g x :=
+        ((contDiffOn_infty.mp hg 1).contDiffAt
+          (c.target_open.mem_nhds hxt)).differentiableAt_one
+      have hχd : DifferentiableAt ℝ χ x := (A.cutoff_smooth i).differentiable (by simp) x
+      have hχ0 : fderiv ℝ χ x v = 0 := by
+        have h := A.cutoff_neumann i x hx
+        rw [fderivWithin_eq_fderiv hu hχd] at h
+        exact h
+      have hQ : IsOpen (coordBox n c.radius) := by
+        have he : coordBox n c.radius = ⋂ j : Fin n, {y : E n | |y j| < c.radius} := by
+          ext y
+          simp [coordBox]
+        rw [he]
+        exact isOpen_iInter_of_finite fun j =>
+          isOpen_lt (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) j).abs continuous_const
+      have he : (fun y => g (c.ofChart y)) =ᶠ[𝓝 z]
+          chartApprox c (a i) χ t f := by
+        filter_upwards [hQ.mem_nhds hz] with y hy
+        change chartApprox c (a i) χ t f (c.toChart (c.ofChart y)) =
+          chartApprox c (a i) χ t f y
+        rw [c.left_inv y hy]
+      have hnormal := normal_derivative_chart_pullback hΩ c hb
+        (contDiffOn_infty.mp hg 1) hz hzk
+      rw [hzx, he.fderiv_eq, ao_chart_neumann hn A a i hb hf ht hzk, neg_zero] at hnormal
+      have hg0 : fderiv ℝ g x v = 0 := by
+        by_cases hv : v = 0
+        · rw [hv, map_zero]
+        · have hscale : ‖v‖ • outwardNormal φ x = v := by
+            change ‖v‖ • (‖v‖⁻¹ • v) = v
+            rw [smul_smul, mul_inv_cancel₀ ((norm_pos_iff.mpr hv).ne'), one_smul]
+          rw [← hscale, map_smul, hnormal, smul_zero]
+      have hd := hχd.hasFDerivAt.mul hgd.hasFDerivAt
+      refine ⟨hd.differentiableAt, ?_⟩
+      change fderiv ℝ (fun y => χ y * g y) x v = 0
+      have hfd : fderiv ℝ (fun y => χ y * g y) x =
+          χ x • fderiv ℝ g x + g x • fderiv ℝ χ x := hd.fderiv
+      rw [hfd]
+      simp only [ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply,
+        hg0, hχ0, smul_zero, add_zero]
+    · have he : F i =ᶠ[𝓝 x] (fun _ => (0 : ℝ)) := by
+        filter_upwards [ao_cutoff_zero_near hs] with y hy
+        change χ y * g y = 0
+        change χ y = 0 at hy
+        rw [hy, zero_mul]
+      have hd : HasFDerivAt (F i) (0 : E n →L[ℝ] ℝ) x :=
+        (hasFDerivAt_const (0 : ℝ) x).congr_of_eventuallyEq he
+      exact ⟨hd.differentiableAt, by rw [hd.fderiv]; rfl⟩
+  have hd : HasFDerivAt (approxOp A a t f)
+      (∑ i : Fin A.count, fderiv ℝ (F i) x) x :=
+    HasFDerivAt.fun_sum fun i _ => (hterm i).1.hasFDerivAt
+  rw [fderivWithin_eq_fderiv hu hd.differentiableAt, hd.fderiv]
+  change (∑ i : Fin A.count, fderiv ℝ (F i) x) v = 0
+  simp only [ContinuousLinearMap.sum_apply]
+  exact Finset.sum_eq_zero (fun i _ => (hterm i).2)
 
 /-- P05: strong initial convergence for each continuous input. This is not
 operator-norm convergence to the identity. -/
