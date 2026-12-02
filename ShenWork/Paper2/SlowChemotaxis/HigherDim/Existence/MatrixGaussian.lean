@@ -2,6 +2,10 @@ import ShenWork.Paper2.SlowChemotaxis.HigherDim.Existence.Base
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
+import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
+import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
+import Mathlib.MeasureTheory.Integral.Pi
+import Mathlib.MeasureTheory.Measure.Haar.NormedSpace
 
 /-!
 # Matrix Gaussians
@@ -150,6 +154,64 @@ theorem matrixGaussian_joint_contDiff {n : ℕ} :
     (hQ.neg.div h4t.contDiffAt hden).exp
   exact ((hpT.mul hpD).mul he).contDiffWithinAt
 
+/-- The ellipticity inequality is precisely the positive-definite matrix criterion
+on the underlying coordinate vectors. -/
+private theorem mg_posDef {n : ℕ} {lam Λ : ℝ} {A : KernelMatrix n}
+    (hlam : 0 < lam) (hA : MatrixElliptic lam Λ A) : A.PosDef := by
+  apply Matrix.PosDef.of_dotProduct_mulVec_pos
+  · rw [Matrix.IsHermitian]
+    ext i j
+    have hij := congrArg (fun M : KernelMatrix n => M i j) hA.1
+    simpa only [Matrix.conjTranspose_apply, Matrix.transpose_apply, star_trivial] using hij
+  · intro x hx
+    let z : E n := WithLp.toLp 2 x
+    have hz : z ≠ 0 := by
+      intro he
+      apply hx
+      funext i
+      have hi := congrArg (fun w : E n => w i) he
+      change x i = 0 at hi
+      exact hi
+    have hp : 0 < matrixQuadratic A z :=
+      lt_of_lt_of_le (mul_pos hlam (pow_pos (norm_pos_iff.mpr hz) 2)) (hA.2 z).1
+    simpa only [matrixQuadratic, z, PiLp.toLp_apply, dotProduct, Matrix.mulVec,
+      star_trivial, Finset.mul_sum, mul_assoc] using hp
+
+/-- The quadratic form in Euclidean coordinates is diagonal in an orthonormal
+eigenbasis of a Hermitian real matrix. -/
+private theorem mg_quadratic_eigenbasis {n : ℕ} {B : KernelMatrix n}
+    (hB : B.IsHermitian) (z : E n) :
+    matrixQuadratic B z =
+      ∑ i, hB.eigenvalues i * (hB.eigenvectorBasis.repr z i) ^ 2 := by
+  let b := hB.eigenvectorBasis
+  let d := hB.eigenvalues
+  let L : E n →ₗ[ℝ] E n := Matrix.toEuclideanLin B
+  have hL (j : Fin n) : L (b j) = d j • b j := by
+    apply PiLp.ext
+    intro i
+    exact congrFun (hB.mulVec_eigenvectorBasis j) i
+  have hLz : L z = ∑ i, (b.repr z i * d i) • b i := by
+    calc
+      L z = L (∑ i, b.repr z i • b i) := congrArg L (b.sum_repr z).symm
+      _ = _ := by simp only [map_sum, map_smul, hL, smul_smul]
+  calc
+    matrixQuadratic B z = inner ℝ z (L z) := by
+      rw [matrixQuadratic, PiLp.inner_apply]
+      apply Finset.sum_congr rfl
+      intro i hi
+      simp only [Real.inner_apply, L, Matrix.toEuclideanLin_apply, PiLp.toLp_apply,
+        Matrix.mulVec, dotProduct, Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro j hj
+      ring
+    _ = _ := by
+      rw [hLz, inner_sum]
+      apply Finset.sum_congr rfl
+      intro i hi
+      rw [real_inner_smul_right, real_inner_comm (b i) z, ← b.repr_apply_apply]
+      change b.repr z i * d i * b.repr z i = d i * (b.repr z i) ^ 2
+      ring
+
 /-- P01: normalization of the matrix Gaussian with respect to Euclidean volume. -/
 theorem matrixGaussian_mass {n : ℕ} (hn : 0 < n)
     {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ)
@@ -157,7 +219,75 @@ theorem matrixGaussian_mass {n : ℕ} (hn : 0 < n)
     {t : ℝ} (ht : 0 < t) :
     Integrable (matrixGaussian A t) ∧
       (∫ z : E n, matrixGaussian A t z) = 1 := by
-  sorry
+  let B : KernelMatrix n := A⁻¹
+  have hpB : B.PosDef := (mg_posDef hlam hA).inv
+  let b := hpB.isHermitian.eigenvectorBasis
+  let d := hpB.isHermitian.eigenvalues
+  have hd (i : Fin n) : 0 < d i := hpB.eigenvalues_pos i
+  have hdet : 0 < Matrix.det A := matrixElliptic_det_pos hlam hlamΛ hA
+  have hprod : (∏ i, d i) = (Matrix.det A)⁻¹ := by
+    calc
+      (∏ i, d i) = Matrix.det B := by
+        exact hpB.isHermitian.det_eq_prod_eigenvalues.symm
+      _ = _ := by simp only [B, Matrix.det_nonsing_inv, Ring.inverse_eq_inv]
+  let F : (Fin n → ℝ) → ℝ := fun y =>
+    ∏ i, Real.exp (-(d i / (4 * t)) * (y i) ^ 2)
+  let G : E n → ℝ := fun y => F (WithLp.ofLp y)
+  have hpoint (z : E n) :
+      Real.exp (-matrixQuadratic B z / (4 * t)) = G (b.repr z) := by
+    rw [mg_quadratic_eigenbasis hpB.isHermitian]
+    change Real.exp (-(∑ i, d i * (b.repr z i) ^ 2) / (4 * t)) =
+      ∏ i, Real.exp (-(d i / (4 * t)) * (b.repr z i) ^ 2)
+    rw [← Real.exp_sum]
+    congr 1
+    rw [div_eq_mul_inv, ← Finset.sum_neg_distrib, Finset.sum_mul]
+    apply Finset.sum_congr rfl
+    intro i hi
+    ring
+  have hint :
+      (∫ z : E n, Real.exp (-matrixQuadratic B z / (4 * t))) =
+        ∏ i, Real.sqrt (Real.pi / (d i / (4 * t))) := by
+    calc
+      _ = ∫ z : E n, G (b.repr z) := integral_congr_ae (ae_of_all _ hpoint)
+      _ = ∫ y : E n, G y :=
+        b.measurePreserving_measurableEquiv.integral_comp' G
+      _ = ∫ y : Fin n → ℝ, F y :=
+        (EuclideanSpace.volume_preserving_symm_measurableEquiv_toLp (Fin n)).integral_comp' F
+      _ = _ := by
+        unfold F
+        rw [integral_fintype_prod_volume_eq_prod
+          (ι := Fin n) (E := fun _ => ℝ)
+          (fun i x => Real.exp (-(d i / (4 * t)) * x ^ 2))]
+        apply Finset.prod_congr rfl
+        intro i hi
+        exact integral_gaussian (d i / (4 * t))
+  let D : ℝ := 4 * Real.pi * t
+  have hD : 0 < D := by dsimp [D]; positivity
+  have hratio (i : Fin n) : Real.pi / (d i / (4 * t)) = D / d i := by
+    dsimp [D]
+    field_simp [(hd i).ne', ht.ne']
+    <;> ring
+  have hint' :
+      (∫ z : E n, Real.exp (-matrixQuadratic B z / (4 * t))) =
+        D ^ ((n : ℝ) / 2) * (Matrix.det A) ^ (1 / 2 : ℝ) := by
+    rw [hint]
+    simp_rw [hratio, Real.sqrt_eq_rpow]
+    rw [Real.finsetProd_rpow _ _ (fun i _ => (div_pos hD (hd i)).le),
+      Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+      hprod, div_inv_eq_mul, Real.mul_rpow (pow_nonneg hD.le _) hdet.le]
+    have he : (n : ℝ) * (1 / 2 : ℝ) = (n : ℝ) / 2 := by ring
+    rw [← Real.rpow_natCast_mul hD.le, he]
+  have hmass : (∫ z : E n, matrixGaussian A t z) = 1 := by
+    change (∫ z : E n, D ^ (-(n : ℝ) / 2) *
+      (Matrix.det A) ^ (-(1 : ℝ) / 2) *
+        Real.exp (-matrixQuadratic B z / (4 * t))) = 1
+    rw [integral_const_mul, hint']
+    have h₁ : -(n : ℝ) / 2 = -((n : ℝ) / 2) := by ring
+    have h₂ : -(1 : ℝ) / 2 = -(1 / 2 : ℝ) := by ring
+    rw [h₁, h₂, Real.rpow_neg hD.le, Real.rpow_neg hdet.le]
+    field_simp [(Real.rpow_pos_of_pos hD ((n : ℝ) / 2)).ne',
+      (Real.rpow_pos_of_pos hdet (1 / 2 : ℝ)).ne']
+  exact ⟨Integrable.of_integral_ne_zero (by rw [hmass]; norm_num), hmass⟩
 
 /-- P01: the Gaussian solves the frozen constant-coefficient heat equation. -/
 theorem matrixGaussian_heat_equation {n : ℕ} (hn : 0 < n)
@@ -169,7 +299,157 @@ theorem matrixGaussian_heat_equation {n : ℕ} (hn : 0 < n)
         fderiv ℝ (fderiv ℝ (matrixGaussian A t)) z
           (EuclideanSpace.single i (1 : ℝ))
           (EuclideanSpace.single j (1 : ℝ)) := by
-  sorry
+  let B : KernelMatrix n := A⁻¹
+  let g : E n → ℝ := matrixGaussian A t
+  let P : Fin n → E n →L[ℝ] ℝ := fun i => EuclideanSpace.proj (𝕜 := ℝ) i
+  let R : Fin n → E n →L[ℝ] ℝ := fun i => ∑ j, B i j • P j
+  let e : Fin n → E n := fun i => EuclideanSpace.single i (1 : ℝ)
+  let K : ℝ := (4 * Real.pi * t) ^ (-(n : ℝ) / 2) *
+    (Matrix.det A) ^ (-(1 : ℝ) / 2)
+  let a : ℝ := -(4 * t)⁻¹
+  let c : ℝ := -(2 * t)⁻¹
+  have ht0 : t ≠ 0 := ht.ne'
+  have hB : B.transpose = B := by
+    dsimp [B]
+    rw [Matrix.transpose_nonsing_inv, hA.1]
+  have hsym (i j : Fin n) : B i j = B j i :=
+    congrArg (fun M : KernelMatrix n => M j i) hB
+  have hAB : A * B = 1 :=
+    Matrix.mul_nonsing_inv A (isUnit_iff_ne_zero.mpr
+      (matrixElliptic_det_pos hlam hlamΛ hA).ne')
+  have hR (i : Fin n) (y : E n) : R i y = ∑ j, B i j * y j := by
+    simp only [R, P, ContinuousLinearMap.sum_apply, ContinuousLinearMap.smul_apply,
+      smul_eq_mul, EuclideanSpace.coe_proj]
+  have hQ (y : E n) : matrixQuadratic B y = ∑ i, y i * R i y := by
+    simp only [matrixQuadratic, hR, Finset.mul_sum, mul_assoc]
+  have he (i j : Fin n) : P j (e i) = if j = i then 1 else 0 := by
+    simp [P, e, PiLp.single_apply]
+  have hRe (i j : Fin n) : R j (e i) = B j i := by
+    simp [hR, e, PiLp.single_apply, mul_ite]
+  have hq (y : E n) : HasFDerivAt (matrixQuadratic B)
+      (∑ i, (y i • R i + (R i y) • P i)) y := by
+    rw [funext hQ]
+    exact HasFDerivAt.fun_sum fun i _ => (P i).hasFDerivAt.mul (R i).hasFDerivAt
+  have hqe (y : E n) (i : Fin n) :
+      (∑ j, (y j • R j + (R j y) • P j)) (e i) = 2 * R i y := by
+    simp only [ContinuousLinearMap.sum_apply, ContinuousLinearMap.add_apply,
+      ContinuousLinearMap.smul_apply, smul_eq_mul, hRe, he, Finset.sum_add_distrib]
+    have hleft : (∑ j, y j * B j i) = R i y := by
+      rw [hR]
+      apply Finset.sum_congr rfl
+      intro j hj
+      rw [hsym j i, mul_comm]
+    rw [hleft]
+    simp [mul_ite] <;> ring
+  have hgform : g = fun y => K * Real.exp (a * matrixQuadratic B y) := by
+    funext y
+    change K * Real.exp (-matrixQuadratic B y / (4 * t)) =
+      K * Real.exp (a * matrixQuadratic B y)
+    have heq : -matrixQuadratic B y / (4 * t) = a * matrixQuadratic B y := by
+      dsimp only [a]
+      rw [div_eq_mul_inv]
+      ring
+    rw [heq]
+  have hgD (y : E n) : HasFDerivAt g
+      (K • (Real.exp (a * matrixQuadratic B y) •
+        (a • (∑ i, (y i • R i + (R i y) • P i))))) y := by
+    rw [hgform]
+    exact (((hq y).const_mul a).exp).const_mul K
+  have hca : 2 * a = c := by
+    dsimp [a, c]
+    field_simp [ht0] <;> ring
+  have hg1 (y : E n) (i : Fin n) : fderiv ℝ g y (e i) = c * R i y * g y := by
+    rw [(hgD y).fderiv]
+    simp only [ContinuousLinearMap.smul_apply, smul_eq_mul, hqe]
+    rw [hgform]
+    calc
+      _ = (2 * a) * R i y * (K * Real.exp (a * matrixQuadratic B y)) := by ring
+      _ = _ := by rw [hca]
+  have hgs : ContDiff ℝ 2 g := by
+    rw [hgform]
+    have hqs : ContDiff ℝ 2 (matrixQuadratic B) := by
+      rw [funext hQ]
+      apply ContDiff.sum
+      intro i hi
+      exact (P i).contDiff.mul (R i).contDiff
+    exact contDiff_const.mul ((contDiff_const.mul hqs).exp)
+  have hgd : DifferentiableAt ℝ (fderiv ℝ g) z := by
+    have hs : ContDiff ℝ 1 (fderiv ℝ g) := hgs.fderiv_right (by norm_num)
+    exact hs.contDiffAt.differentiableAt (by norm_num)
+  have hhess (i j : Fin n) : fderiv ℝ (fderiv ℝ g) z (e i) (e j) =
+      c * B j i * g z + c ^ 2 * R i z * R j z * g z := by
+    let L : (E n →L[ℝ] ℝ) →L[ℝ] ℝ := ContinuousLinearMap.apply ℝ ℝ (e j)
+    have h1 := L.hasFDerivAt.comp z hgd.hasFDerivAt
+    have heq : (fun y => L (fderiv ℝ g y)) = (fun y => c * R j y * g y) :=
+      funext fun y => hg1 y j
+    change HasFDerivAt (fun y => L (fderiv ℝ g y))
+      (L.comp (fderiv ℝ (fderiv ℝ g) z)) z at h1
+    rw [heq] at h1
+    have h2 := (((R j).hasFDerivAt (x := z)).const_mul c).mul
+      (hgD z).differentiableAt.hasFDerivAt
+    have hCLM := h1.fderiv.symm.trans h2.fderiv
+    have hap := congrArg (fun M : E n →L[ℝ] ℝ => M (e i)) hCLM
+    change fderiv ℝ (fderiv ℝ g) z (e i) (e j) =
+      ((c * R j z) • fderiv ℝ g z + g z • (c • R j)) (e i) at hap
+    rw [hap]
+    simp only [ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply,
+      smul_eq_mul, hg1, hRe]
+    ring
+  have hv : A.mulVec (fun j => R j z) = fun i => z i := by
+    have hr : (fun j => R j z) = B.mulVec (fun j => z j) := by
+      funext j
+      exact hR j z
+    rw [hr, Matrix.mulVec_mulVec, hAB, Matrix.one_mulVec]
+  have htrace : (∑ i, ∑ j, A i j * B j i) = (n : ℝ) := by
+    change (∑ i, (A * B) i i) = _
+    rw [hAB]
+    simp
+  have hcontract : (∑ i, ∑ j, A i j * R i z * R j z) = matrixQuadratic B z := by
+    calc
+      _ = ∑ i, R i z * (A.mulVec (fun j => R j z)) i := by
+        apply Finset.sum_congr rfl
+        intro i hi
+        simp only [Matrix.mulVec, dotProduct, Finset.mul_sum]
+        apply Finset.sum_congr rfl
+        intro j hj
+        ring
+      _ = _ := by
+        rw [hv, hQ]
+        apply Finset.sum_congr rfl
+        intro i hi
+        simp only
+        ring
+  have hsp : (∑ i, ∑ j, A i j * fderiv ℝ (fderiv ℝ g) z (e i) (e j)) =
+      g z * (c * (n : ℝ) + c ^ 2 * matrixQuadratic B z) := by
+    simp only [hhess]
+    calc
+      _ = ∑ i, ∑ j, ((g z * c) * (A i j * B j i) +
+          (g z * c ^ 2) * (A i j * R i z * R j z)) := by
+        apply Finset.sum_congr rfl
+        intro i hi
+        apply Finset.sum_congr rfl
+        intro j hj
+        ring
+      _ = _ := by
+        simp only [Finset.sum_add_distrib, ← Finset.mul_sum, htrace, hcontract]
+        ring
+  let p : ℝ := -(n : ℝ) / 2
+  let D : ℝ := (Matrix.det A) ^ (-(1 : ℝ) / 2)
+  have hbase : 0 < 4 * Real.pi * t := by positivity
+  have hbaseD : HasDerivAt (fun s : ℝ => 4 * Real.pi * s) (4 * Real.pi) t := by
+    simpa only [mul_one] using (hasDerivAt_id' t).const_mul (4 * Real.pi)
+  have hpD := hbaseD.rpow_const (p := p) (Or.inl hbase.ne')
+  have htD : HasDerivAt (fun s : ℝ => 4 * s) 4 t := by
+    simpa only [mul_one] using (hasDerivAt_id' t).const_mul 4
+  have hE := ((hasDerivAt_const t (-matrixQuadratic B z)).fun_div htD
+    (by positivity : 4 * t ≠ 0)).exp
+  have htime := ((hpD.mul_const D).mul hE).deriv
+  change deriv (fun s : ℝ => matrixGaussian A s z) t = _ at htime
+  change deriv (fun s : ℝ => matrixGaussian A s z) t =
+    ∑ i, ∑ j, A i j * fderiv ℝ (fderiv ℝ g) z (e i) (e j)
+  rw [hsp, htime, Real.rpow_sub_one hbase.ne']
+  dsimp [g, c, p, D, matrixGaussian, B]
+  field_simp [ht0, Real.pi_ne_zero] <;> ring
 
 /-- P01: uniform Gaussian majorants for the required derivatives and their first
 derivatives with respect to the matrix parameter. -/
