@@ -2,6 +2,7 @@ import ShenWork.Paper2.SlowChemotaxis.HigherDim.Existence.HeatEstimates
 import ShenWork.PDE.RestartedMildSmoothing
 import ShenWork.Paper1.WholeLineWeightedRegularityVolterra
 import Mathlib.Analysis.Calculus.Deriv.Slope
+import Mathlib.Analysis.Convex.Integral
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
@@ -252,6 +253,345 @@ private lemma dh_gradient_bound (hΩ : IsSmoothBoundedDomain Ω φ)
     fun x hx => le_on_closure hlocal hcont continuousOn_const hx
   exact dh_sup_le hK hclosed
 
+/-- The product space for the value and continuous first derivative trace. -/
+private abbrev dh_FirstPair (Ω : Set (E n)) :=
+  KFun Ω × BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ)
+
+/-- A graph element consists of a classical Neumann function and its first jet. -/
+private def dh_firstGraph (Ω : Set (E n)) (φ : E n → ℝ) : Set (dh_FirstPair Ω) :=
+  {p | C1Regular Ω (ambient Ω p.1) ∧
+    NeumannBC Ω φ (ambient Ω p.1) ∧
+    ∀ x : ↥(closure Ω), p.2 x = dWithin Ω (ambient Ω p.1) x}
+
+/-- Package a continuous bounded first derivative on the closure. -/
+private def dh_firstPair (hΩ : IsSmoothBoundedDomain Ω φ) (f : KFun Ω)
+    (hf : C1Regular Ω (ambient Ω f)) : dh_FirstPair Ω := by
+  refine (f, { toFun := fun x => dWithin Ω (ambient Ω f) x
+               continuous_toFun := ?_
+               map_bounded' := ?_ })
+  · exact continuousOn_iff_continuous_restrict.mp
+      (hf.1.continuousOn_fderivWithin (uniqueDiffOn_closure hΩ) le_rfl)
+  · refine ⟨2 * supNorm Ω (dWithin Ω (ambient Ω f)), ?_⟩
+    intro x y
+    calc
+      dist _ _ ≤ ‖dWithin Ω (ambient Ω f) x‖ +
+          ‖dWithin Ω (ambient Ω f) y‖ := dist_le_norm_add_norm _ _
+      _ ≤ _ := by
+        linarith only [dh_norm_le_sup hf.2.2 x.property,
+          dh_norm_le_sup hf.2.2 y.property]
+
+/-- The canonical jet pair belongs to the graph when the boundary condition holds. -/
+private lemma dh_firstPair_mem (hΩ : IsSmoothBoundedDomain Ω φ) {f : KFun Ω}
+    (hf : C1Regular Ω (ambient Ω f)) (hb : NeumannBC Ω φ (ambient Ω f)) :
+    dh_firstPair hΩ f hf ∈ dh_firstGraph Ω φ :=
+  ⟨hf, hb, fun _ => rfl⟩
+
+/-- Each concrete supremum is nonnegative, including for a nonclassical input. -/
+private lemma dh_first_sup_nonneg {Y : Type*} [NormedAddCommGroup Y] (f : E n → Y) :
+    0 ≤ supNorm Ω f := by
+  unfold supNorm normValues
+  exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
+
+/-- The graph is preserved by addition. -/
+private lemma dh_firstGraph_add (hΩ : IsSmoothBoundedDomain Ω φ)
+    {p q : dh_FirstPair Ω} (hp : p ∈ dh_firstGraph Ω φ)
+    (hq : q ∈ dh_firstGraph Ω φ) : p + q ∈ dh_firstGraph Ω φ := by
+  have he : ambient Ω (p.1 + q.1) = ambient Ω p.1 + ambient Ω q.1 := by
+    classical
+    funext x
+    by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+  have hc : ContDiffOn ℝ 1 (ambient Ω (p.1 + q.1)) (closure Ω) := by
+    rw [he]
+    exact hp.1.1.add hq.1.1
+  have hd (x : E n) (hx : x ∈ closure Ω) :
+      dWithin Ω (ambient Ω (p.1 + q.1)) x =
+        dWithin Ω (ambient Ω p.1) x + dWithin Ω (ambient Ω q.1) x := by
+    change fderivWithin ℝ (ambient Ω (p.1 + q.1)) (closure Ω) x = _
+    rw [he]
+    exact fderivWithin_add (uniqueDiffOn_closure hΩ x hx)
+      (hp.1.1.differentiableOn (by norm_num) x hx)
+      (hq.1.1.differentiableOn (by norm_num) x hx)
+  refine ⟨c1Regular_of_contDiffOn hΩ hc, ?_, ?_⟩
+  · intro x hx
+    change dWithin Ω (ambient Ω (p.1 + q.1)) x (gradient φ x) = 0
+    rw [hd x (frontier_subset_closure hx), ContinuousLinearMap.add_apply]
+    have hp0 := hp.2.1 x hx
+    have hq0 := hq.2.1 x hx
+    change dWithin Ω (ambient Ω p.1) x (gradient φ x) = 0 at hp0
+    change dWithin Ω (ambient Ω q.1) x (gradient φ x) = 0 at hq0
+    rw [hp0, hq0, add_zero]
+  · intro x
+    change p.2 x + q.2 x = dWithin Ω (ambient Ω (p.1 + q.1)) x
+    rw [hp.2.2 x, hq.2.2 x, hd x x.property]
+
+/-- The graph is preserved by arbitrary real scalar multiplication. -/
+private lemma dh_firstGraph_smul (hΩ : IsSmoothBoundedDomain Ω φ)
+    (c : ℝ) {p : dh_FirstPair Ω} (hp : p ∈ dh_firstGraph Ω φ) :
+    c • p ∈ dh_firstGraph Ω φ := by
+  have he : ambient Ω (c • p.1) = c • ambient Ω p.1 := by
+    classical
+    funext x
+    by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+  have hc : ContDiffOn ℝ 1 (ambient Ω (c • p.1)) (closure Ω) := by
+    rw [he]
+    exact contDiffOn_const.smul hp.1.1
+  have hd (x : E n) (hx : x ∈ closure Ω) :
+      dWithin Ω (ambient Ω (c • p.1)) x = c • dWithin Ω (ambient Ω p.1) x := by
+    change fderivWithin ℝ (ambient Ω (c • p.1)) (closure Ω) x = _
+    rw [he]
+    exact fderivWithin_const_smul (uniqueDiffOn_closure hΩ x hx)
+      (hp.1.1.differentiableOn (by norm_num) x hx) c
+  refine ⟨c1Regular_of_contDiffOn hΩ hc, ?_, ?_⟩
+  · intro x hx
+    change dWithin Ω (ambient Ω (c • p.1)) x (gradient φ x) = 0
+    rw [hd x (frontier_subset_closure hx), ContinuousLinearMap.smul_apply]
+    have hp0 := hp.2.1 x hx
+    change dWithin Ω (ambient Ω p.1) x (gradient φ x) = 0 at hp0
+    rw [hp0, smul_zero]
+  · intro x
+    change c • p.2 x = dWithin Ω (ambient Ω (c • p.1)) x
+    rw [hp.2.2 x, hd x x.property]
+
+/-- The jet graph is convex, since both operations preserve the graph. -/
+private lemma dh_firstGraph_convex (hΩ : IsSmoothBoundedDomain Ω φ) :
+    Convex ℝ (dh_firstGraph Ω φ) := by
+  intro p hp q hq c d _ _ _
+  exact dh_firstGraph_add hΩ
+    (dh_firstGraph_smul hΩ c hp) (dh_firstGraph_smul hΩ d hq)
+
+/-- The concrete first-jet distance is equivalent to the product distance. -/
+private lemma dh_firstGraph_dist (hΩ : IsSmoothBoundedDomain Ω φ)
+    {p q : dh_FirstPair Ω} (hp : p ∈ dh_firstGraph Ω φ)
+    (hq : q ∈ dh_firstGraph Ω φ) :
+    c1Norm Ω (ambient Ω (p.1 - q.1)) ≤ 2 * dist p q ∧
+      dist p q ≤ c1Norm Ω (ambient Ω (p.1 - q.1)) := by
+  have he : ambient Ω (p.1 - q.1) = ambient Ω p.1 - ambient Ω q.1 := by
+    classical
+    funext x
+    by_cases hx : x ∈ closure Ω <;> simp [ambient, hx]
+  have hc : ContDiffOn ℝ 1 (ambient Ω (p.1 - q.1)) (closure Ω) := by
+    rw [he]
+    exact hp.1.1.sub hq.1.1
+  have hd (x : ↥(closure Ω)) :
+      (p.2 - q.2) x = dWithin Ω (ambient Ω (p.1 - q.1)) x := by
+    change p.2 x - q.2 x = fderivWithin ℝ (ambient Ω (p.1 - q.1)) (closure Ω) x
+    rw [hp.2.2 x, hq.2.2 x, he]
+    exact (fderivWithin_sub (uniqueDiffOn_closure hΩ x x.property)
+      (hp.1.1.differentiableOn (by norm_num) x x.property)
+      (hq.1.1.differentiableOn (by norm_num) x x.property)).symm
+  have hsup : supNorm Ω (dWithin Ω (ambient Ω (p.1 - q.1))) = ‖p.2 - q.2‖ := by
+    apply le_antisymm
+    · apply dh_sup_le (norm_nonneg _)
+      intro x hx
+      rw [← hd (⟨x, hx⟩ : ↥(closure Ω))]
+      exact BoundedContinuousFunction.norm_coe_le_norm _ _
+    · apply (BoundedContinuousFunction.norm_le (dh_first_sup_nonneg _)).2
+      intro x
+      rw [hd x]
+      exact dh_norm_le_sup (c1Regular_of_contDiffOn hΩ hc).2.2 x.property
+  rw [c1Norm, (supNorm_ambient Ω (p.1 - q.1)).2, hsup, dist_eq_norm, Prod.norm_def]
+  change ‖p.1 - q.1‖ + ‖p.2 - q.2‖ ≤
+      2 * max ‖p.1 - q.1‖ ‖p.2 - q.2‖ ∧
+    max ‖p.1 - q.1‖ ‖p.2 - q.2‖ ≤ ‖p.1 - q.1‖ + ‖p.2 - q.2‖
+  constructor
+  · linarith only [le_max_left ‖p.1 - q.1‖ ‖p.2 - q.2‖,
+      le_max_right ‖p.1 - q.1‖ ‖p.2 - q.2‖]
+  · exact max_le (le_add_of_nonneg_right (norm_nonneg _))
+      (le_add_of_nonneg_left (norm_nonneg _))
+
+set_option maxHeartbeats 1000000 in
+-- The explicit metric argument uses several instances on the product jet space.
+set_option synthInstance.maxHeartbeats 200000 in
+-- Allow synthesis of the nested bounded-continuous-function metric structures.
+/-- Completeness of the first-jet norm and closure of the boundary condition
+make the graph a closed subset of the product Banach space. -/
+private lemma dh_firstGraph_closed (hΩ : IsSmoothBoundedDomain Ω φ) :
+    IsClosed (dh_firstGraph Ω φ) := by
+  apply isClosed_of_closure_subset
+  intro p hp
+  obtain ⟨u, hu, hlim⟩ := mem_closure_iff_seq_limit.mp hp
+  let f : ℕ → KFun Ω := fun j => (u j).1
+  have hf (j : ℕ) : C1Regular Ω (ambient Ω (f j)) := (hu j).1
+  have hC : CauchyFor (fun v w => c1Norm Ω (ambient Ω (v - w))) f := by
+    intro ε hε
+    obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp hlim (ε / 4) (by positivity)
+    refine ⟨N, ?_⟩
+    intro i hi j hj
+    have htri := dist_triangle (u i) p (u j)
+    rw [dist_comm p (u j)] at htri
+    have hb := (dh_firstGraph_dist hΩ (hu i) (hu j)).1
+    change c1Norm Ω (ambient Ω (f i - f j)) ≤ 2 * dist (u i) (u j) at hb
+    linarith only [hb, htri, hN i hi, hN j hj]
+  obtain ⟨g, hg, hconv⟩ := c1_complete hΩ hf hC
+  have hbc := neumann_closed_c1 hΩ hf hg (fun j => (hu j).2.1) hconv
+  let q := dh_firstPair hΩ g hg
+  have hq : q ∈ dh_firstGraph Ω φ := dh_firstPair_mem hΩ hg hbc
+  have hlim' : Tendsto u atTop (𝓝 q) := by
+    apply Metric.tendsto_atTop.mpr
+    intro ε hε
+    obtain ⟨N, hN⟩ := hconv ε hε
+    refine ⟨N, ?_⟩
+    intro j hj
+    exact (dh_firstGraph_dist hΩ (hu j) hq).2.trans_lt (hN j hj)
+  have hpq : p = q := by
+    apply eq_of_forall_dist_le
+    intro ε hε
+    obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp hlim (ε / 2) (by positivity)
+    obtain ⟨M, hM⟩ := Metric.tendsto_atTop.mp hlim' (ε / 2) (by positivity)
+    have hNp := hN (max N M) (le_max_left N M)
+    have hMq := hM (max N M) (le_max_right N M)
+    have htri := dist_triangle p (u (max N M)) q
+    rw [dist_comm p (u (max N M))] at htri
+    linarith only [htri, hNp, hMq]
+  rw [hpq]
+  exact hq
+
+/-- The heat family lifted to value and first derivative traces. -/
+private def dh_heatPair (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    (r : ℝ) (f : KFun Ω) : dh_FirstPair Ω :=
+  if hr : 0 < r then
+    dh_firstPair hΩ (H.op r f) (c2_controls_c1 hΩ ((H.spec.classical f).1 r hr)).1
+  else 0
+
+/-- At positive lag the lifted heat family takes values in the closed graph. -/
+private lemma dh_heatPair_mem (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {r : ℝ} (hr : 0 < r) (f : KFun Ω) :
+    dh_heatPair hΩ H r f ∈ dh_firstGraph Ω φ := by
+  simp only [dh_heatPair, dif_pos hr]
+  exact dh_firstPair_mem hΩ _ (H.spec.neumann r hr f)
+
+/-- The first component is the original heat output. -/
+private lemma dh_heatPair_fst (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {r : ℝ} (hr : 0 < r) (f : KFun Ω) :
+    (dh_heatPair hΩ H r f).1 = H.op r f := by
+  simp only [dh_heatPair, dif_pos hr]
+  rfl
+
+/-- On the graph equality of the values implies equality of both components. -/
+private lemma dh_firstGraph_eq (hΩ : IsSmoothBoundedDomain Ω φ)
+    {p q : dh_FirstPair Ω} (hp : p ∈ dh_firstGraph Ω φ)
+    (hq : q ∈ dh_firstGraph Ω φ) (he : p.1 = q.1) : p = q := by
+  apply Prod.ext he
+  apply BoundedContinuousFunction.ext
+  intro x
+  rw [hp.2.2 x, hq.2.2 x, he]
+
+/-- Fixed positive lag makes the lifted heat family Lipschitz in the datum. -/
+private lemma dh_heatPair_lip (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (H : NeumannHeat Ω φ) {r : ℝ} (hr : r ∈ Ioc (0 : ℝ) 1) :
+    Continuous (dh_heatPair hΩ H r) := by
+  obtain ⟨C, hC, hbasic⟩ := heat_basic_estimates hn hΩ H
+  let L := C * r ^ (-(1 / 2 : ℝ))
+  have hL : 0 ≤ L := mul_nonneg hC.le (Real.rpow_nonneg hr.1.le _)
+  have hLip : LipschitzWith ⟨L, hL⟩ (dh_heatPair hΩ H r) := by
+    apply LipschitzWith.of_dist_le_mul
+    intro f g
+    have hb := (dh_firstGraph_dist hΩ
+      (dh_heatPair_mem hΩ H hr.1 f) (dh_heatPair_mem hΩ H hr.1 g)).2
+    rw [dh_heatPair_fst hΩ H hr.1 f, dh_heatPair_fst hΩ H hr.1 g, ← map_sub] at hb
+    calc
+      _ ≤ c1Norm Ω (ambient Ω (H.op r (f - g))) := hb
+      _ ≤ C * r ^ (-(1 / 2 : ℝ)) * ‖f - g‖ := (hbasic r hr (f - g)).1
+      _ = L * dist f g := by rw [dist_eq_norm]
+  exact hLip.continuous
+
+/-- The lift depends continuously on positive lag and the varying input. -/
+private lemma dh_heatPair_cont {X : Type*} [TopologicalSpace X]
+    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {S : Set X} {r : X → ℝ} {f : X → KFun Ω}
+    (hr : ContinuousOn r S) (hf : ContinuousOn f S) (hp : ∀ x ∈ S, 0 < r x) :
+    ContinuousOn (fun x => dh_heatPair hΩ H (r x) (f x)) S := by
+  intro x hx
+  let d := min 1 (r x / 2)
+  have hd : 0 < d := lt_min zero_lt_one (by linarith only [hp x hx])
+  have hd1 : d ≤ 1 := min_le_left _ _
+  have hdx : d < r x :=
+    (min_le_right (1 : ℝ) (r x / 2)).trans_lt (by linarith only [hp x hx])
+  let V : Set X := S ∩ {y | d < r y}
+  have hVx : x ∈ V := ⟨hx, hdx⟩
+  have hrt : Tendsto r (𝓝[S] x) (𝓝 (r x)) := hr x hx
+  have hnear : {y | d < r y} ∈ 𝓝[S] x := hrt (Ioi_mem_nhds hdx)
+  have hV : V ∈ 𝓝[S] x := inter_mem self_mem_nhdsWithin hnear
+  have hsub : V ⊆ S := inter_subset_left
+  have hrV : ContinuousOn r V := hr.mono hsub
+  have hlag : ContinuousOn (fun y => r y - d) V := hrV.sub continuousOn_const
+  have hmaps : MapsTo (fun y => r y - d) V (Ioi (0 : ℝ)) := by
+    intro y hy
+    have hdy : d < r y := hy.2
+    exact sub_pos.mpr hdy
+  have hOc : ContinuousOn (fun y => H.op (r y - d)) V :=
+    H.spec.norm_continuous.comp' hlag hmaps
+  have hc : ContinuousOn (fun y => H.op (r y - d) (f y)) V :=
+    hOc.clm_apply (hf.mono hsub)
+  have hloc : ContinuousOn (fun y => dh_heatPair hΩ H (r y) (f y)) V := by
+    apply ((dh_heatPair_lip hn hΩ H ⟨hd, hd1⟩).comp_continuousOn hc).congr
+    intro y hy
+    have hdy : d < r y := hy.2
+    have hry : 0 < r y := hd.trans hdy
+    change dh_heatPair hΩ H (r y) (f y) =
+      dh_heatPair hΩ H d (H.op (r y - d) (f y))
+    apply dh_firstGraph_eq hΩ (dh_heatPair_mem hΩ H hry (f y))
+      (dh_heatPair_mem hΩ H hd (H.op (r y - d) (f y)))
+    rw [dh_heatPair_fst hΩ H hry, dh_heatPair_fst hΩ H hd]
+    have he : d + (r y - d) = r y := by ring
+    calc
+      H.op (r y) (f y) = H.op (d + (r y - d)) (f y) := by rw [he]
+      _ = H.op d (H.op (r y - d) (f y)) := by
+        rw [H.spec.add d (r y - d) hd.le (sub_nonneg.mpr hdy.le),
+          ContinuousLinearMap.comp_apply]
+  exact (hloc x hVx).mono_of_mem_nhdsWithin hV
+
+/-- The value and derivative product norm is controlled by the concrete first norm. -/
+private lemma dh_heatPair_bound (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (H : NeumannHeat Ω φ) :
+    ∃ C : ℝ, 0 < C ∧ ∀ r ∈ Ioc (0 : ℝ) 1, ∀ f,
+      ‖dh_heatPair hΩ H r f‖ ≤ C * r ^ (-(1 / 2 : ℝ)) * ‖f‖ := by
+  obtain ⟨C, hC, hbasic⟩ := heat_basic_estimates hn hΩ H
+  refine ⟨C, hC, ?_⟩
+  intro r hr f
+  let p := dh_heatPair hΩ H r f
+  have hp : p ∈ dh_firstGraph Ω φ := dh_heatPair_mem hΩ H hr.1 f
+  have hz : (0 : dh_FirstPair Ω) ∈ dh_firstGraph Ω φ := by
+    simpa only [zero_smul] using dh_firstGraph_smul hΩ (0 : ℝ) hp
+  have hb := (dh_firstGraph_dist hΩ hp hz).2
+  change dist p 0 ≤ c1Norm Ω (ambient Ω (p.1 - 0)) at hb
+  rw [dist_zero_right, sub_zero] at hb
+  exact hb.trans (by
+    change c1Norm Ω (ambient Ω ((dh_heatPair hΩ H r f).1)) ≤ _
+    rw [dh_heatPair_fst hΩ H hr.1]
+    exact (hbasic r hr f).1)
+
+/-- Rescale the open interval to a fixed unit interval with its Jacobian. -/
+private lemma dh_first_rescale {Y : Type*} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    [CompleteSpace Y] (g : ℝ → Y) {t : ℝ} (ht : 0 < t) :
+    (∫ s in Ioo 0 t, g s) = t • (∫ s in Ioo (0 : ℝ) 1, g (t * s)) := by
+  calc
+    _ = ∫ s in (0 : ℝ)..t, g s := by
+      rw [intervalIntegral.integral_of_le ht.le, integral_Ioc_eq_integral_Ioo]
+    _ = t • (∫ s in (0 : ℝ)..1, g (t * s)) := by
+      simpa only [mul_zero, mul_one] using
+        (intervalIntegral.smul_integral_comp_mul_left (a := 0) (b := 1) g t).symm
+    _ = _ := by
+      rw [intervalIntegral.integral_of_le zero_le_one, integral_Ioc_eq_integral_Ioo]
+
+/-- On the rescaled interval the two inverse square roots cancel the Jacobian. -/
+private lemma dh_first_scale {t s : ℝ} (ht : 0 < t) (hs : s ∈ Ioo (0 : ℝ) 1) :
+    t * (t - t * s) ^ (-(1 / 2 : ℝ)) * (t * s) ^ (-(1 / 2 : ℝ)) =
+      (1 - s) ^ (-(1 / 2 : ℝ)) * s ^ (-(1 / 2 : ℝ)) := by
+  have he : t - t * s = t * (1 - s) := by ring
+  rw [he, Real.mul_rpow ht.le (sub_nonneg.mpr hs.2.le), Real.mul_rpow ht.le hs.1.le]
+  calc
+    _ = (t * (t ^ (-(1 / 2 : ℝ)) * t ^ (-(1 / 2 : ℝ)))) *
+        ((1 - s) ^ (-(1 / 2 : ℝ)) * s ^ (-(1 / 2 : ℝ))) := by ring
+    _ = _ := by
+      rw [← Real.rpow_add ht]
+      have hh : -(1 / 2 : ℝ) + -(1 / 2 : ℝ) = -1 := by norm_num
+      rw [hh, Real.rpow_neg_one, mul_inv_cancel₀ ht.ne', one_mul]
+
+set_option maxHeartbeats 4000000 in
+-- Dominated integration in the product of value and derivative spaces is expensive to elaborate.
+set_option synthInstance.maxHeartbeats 400000 in
+-- The derivative trace involves nested normed-space and completeness instances.
 /-- H04: weighted continuous forcing gives an actual integral, continuity
 at zero, and spatial C¹ regularity at positive times. -/
 theorem duhamel_weighted_regular
@@ -268,7 +608,151 @@ theorem duhamel_weighted_regular
     C1TimeContinuous Ω (Ioc 0 τ) (duhamelFrom H 0 F) ∧
     ∀ t ∈ Ioc 0 τ,
       NeumannBC Ω φ (ambient Ω (duhamelFrom H 0 F t)) := by
-  sorry
+  letI : SecondCountableTopologyEither ℝ (dh_FirstPair Ω) :=
+    ⟨Or.inl (inferInstance : SecondCountableTopology ℝ)⟩
+  letI : CompleteSpace (BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ)) :=
+    BoundedContinuousFunction.instCompleteSpace
+  letI : CompleteSpace (dh_FirstPair Ω) := inferInstance
+  obtain ⟨C, hC, hbound⟩ := dh_heatPair_bound hn hΩ H
+  let S := Ioo (0 : ℝ) 1
+  let I := Ioc (0 : ℝ) τ
+  let G (t s : ℝ) : dh_FirstPair Ω :=
+    t • dh_heatPair hΩ H (t - t * s) (F (t * s))
+  let Q (t : ℝ) : dh_FirstPair Ω := ∫ s in S, G t s
+  let M (s : ℝ) : ℝ :=
+    C * (A + B) * ((1 - s) ^ (-(1 / 2 : ℝ)) * s ^ (-(1 / 2 : ℝ)))
+  have hSm (t : ℝ) (ht : t ∈ I) (s : ℝ) (hs : s ∈ S) :
+      t * s ∈ I ∧ t - t * s ∈ Ioc (0 : ℝ) 1 := by
+    have hts : t * s < t := by simpa using mul_lt_mul_of_pos_left hs.2 ht.1
+    have hp := mul_pos ht.1 hs.1
+    exact ⟨⟨hp, hts.le.trans ht.2⟩,
+      ⟨sub_pos.mpr hts, by linarith only [hp, ht.2, hτ1]⟩⟩
+  have hGc (t : ℝ) (ht : t ∈ I) : ContinuousOn (G t) S := by
+    apply continuousOn_const.smul
+    apply dh_heatPair_cont hn hΩ H
+    · fun_prop
+    · exact hFc.comp' (continuous_const.mul continuous_id).continuousOn
+        (fun s hs => (hSm t ht s hs).1)
+    · exact fun s hs => (hSm t ht s hs).2.1
+  have hGtc (s : ℝ) (hs : s ∈ S) : ContinuousOn (fun t => G t s) I := by
+    apply continuous_id.continuousOn.smul
+    apply dh_heatPair_cont hn hΩ H
+    · fun_prop
+    · exact hFc.comp' (continuous_id.mul continuous_const).continuousOn
+        (fun t ht => (hSm t ht s hs).1)
+    · exact fun t ht => (hSm t ht s hs).2.1
+  have hdom (t : ℝ) (ht : t ∈ I) (s : ℝ) (hs : s ∈ S) : ‖G t s‖ ≤ M s := by
+    obtain ⟨hsrc, hlag⟩ := hSm t ht s hs
+    have hp : 1 ≤ (t * s) ^ (-(1 / 2 : ℝ)) := by
+      calc
+        1 = (1 : ℝ) ^ (-(1 / 2 : ℝ)) := (Real.one_rpow _).symm
+        _ ≤ _ := Real.rpow_le_rpow_of_nonpos hsrc.1 (hsrc.2.trans hτ1) (by norm_num)
+    have hdata : ‖F (t * s)‖ ≤ (A + B) * (t * s) ^ (-(1 / 2 : ℝ)) := by
+      nlinarith only [hF (t * s) hsrc, mul_nonneg hB (sub_nonneg.mpr hp)]
+    change ‖t • dh_heatPair hΩ H (t - t * s) (F (t * s))‖ ≤ M s
+    rw [norm_smul, Real.norm_of_nonneg ht.1.le]
+    calc
+      _ ≤ t * (C * (t - t * s) ^ (-(1 / 2 : ℝ)) * ‖F (t * s)‖) :=
+        mul_le_mul_of_nonneg_left (hbound _ hlag _) ht.1.le
+      _ ≤ t * (C * (t - t * s) ^ (-(1 / 2 : ℝ)) *
+          ((A + B) * (t * s) ^ (-(1 / 2 : ℝ)))) :=
+        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hdata
+          (mul_nonneg hC.le (Real.rpow_nonneg hlag.1.le _))) ht.1.le
+      _ = C * (A + B) *
+          (t * (t - t * s) ^ (-(1 / 2 : ℝ)) * (t * s) ^ (-(1 / 2 : ℝ))) := by ring
+      _ = M s := by simp only [dh_first_scale ht.1 hs, M]
+  have hMi : IntegrableOn M S volume := by
+    have h := singularBeta_scaling (p := 1 / 2) (q := 1 / 2) (t := 1)
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) zero_lt_one
+    exact h.1.const_mul (C * (A + B))
+  have hGi (t : ℝ) (ht : t ∈ I) : IntegrableOn (G t) S volume :=
+    hMi.mono' ((hGc t ht).aestronglyMeasurable measurableSet_Ioo)
+      (ae_restrict_of_forall_mem measurableSet_Ioo (hdom t ht))
+  have hQc : ContinuousOn Q I :=
+    continuousOn_of_dominated
+      (fun t ht => (hGc t ht).aestronglyMeasurable measurableSet_Ioo)
+      (fun t ht => ae_restrict_of_forall_mem measurableSet_Ioo (hdom t ht))
+      hMi (ae_restrict_of_forall_mem measurableSet_Ioo hGtc)
+  have hQmem (t : ℝ) (ht : t ∈ I) : Q t ∈ dh_firstGraph Ω φ := by
+    letI : IsProbabilityMeasure (volume.restrict S) := ⟨by
+      rw [Measure.restrict_apply_univ]
+      simp [S, Real.volume_Ioo]⟩
+    have hae : ∀ᵐ s ∂(volume.restrict S), G t s ∈ dh_firstGraph Ω φ := by
+      refine ae_restrict_of_forall_mem measurableSet_Ioo ?_
+      intro s hs
+      exact dh_firstGraph_smul hΩ t
+        (dh_heatPair_mem hΩ H (hSm t ht s hs).2.1 (F (t * s)))
+    change (∫ s in S, G t s) ∈ dh_firstGraph Ω φ
+    exact (dh_firstGraph_convex hΩ).integral_mem (dh_firstGraph_closed hΩ) hae (hGi t ht)
+  have hQval (t : ℝ) (ht : t ∈ I) : (Q t).1 = duhamelFrom H 0 F t := by
+    calc
+      _ = ∫ s in S, (G t s).1 :=
+        fst_integral (E := KFun Ω)
+          (F := BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ))
+          (μ := volume.restrict S) (f := G t) (hGi t ht)
+      _ = ∫ s in S, t • H.op (t - t * s) (F (t * s)) := by
+        apply setIntegral_congr_fun measurableSet_Ioo
+        intro s hs
+        change t • (dh_heatPair hΩ H (t - t * s) (F (t * s))).1 =
+          t • H.op (t - t * s) (F (t * s))
+        rw [dh_heatPair_fst hΩ H (hSm t ht s hs).2.1]
+      _ = t • (∫ s in S, H.op (t - t * s) (F (t * s))) := integral_smul _ _
+      _ = _ := (dh_first_rescale (fun s => H.op (t - s) (F s)) ht.1).symm
+  have hzero : duhamelFrom H 0 F 0 = 0 := by simp [duhamelFrom]
+  have hposc : ContinuousOn (duhamelFrom H 0 F) I := by
+    apply (continuous_fst.comp_continuousOn hQc).congr
+    intro t ht
+    exact (hQval t ht).symm
+  have hcc : ContinuousOn (duhamelFrom H 0 F) (Icc 0 τ) := by
+    intro t ht
+    by_cases h0 : t = 0
+    · subst t
+      change Tendsto (duhamelFrom H 0 F) (𝓝[Icc 0 τ] 0)
+        (𝓝 (duhamelFrom H 0 F 0))
+      rw [hzero]
+      apply tendsto_iff_norm_sub_tendsto_zero.mpr
+      have hc : Continuous (fun s : ℝ => 2 * A * Real.sqrt s + B * s) :=
+        (continuous_const.mul Real.continuous_sqrt).add
+          (continuous_const.mul continuous_id)
+      have hT : Tendsto (fun s : ℝ => 2 * A * Real.sqrt s + B * s)
+          (𝓝[Icc 0 τ] 0) (𝓝 (2 * A * Real.sqrt 0 + B * 0)) :=
+        hc.continuousAt.continuousWithinAt
+      simp only [Real.sqrt_zero, mul_zero, add_zero] at hT
+      apply squeeze_zero' (Eventually.of_forall fun _ => norm_nonneg _) ?_ hT
+      filter_upwards [self_mem_nhdsWithin] with s hs
+      rw [sub_zero]
+      rcases eq_or_lt_of_le hs.1 with he | hp
+      · subst s
+        simp [hzero]
+      · exact (dh_value_integrable_bound H hFc hF ⟨hp, hs.2⟩).2
+    · have ht0 : 0 < t := lt_of_le_of_ne ht.1 (Ne.symm h0)
+      have hnear : I ∈ 𝓝[Icc 0 τ] t := by
+        filter_upwards [self_mem_nhdsWithin,
+          mem_nhdsWithin_of_mem_nhds (Ioi_mem_nhds ht0)] with s hs hpos
+        exact ⟨hpos, hs.2⟩
+      exact (hposc t ⟨ht0, ht.2⟩).mono_of_mem_nhdsWithin hnear
+  have hC1 : C1TimeContinuous Ω I (duhamelFrom H 0 F) := by
+    refine ⟨?_, ?_⟩
+    · intro t ht
+      rw [← hQval t ht]
+      exact (hQmem t ht).1
+    · intro t ht
+      have hl := tendsto_iff_norm_sub_tendsto_zero.mp (hQc t ht)
+      have hlim : Tendsto (fun s => 2 * ‖Q s - Q t‖) (𝓝[I] t) (𝓝 0) := by
+        simpa only [mul_zero] using tendsto_const_nhds.mul hl
+      have hn0 (s : ℝ) : 0 ≤ c1Norm Ω
+          (ambient Ω (duhamelFrom H 0 F s - duhamelFrom H 0 F t)) :=
+        add_nonneg (dh_first_sup_nonneg _) (dh_first_sup_nonneg _)
+      apply squeeze_zero' (Eventually.of_forall hn0) ?_ hlim
+      filter_upwards [self_mem_nhdsWithin] with s hs
+      have hb := (dh_firstGraph_dist hΩ (hQmem s hs) (hQmem t ht)).1
+      rw [hQval s hs, hQval t ht, dist_eq_norm] at hb
+      exact hb
+  refine ⟨fun t ht => (dh_value_integrable_bound H hFc hF ht).1,
+    hcc, hzero, hC1, ?_⟩
+  intro t ht
+  rw [← hQval t ht]
+  exact (hQmem t ht).2.1
 
 /-- H04: the separate value and weighted-gradient estimates, whose sum
 is the weighted norm estimate used in N06 and N07. -/
