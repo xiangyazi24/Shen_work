@@ -1,5 +1,7 @@
 import ShenWork.Paper2.SlowChemotaxis.HigherDim.Existence.ChartCoefficients
 import Mathlib.Analysis.Calculus.ParametricIntegral
+import Mathlib.Topology.UniformSpace.HeineCantor
+import Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
 
 /-!
 # The approximate Neumann heat operator
@@ -757,6 +759,385 @@ theorem approxOp_time_bounds (hn : 0 < n)
             C * t ^ (-(3 : ℝ) / 2) * supNorm Ω f := by
   sorry
 
+/-- The cutoff in the output variable removes the chart-edge singularity. -/
+private def ao_patched_kernel (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) (p : (ℝ × E n) × E n) : ℝ :=
+  A.cutoff i p.1.2 * chartKernel (A.chart i) (a i) p.1.1
+    ((A.chart i).toChart p.1.2) p.2
+
+/-- The patched kernel is smooth jointly in positive time and both spatial variables. -/
+private lemma ao_patched_kernel_smooth (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ContDiffOn ℝ ∞ (ao_patched_kernel A a i)
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) := by
+  let c := A.chart i
+  let χ := A.cutoff i
+  let P := (Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ (univ : Set (E n))
+  have hP : IsOpen P := (isOpen_Ioi.prod isOpen_univ).prod isOpen_univ
+  let G : (ℝ × E n) × E n → (ℝ × E n) × E n :=
+    fun p => ((p.1.1, c.toChart p.1.2), p.2)
+  let X : (ℝ × E n) × E n → E n := fun p => p.1.2
+  have hX : ContDiff ℝ ∞ X := contDiff_snd.comp contDiff_fst
+  intro p hp
+  by_cases hx : X p ∈ c.target
+  · have hto := c.smooth_to.contDiffAt (c.target_open.mem_nhds hx)
+    have hG : ContDiffAt ℝ ∞ G p := by
+      exact ((contDiff_fst.comp contDiff_fst).contDiffAt.prodMk
+        (hto.comp p hX.contDiffAt)).prodMk contDiff_snd.contDiffAt
+    have hGp : G p ∈ P := ⟨⟨hp.1.1, mem_univ _⟩, mem_univ _⟩
+    have houter := (ao_kernel_smooth c (a i)).contDiffAt (hP.mem_nhds hGp)
+    have hkernel : ContDiffAt ℝ ∞
+        (fun q => chartKernel c (a i) q.1.1 (c.toChart q.1.2) q.2) p :=
+      houter.comp p hG
+    have hχ : ContDiffAt ℝ ∞ (fun q => χ (X q)) p :=
+      ((A.cutoff_smooth i).comp hX).contDiffAt
+    exact (hχ.mul hkernel).contDiffWithinAt
+  · have hs : X p ∉ tsupport χ := fun h => hx (A.cutoff_support i h)
+    have he : ao_patched_kernel A a i =ᶠ[𝓝 p] (fun _ => (0 : ℝ)) := by
+      have hnear := (ao_cutoff_zero_near hs).comp_tendsto (hX.continuous.tendsto p)
+      filter_upwards [hnear] with q hq
+      change χ (X q) = 0 at hq
+      change χ (X q) * chartKernel c (a i) q.1.1 (c.toChart (X q)) q.2 = 0
+      rw [hq, zero_mul]
+    exact (contDiffAt_const.congr_of_eventuallyEq he).contDiffWithinAt
+
+/-- A compact weighted integral with time and evaluation point as parameters. -/
+private def ao_jetIntegral {V : Type} [NormedAddCommGroup V] [NormedSpace ℝ V]
+    (K : Set (E n)) (w : E n → ℝ) (F : (ℝ × E n) × E n → V)
+    (t : ℝ) (x : E n) : V :=
+  ∫ y in K, w y • F ((t, x), y)
+
+/-- Restrict the parameter derivative to its spatial input. -/
+private def ao_spacePartial {V : Type} [NormedAddCommGroup V] [NormedSpace ℝ V]
+    (F : (ℝ × E n) × E n → V) (p : (ℝ × E n) × E n) : E n →L[ℝ] V :=
+  (ao_partial F p).comp (ContinuousLinearMap.inr ℝ ℝ (E n))
+
+/-- Evaluate the parameter derivative in the unit time direction. -/
+private def ao_timePartial (F : (ℝ × E n) × E n → ℝ)
+    (p : (ℝ × E n) × E n) : ℝ :=
+  ao_partial F p (ContinuousLinearMap.inl ℝ ℝ (E n) 1)
+
+/-- Spatial partial derivatives of the joint kernel remain jointly smooth. -/
+private lemma ao_spacePartial_smooth {V : Type}
+    [NormedAddCommGroup V] [NormedSpace ℝ V]
+    {F : (ℝ × E n) × E n → V}
+    (hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ)) :
+    ContDiffOn ℝ ∞ (ao_spacePartial F)
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) := by
+  let L : ((ℝ × E n) →L[ℝ] V) →L[ℝ] (E n →L[ℝ] V) :=
+    (ContinuousLinearMap.compL ℝ (E n) (ℝ × E n) V).flip
+      (ContinuousLinearMap.inr ℝ ℝ (E n))
+  exact L.contDiff.comp_contDiffOn
+    (ao_partial_smooth (isOpen_Ioi.prod isOpen_univ) hF)
+
+/-- The time partial derivative is jointly smooth. -/
+private lemma ao_timePartial_smooth {F : (ℝ × E n) × E n → ℝ}
+    (hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ)) :
+    ContDiffOn ℝ ∞ (ao_timePartial F)
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) := by
+  let L : ((ℝ × E n) →L[ℝ] ℝ) →L[ℝ] ℝ :=
+    ContinuousLinearMap.apply ℝ ℝ (ContinuousLinearMap.inl ℝ ℝ (E n) 1)
+  exact L.contDiff.comp_contDiffOn
+    (ao_partial_smooth (isOpen_Ioi.prod isOpen_univ) hF)
+
+/-- A spatial derivative of a compact weighted kernel integral is the integral
+of the spatial partial derivative of the kernel. -/
+private lemma ao_jetIntegral_space_deriv {V : Type}
+    [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V]
+    {K : Set (E n)} (hK : IsCompact K) {w : E n → ℝ} (hw : ContinuousOn w K)
+    {F : (ℝ × E n) × E n → V}
+    (hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    {t : ℝ} (ht : 0 < t) (x : E n) :
+    HasFDerivAt (ao_jetIntegral K w F t)
+      (ao_jetIntegral K w (ao_spacePartial F) t x) x := by
+  obtain ⟨hi, hd⟩ := ao_compact_integral_deriv (isOpen_Ioi.prod isOpen_univ)
+    hK hw hF (x := (t, x)) ⟨ht, mem_univ _⟩
+  let L : ((ℝ × E n) →L[ℝ] V) →L[ℝ] (E n →L[ℝ] V) :=
+    (ContinuousLinearMap.compL ℝ (E n) (ℝ × E n) V).flip
+      (ContinuousLinearMap.inr ℝ ℝ (E n))
+  have he : L (∫ y in K, w y • ao_partial F ((t, x), y)) =
+      ao_jetIntegral K w (ao_spacePartial F) t x := by
+    calc
+      _ = ∫ y in K, L (w y • ao_partial F ((t, x), y)) :=
+        (L.integral_comp_comm hi).symm
+      _ = _ := by
+        unfold ao_jetIntegral
+        apply setIntegral_congr_fun hK.isClosed.measurableSet
+        intro y _
+        change L (w y • ao_partial F ((t, x), y)) =
+          w y • L (ao_partial F ((t, x), y))
+        exact map_smul L (w y) (ao_partial F ((t, x), y))
+  have hs := hd.comp x (hasFDerivAt_prodMk_right (𝕜 := ℝ) t x)
+  change HasFDerivAt (ao_jetIntegral K w F t)
+    (L (∫ y in K, w y • ao_partial F ((t, x), y))) x at hs
+  rw [he] at hs
+  exact hs
+
+/-- A time derivative of a compact weighted kernel integral is the integral
+of the time partial derivative of the kernel. -/
+private lemma ao_jetIntegral_time_deriv
+    {K : Set (E n)} (hK : IsCompact K) {w : E n → ℝ} (hw : ContinuousOn w K)
+    {F : (ℝ × E n) × E n → ℝ}
+    (hF : ContDiffOn ℝ ∞ F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    {t : ℝ} (ht : 0 < t) (x : E n) :
+    HasDerivAt (fun s => ao_jetIntegral K w F s x)
+      (ao_jetIntegral K w (ao_timePartial F) t x) t := by
+  obtain ⟨hi, hd⟩ := ao_compact_integral_deriv (isOpen_Ioi.prod isOpen_univ)
+    hK hw hF (x := (t, x)) ⟨ht, mem_univ _⟩
+  let L : ((ℝ × E n) →L[ℝ] ℝ) →L[ℝ] ℝ :=
+    ContinuousLinearMap.apply ℝ ℝ (ContinuousLinearMap.inl ℝ ℝ (E n) 1)
+  have he : L (∫ y in K, w y • ao_partial F ((t, x), y)) =
+      ao_jetIntegral K w (ao_timePartial F) t x := by
+    calc
+      _ = ∫ y in K, L (w y • ao_partial F ((t, x), y)) :=
+        (L.integral_comp_comm hi).symm
+      _ = _ := by
+        unfold ao_jetIntegral
+        apply setIntegral_congr_fun hK.isClosed.measurableSet
+        intro y _
+        change L (w y • ao_partial F ((t, x), y)) =
+          w y • L (ao_partial F ((t, x), y))
+        exact map_smul L (w y) (ao_partial F ((t, x), y))
+  have hs := (hd.comp t (hasFDerivAt_prodMk_left (𝕜 := ℝ) t x)).hasDerivAt
+  change HasDerivAt (fun s => ao_jetIntegral K w F s x)
+    (L (∫ y in K, w y • ao_partial F ((t, x), y))) t at hs
+  rw [he] at hs
+  exact hs
+
+/-- A uniform bound on the kernel difference over a compact source yields
+a time-continuity modulus independent of the weight. -/
+private lemma ao_jetIntegral_uniform {V : Type}
+    [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V]
+    {K S : Set (E n)} (hK : IsCompact K) (hS : IsCompact S)
+    {F : (ℝ × E n) × E n → V}
+    (hF : ContinuousOn F
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    {t η : ℝ} (ht : 0 < t) (hη : 0 < η) :
+    ∀ᶠ s in 𝓝 t, ∀ x ∈ S, ∀ (w : E n → ℝ) (D : ℝ),
+      ContinuousOn w K → 0 ≤ D → (∀ y ∈ K, ‖w y‖ ≤ D) →
+      ‖ao_jetIntegral K w F s x - ao_jetIntegral K w F t x‖ ≤ η * D := by
+  let T := Icc (t / 2) (t + t / 2)
+  let P := (T ×ˢ S) ×ˢ K
+  have hP : IsCompact P := (isCompact_Icc.prod hS).prod hK
+  have hT : T ⊆ Ioi (0 : ℝ) := by
+    intro u hu
+    exact (by linarith only [ht] : 0 < t / 2).trans_le hu.1
+  have hFc : ContinuousOn F P :=
+    hF.mono (fun _ hp => ⟨⟨hT hp.1.1, mem_univ _⟩, mem_univ _⟩)
+  let M : ℝ := ∫ y in K, (1 : ℝ)
+  have hM : 0 ≤ M := integral_nonneg (fun _ => zero_le_one)
+  let κ := η / (M + 1)
+  have hκ : 0 < κ := div_pos hη (by linarith only [hM])
+  have hκM : κ * M ≤ η := by
+    have he : κ * (M + 1) = η := by
+      dsimp only [κ]
+      exact div_mul_cancel₀ _ (by linarith only [hM] : M + 1 ≠ 0)
+    nlinarith only [he, hκ]
+  obtain ⟨δ, hδ, hmod⟩ := Metric.uniformContinuousOn_iff.mp
+    (hP.uniformContinuousOn_of_continuous hFc) κ hκ
+  have htT : t ∈ T := ⟨by linarith only [ht], by linarith only [ht]⟩
+  have hTn : T ∈ 𝓝 t := Icc_mem_nhds (by linarith only [ht]) (by linarith only [ht])
+  filter_upwards [hTn, Metric.ball_mem_nhds t hδ] with s hs hdist
+  intro x hx w D hw hD hwD
+  have hpoint (y : E n) (hy : y ∈ K) :
+      ‖F ((s, x), y) - F ((t, x), y)‖ ≤ κ := by
+    have h := hmod ((s, x), y) ⟨⟨hs, hx⟩, hy⟩
+      ((t, x), y) ⟨⟨htT, hx⟩, hy⟩
+    have hdist' : dist ((s, x), y) ((t, x), y) < δ := by
+      simpa only [Prod.dist_eq, dist_self, max_eq_left dist_nonneg] using
+        (Metric.mem_ball.mp hdist)
+    have hlt : ‖F ((s, x), y) - F ((t, x), y)‖ < κ := by
+      simpa only [dist_eq_norm] using h hdist'
+    exact hlt.le
+  have hc (u : ℝ) (hu : u ∈ T) :
+      ContinuousOn (fun y => w y • F ((u, x), y)) K := by
+    have hm : Continuous (fun y : E n => ((u, x), y)) :=
+      continuous_const.prodMk continuous_id
+    exact hw.smul (hFc.comp hm.continuousOn (fun y hy => ⟨⟨hu, hx⟩, hy⟩))
+  have his : IntegrableOn (fun y => w y • F ((s, x), y)) K volume :=
+    (hc s hs).integrableOn_compact hK
+  have hit : IntegrableOn (fun y => w y • F ((t, x), y)) K volume :=
+    (hc t htT).integrableOn_compact hK
+  have hci : IntegrableOn (fun _ : E n => D * κ) K volume :=
+    continuousOn_const.integrableOn_compact hK
+  unfold ao_jetIntegral
+  rw [← integral_sub his hit]
+  calc
+    _ ≤ ∫ _y in K, D * κ := by
+      apply norm_integral_le_of_norm_le hci
+      refine ae_restrict_of_forall_mem hK.isClosed.measurableSet ?_
+      intro y hy
+      change ‖w y • F ((s, x), y) - w y • F ((t, x), y)‖ ≤ D * κ
+      rw [← smul_sub, norm_smul]
+      exact mul_le_mul (hwD y hy) (hpoint y hy) (norm_nonneg _) hD
+    _ = (D * κ) * M := by
+      dsimp only [M]
+      rw [← integral_const_mul]
+      simp
+    _ = D * (κ * M) := mul_assoc _ _ _
+    _ ≤ D * η := mul_le_mul_of_nonneg_left hκM hD
+    _ = η * D := mul_comm _ _
+
+/-- The uniform spatial norm of the input bounds every cutoff weight. -/
+private lemma ao_input_weight_bound (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k) (i : Fin A.count) :
+    ∃ B : ℝ, 0 ≤ B ∧
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+        0 ≤ supNorm Ω f ∧ ∀ y ∈ ao_workSet A i,
+          ‖chartCoordinateInput (A.chart i) (A.cutoff i) f y‖ ≤ B * supNorm Ω f := by
+  obtain ⟨C, hC⟩ := (compact_closure hΩ).bddAbove_image
+    (A.cutoff_smooth i).continuous.norm.continuousOn
+  let B := max 0 C
+  have hB : 0 ≤ B := le_max_left _ _
+  refine ⟨B, hB, ?_⟩
+  intro f hf
+  obtain ⟨N, hN⟩ := bounded_of_continuousOn hΩ hf
+  have hb : ValuesBounded Ω f := by
+    refine ⟨max 0 N, ?_⟩
+    intro v hv
+    change v ∈ insert 0 {r | ∃ x ∈ closure Ω, r = ‖f x‖} at hv
+    rcases Set.mem_insert_iff.mp hv with hv | hv
+    · rw [hv]
+      exact le_max_left _ _
+    · obtain ⟨x, hx, rfl⟩ := hv
+      exact (by simpa only [Real.norm_eq_abs] using hN x hx : ‖f x‖ ≤ N).trans
+        (le_max_right _ _)
+  have h0 : 0 ≤ supNorm Ω f := le_csSup hb (Set.mem_insert 0 _)
+  refine ⟨h0, ?_⟩
+  intro y hy
+  have hyQ := ao_workSet_box A i hy
+  have hx := ao_source_mem_closure (A.chart i) hyQ hy.2
+  have hχ : ‖A.cutoff i ((A.chart i).ofChart y)‖ ≤ B :=
+    (hC (Set.mem_image_of_mem _ hx)).trans (le_max_right _ _)
+  have hval : ‖f ((A.chart i).ofChart y)‖ ≤ supNorm Ω f :=
+    le_csSup hb (Set.mem_insert_of_mem 0 ⟨_, hx, rfl⟩)
+  rw [chartCoordinateInput, if_pos hyQ, norm_mul]
+  exact mul_le_mul hχ hval (norm_nonneg _) hB
+
+/-- Nonnegative pointwise bounds pass to the concrete supremum. -/
+private lemma ao_sup_le {V : Type*} [NormedAddCommGroup V] {g : E n → V}
+    {C : ℝ} (hC : 0 ≤ C) (h : ∀ x ∈ closure Ω, ‖g x‖ ≤ C) :
+    supNorm Ω g ≤ C := by
+  apply csSup_le ⟨0, Set.mem_insert 0 _⟩
+  intro r hr
+  change r ∈ insert 0 {v | ∃ x ∈ closure Ω, v = ‖g x‖} at hr
+  rcases Set.mem_insert_iff.mp hr with he | he
+  · rw [he]
+    exact hC
+  · obtain ⟨x, hx, rfl⟩ := he
+    exact h x hx
+
+/-- Summing a finite family of kernel-difference estimates. -/
+private lemma ao_sum_diff_le {ι V : Type*} [Fintype ι] [NormedAddCommGroup V]
+    {P Q : ι → V} {C : ℝ} (h : ∀ i, ‖P i - Q i‖ ≤ C) :
+    ‖(∑ i, P i) - (∑ i, Q i)‖ ≤ (Fintype.card ι : ℝ) * C := by
+  rw [← Finset.sum_sub_distrib]
+  calc
+    _ ≤ ∑ i, ‖P i - Q i‖ := norm_sum_le _ _
+    _ ≤ ∑ _i : ι, C := Finset.sum_le_sum (fun i _ => h i)
+    _ = _ := by simp
+
+/-- The four ordinary jets of the approximate operator are the corresponding
+finite sums of compact weighted kernel integrals. -/
+private lemma ao_jet_representations (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {f : Scalar n} (hf : ContinuousOn f (closure Ω)) :
+    let K := ao_workSet A
+    let w := fun i => chartCoordinateInput (A.chart i) (A.cutoff i) f
+    let F := ao_patched_kernel A a
+    (∀ t x, approxOp A a t f x = ∑ i, ao_jetIntegral (K i) (w i) (F i) t x) ∧
+      (∀ t, 0 < t → ∀ x, fderiv ℝ (approxOp A a t f) x =
+        ∑ i, ao_jetIntegral (K i) (w i) (ao_spacePartial (F i)) t x) ∧
+      (∀ t, 0 < t → ∀ x, fderiv ℝ (fderiv ℝ (approxOp A a t f)) x =
+        ∑ i, ao_jetIntegral (K i) (w i) (ao_spacePartial (ao_spacePartial (F i))) t x) ∧
+      (∀ t, 0 < t → ∀ x, timeApproxOp A a t f x =
+        ∑ i, ao_jetIntegral (K i) (w i) (ao_timePartial (F i)) t x) := by
+  dsimp only
+  let K := ao_workSet A
+  let w := fun i => chartCoordinateInput (A.chart i) (A.cutoff i) f
+  let F := ao_patched_kernel A a
+  have hK (i : Fin A.count) := ao_workSet_compact A i
+  have hw (i : Fin A.count) := ao_workInput_cont A i hf
+  have hF (i : Fin A.count) := ao_patched_kernel_smooth A a i
+  have h0 (t : ℝ) (x : E n) :
+      approxOp A a t f x = ∑ i, ao_jetIntegral (K i) (w i) (F i) t x := by
+    unfold approxOp
+    apply Finset.sum_congr rfl
+    intro i _
+    unfold pulledChartApprox
+    rw [ao_chart_restrict A a i t f]
+    change A.cutoff i x * (∫ y in K i, w i y •
+      chartKernel (A.chart i) (a i) t ((A.chart i).toChart x) y) = _
+    rw [← integral_const_mul]
+    unfold ao_jetIntegral
+    apply setIntegral_congr_fun (hK i).isClosed.measurableSet
+    intro y _
+    simp only [F, ao_patched_kernel, smul_eq_mul]
+    ring
+  have h1 (t : ℝ) (ht : 0 < t) (x : E n) :
+      fderiv ℝ (approxOp A a t f) x =
+        ∑ i, ao_jetIntegral (K i) (w i) (ao_spacePartial (F i)) t x := by
+    rw [funext (h0 t)]
+    exact (HasFDerivAt.fun_sum fun i _ =>
+      ao_jetIntegral_space_deriv (hK i) (hw i) (hF i) ht x).fderiv
+  refine ⟨h0, h1, ?_, ?_⟩
+  · intro t ht x
+    rw [funext (h1 t ht)]
+    exact (HasFDerivAt.fun_sum fun i _ => ao_jetIntegral_space_deriv
+      (hK i) (hw i) (ao_spacePartial_smooth (hF i)) ht x).fderiv
+  · intro t ht x
+    unfold timeApproxOp
+    have he : (fun s => approxOp A a s f x) =
+        fun s => ∑ i, ao_jetIntegral (K i) (w i) (F i) s x :=
+      funext (fun s => h0 s x)
+    rw [he]
+    exact (HasDerivAt.fun_sum fun i _ =>
+      ao_jetIntegral_time_deriv (hK i) (hw i) (hF i) ht x).deriv
+
+/-- The positive-time spatial slice and its ordinary first derivative are smooth. -/
+private lemma ao_slice_smooth (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {f : Scalar n} (hf : ContinuousOn f (closure Ω)) {t : ℝ} (ht : 0 < t) :
+    ContDiff ℝ ∞ (approxOp A a t f) ∧ ContDiff ℝ ∞ (fderiv ℝ (approxOp A a t f)) := by
+  have hm : ContDiff ℝ ∞ (fun x : E n => (t, x)) := by fun_prop
+  have hc : ContDiff ℝ ∞ (approxOp A a t f) :=
+    (approxOp_joint_contDiff hn hΩ A a hf).comp_contDiff hm
+      (fun _ => ⟨ht, mem_univ _⟩)
+  exact ⟨hc, (contDiff_infty_iff_fderiv.mp hc).2⟩
+
+/-- On the closure, differences of smooth ambient functions have the
+ordinary differences of first and second derivatives as their within jets. -/
+private lemma ao_within_sub_jets (hΩ : IsSmoothBoundedDomain Ω φ)
+    {f g : Scalar n} (hf : ContDiff ℝ ∞ f) (hg : ContDiff ℝ ∞ g)
+    (hf' : ContDiff ℝ ∞ (fderiv ℝ f)) (hg' : ContDiff ℝ ∞ (fderiv ℝ g)) :
+    EqOn (dWithin Ω (fun x => f x - g x))
+      (fun x => fderiv ℝ f x - fderiv ℝ g x) (closure Ω) ∧
+      EqOn (d2Within Ω (fun x => f x - g x))
+        (fun x => fderiv ℝ (fderiv ℝ f) x - fderiv ℝ (fderiv ℝ g) x) (closure Ω) := by
+  have hd (x : E n) (hx : x ∈ closure Ω) :
+      dWithin Ω (fun y => f y - g y) x = fderiv ℝ f x - fderiv ℝ g x := by
+    unfold dWithin
+    rw [fderivWithin_eq_fderiv (uniqueDiffOn_closure hΩ x hx)
+      ((hf.sub hg).differentiable (by simp) x)]
+    exact fderiv_fun_sub (hf.differentiable (by simp) x) (hg.differentiable (by simp) x)
+  refine ⟨hd, ?_⟩
+  intro x hx
+  unfold d2Within
+  rw [fderivWithin_congr' hd hx, fderivWithin_eq_fderiv (uniqueDiffOn_closure hΩ x hx)
+    ((hf'.sub hg').differentiable (by simp) x)]
+  exact fderiv_fun_sub (hf'.differentiable (by simp) x) (hg'.differentiable (by simp) x)
+
 /-- P06: positive-time continuity of the spatial second jet and time derivative
 is uniform over inputs in a bounded sup-norm ball. -/
 theorem approxOp_jet_time_continuity (hn : 0 < n)
@@ -770,7 +1151,116 @@ theorem approxOp_jet_time_continuity (hn : 0 < n)
         c2Norm Ω (fun x => approxOp A a s f x - approxOp A a t f x) +
           supNorm Ω (fun x => timeApproxOp A a s f x - timeApproxOp A a t f x) ≤
             ε * supNorm Ω f := by
-  sorry
+  classical
+  let K := ao_workSet A
+  let F := ao_patched_kernel A a
+  let η : ℝ := ε / (4 * ((A.count : ℝ) + 1))
+  have hη : 0 < η := by dsimp only [η]; positivity
+  have hηcount : (A.count : ℝ) * η ≤ ε / 4 := by
+    have he : η * (4 * ((A.count : ℝ) + 1)) = ε := by
+      dsimp only [η]
+      exact div_mul_cancel₀ _ (by positivity : 4 * ((A.count : ℝ) + 1) ≠ 0)
+    nlinarith only [he, hη]
+  have hS := compact_closure hΩ
+  have hBex (i : Fin A.count) := ao_input_weight_bound hΩ A i
+  choose B hB0 hB using hBex
+  let ζ (i : Fin A.count) := η / (B i + 1)
+  have hζ (i : Fin A.count) : 0 < ζ i := div_pos hη (by linarith only [hB0 i])
+  have hζB (i : Fin A.count) : ζ i * B i ≤ η := by
+    have he : ζ i * (B i + 1) = η := by
+      dsimp only [ζ]
+      exact div_mul_cancel₀ _ (by linarith only [hB0 i] : B i + 1 ≠ 0)
+    nlinarith only [he, hζ i]
+  have hnear (i : Fin A.count) :
+      ∀ᶠ s in 𝓝 t, ∀ x ∈ closure Ω, ∀ f : Scalar n, ContinuousOn f (closure Ω) →
+        ‖ao_jetIntegral (K i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+              (F i) s x -
+          ao_jetIntegral (K i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+              (F i) t x‖ ≤ η * supNorm Ω f ∧
+        ‖ao_jetIntegral (K i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+              (ao_spacePartial (F i)) s x -
+          ao_jetIntegral (K i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+              (ao_spacePartial (F i)) t x‖ ≤ η * supNorm Ω f ∧
+        ‖ao_jetIntegral (K i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+              (ao_spacePartial (ao_spacePartial (F i))) s x -
+          ao_jetIntegral (K i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+              (ao_spacePartial (ao_spacePartial (F i))) t x‖ ≤ η * supNorm Ω f ∧
+        ‖ao_jetIntegral (K i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+              (ao_timePartial (F i)) s x -
+          ao_jetIntegral (K i) (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+              (ao_timePartial (F i)) t x‖ ≤ η * supNorm Ω f := by
+    have hc := ao_patched_kernel_smooth A a i
+    have hc1 := ao_spacePartial_smooth hc
+    have hc2 := ao_spacePartial_smooth hc1
+    have hct := ao_timePartial_smooth hc
+    have hK := ao_workSet_compact A i
+    have h0 := ao_jetIntegral_uniform hK hS hc.continuousOn ht (hζ i)
+    have h1 := ao_jetIntegral_uniform hK hS hc1.continuousOn ht (hζ i)
+    have h2 := ao_jetIntegral_uniform hK hS hc2.continuousOn ht (hζ i)
+    have h3 := ao_jetIntegral_uniform hK hS hct.continuousOn ht (hζ i)
+    filter_upwards [h0, h1, h2, h3] with s hs0 hs1 hs2 hs3
+    intro x hx f hf
+    let w := chartCoordinateInput (A.chart i) (A.cutoff i) f
+    let D := B i * supNorm Ω f
+    obtain ⟨hval, hweight⟩ := hB i f hf
+    have hw := ao_workInput_cont A i hf
+    have hD : 0 ≤ D := mul_nonneg (hB0 i) hval
+    have hb : ζ i * D ≤ η * supNorm Ω f := by
+      dsimp only [D]
+      rw [← mul_assoc]
+      exact mul_le_mul_of_nonneg_right (hζB i) hval
+    exact ⟨(hs0 x hx w D hw hD hweight).trans hb,
+      (hs1 x hx w D hw hD hweight).trans hb,
+      (hs2 x hx w D hw hD hweight).trans hb,
+      (hs3 x hx w D hw hD hweight).trans hb⟩
+  have hall := Filter.eventually_all.mpr hnear
+  obtain ⟨ρ, hρ, hball⟩ := Metric.mem_nhds_iff.mp hall
+  refine ⟨ρ, hρ, ?_⟩
+  intro s hs hst f hf
+  have hsball : s ∈ Metric.ball t ρ := by
+    rw [Metric.mem_ball, Real.dist_eq]
+    exact hst
+  have hlocal := hball hsball
+  have hval : 0 ≤ supNorm Ω f := by
+    unfold supNorm normValues
+    exact Real.sSup_nonneg' ⟨0, Set.mem_insert 0 _, le_rfl⟩
+  obtain ⟨h0, h1, h2, h3⟩ := ao_jet_representations A a hf
+  obtain ⟨hss, hss'⟩ := ao_slice_smooth hn hΩ A a hf hs
+  obtain ⟨htt, htt'⟩ := ao_slice_smooth hn hΩ A a hf ht
+  obtain ⟨hd1, hd2⟩ := ao_within_sub_jets hΩ hss htt hss' htt'
+  let C := ε / 4 * supNorm Ω f
+  have hC : 0 ≤ C := mul_nonneg (by linarith only [hε]) hval
+  have hfinal : (Fintype.card (Fin A.count) : ℝ) * (η * supNorm Ω f) ≤ C := by
+    rw [Fintype.card_fin, ← mul_assoc]
+    exact mul_le_mul_of_nonneg_right hηcount hval
+  have hv (x : E n) (hx : x ∈ closure Ω) :
+      ‖approxOp A a s f x - approxOp A a t f x‖ ≤ C := by
+    rw [h0 s x, h0 t x]
+    exact (ao_sum_diff_le (fun i => (hlocal i x hx f hf).1)).trans hfinal
+  have hgrad (x : E n) (hx : x ∈ closure Ω) :
+      ‖dWithin Ω (fun y => approxOp A a s f y - approxOp A a t f y) x‖ ≤ C := by
+    rw [hd1 hx]
+    change ‖fderiv ℝ (approxOp A a s f) x - fderiv ℝ (approxOp A a t f) x‖ ≤ C
+    rw [h1 s hs x, h1 t ht x]
+    exact (ao_sum_diff_le (fun i => (hlocal i x hx f hf).2.1)).trans hfinal
+  have hhess (x : E n) (hx : x ∈ closure Ω) :
+      ‖d2Within Ω (fun y => approxOp A a s f y - approxOp A a t f y) x‖ ≤ C := by
+    rw [hd2 hx]
+    change ‖fderiv ℝ (fderiv ℝ (approxOp A a s f)) x -
+      fderiv ℝ (fderiv ℝ (approxOp A a t f)) x‖ ≤ C
+    rw [h2 s hs x, h2 t ht x]
+    exact (ao_sum_diff_le (fun i => (hlocal i x hx f hf).2.2.1)).trans hfinal
+  have htime (x : E n) (hx : x ∈ closure Ω) :
+      ‖timeApproxOp A a s f x - timeApproxOp A a t f x‖ ≤ C := by
+    rw [h3 s hs x, h3 t ht x]
+    exact (ao_sum_diff_le (fun i => (hlocal i x hx f hf).2.2.2)).trans hfinal
+  have hv' := ao_sup_le hC hv
+  have hg' := ao_sup_le hC hgrad
+  have hh' := ao_sup_le hC hhess
+  have ht' := ao_sup_le hC htime
+  unfold c2Norm c1Norm
+  dsimp only [C] at hv' hg' hh' ht'
+  linarith only [hv', hg', hh', ht']
 
 end
 
