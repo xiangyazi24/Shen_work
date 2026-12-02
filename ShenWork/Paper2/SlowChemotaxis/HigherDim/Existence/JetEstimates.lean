@@ -1269,13 +1269,6 @@ noncomputable def secondOrderReflection (k : Fin n) (f : Scalar n) (z : E n) : �
       8 * f (normalScale k (-2) z) +
         3 * f (normalScale k (-3) z)
 
-/-- The order-two reflection has matching derivatives through the interface. -/
-theorem secondOrderReflection_contDiff {k : Fin n} {R : ℝ}
-    (hR : 0 < R) {f : Scalar n}
-    (hf : ContDiffOn ℝ 2 f (closedHalfBox k R)) :
-    ContDiffOn ℝ 2 (secondOrderReflection k f) (coordBox n (R / 3)) := by
-  sorry
-
 /-- The explicit reflection leaves the function unchanged on its positive half. -/
 theorem secondOrderReflection_eq {k : Fin n} {f : Scalar n} {z : E n}
     (hz : 0 ≤ z k) :
@@ -1436,6 +1429,253 @@ private lemma je_scaleJet_deriv {S T : Set (E n)} {f : Scalar n}
   have hh := hP.comp_hasFDerivWithinAt x h2
   simpa only [je_scaleJet, je_scaleJet2, ContinuousLinearMap.comp_assoc,
     Function.comp_def] using hh
+
+/-- Normal scaling fixes each point of the interface. -/
+private lemma je_reflect_scale_fixed (k : Fin n) (a : ℝ) {z : E n}
+    (hz : z k = 0) : je_scaleCLM k a z = z := by
+  rw [je_scaleCLM_apply]
+  simp only [normalScale, hz, mul_zero, zero_smul, add_zero]
+
+/-- The reflection coefficients reproduce the first jet on the interface. -/
+private lemma je_reflect_first_values (k : Fin n) (D : E n →L[ℝ] ℝ) (v : E n) :
+    6 * D (je_scaleCLM k (-1) v) - 8 * D (je_scaleCLM k (-2) v) +
+      3 * D (je_scaleCLM k (-3) v) = D v := by
+  simp only [je_scaleCLM_apply, normalScale, map_add, map_smul, smul_eq_mul]
+  ring
+
+/-- The reflection coefficients reproduce the full bilinear second jet at the
+interface, including its mixed components, without assuming symmetry. -/
+private lemma je_reflect_second_values (k : Fin n)
+    (D : E n →L[ℝ] (E n →L[ℝ] ℝ)) (v w : E n) :
+    6 * D (je_scaleCLM k (-1) v) (je_scaleCLM k (-1) w) -
+      8 * D (je_scaleCLM k (-2) v) (je_scaleCLM k (-2) w) +
+      3 * D (je_scaleCLM k (-3) v) (je_scaleCLM k (-3) w) = D v w := by
+  simp only [je_scaleCLM_apply, normalScale, map_add, map_smul,
+    ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply, smul_eq_mul]
+  ring
+
+/-- Derivatives on two relatively closed pieces glue if the prescribed derivative
+agrees at their intersection. Outside a piece's closure its within derivative is vacuous. -/
+private lemma je_reflect_glue_deriv {V : Type*}
+    [NormedAddCommGroup V] [NormedSpace ℝ V]
+    {P N U : Set (E n)} {g : E n → V} {J : E n → E n →L[ℝ] V}
+    (hcover : P ∪ N = U)
+    (hmissP : ∀ x ∈ U, x ∉ P → x ∉ closure P)
+    (hmissN : ∀ x ∈ U, x ∉ N → x ∉ closure N)
+    (hP : ∀ x ∈ P, HasFDerivWithinAt g (J x) P x)
+    (hN : ∀ x ∈ N, HasFDerivWithinAt g (J x) N x) :
+    ∀ x ∈ U, HasFDerivWithinAt g (J x) U x := by
+  intro x hx
+  have hleft : HasFDerivWithinAt g (J x) P x := by
+    by_cases h : x ∈ P
+    · exact hP x h
+    · exact HasFDerivWithinAt.of_notMem_closure (hmissP x hx h)
+  have hright : HasFDerivWithinAt g (J x) N x := by
+    by_cases h : x ∈ N
+    · exact hN x h
+    · exact HasFDerivWithinAt.of_notMem_closure (hmissN x hx h)
+  rw [← hcover]
+  exact hleft.union hright
+
+/-- Continuity likewise glues across two relatively closed pieces. -/
+private lemma je_reflect_glue_cont {V : Type*} [TopologicalSpace V]
+    {P N U : Set (E n)} {H : E n → V}
+    (hcover : P ∪ N = U)
+    (hmissP : ∀ x ∈ U, x ∉ P → x ∉ closure P)
+    (hmissN : ∀ x ∈ U, x ∉ N → x ∉ closure N)
+    (hP : ContinuousOn H P) (hN : ContinuousOn H N) :
+    ContinuousOn H U := by
+  intro x hx
+  have hleft : ContinuousWithinAt H P x := by
+    by_cases h : x ∈ P
+    · exact hP x h
+    · exact continuousWithinAt_of_notMem_closure (hmissP x hx h)
+  have hright : ContinuousWithinAt H N x := by
+    by_cases h : x ∈ N
+    · exact hN x h
+    · exact continuousWithinAt_of_notMem_closure (hmissN x hx h)
+  rw [← hcover]
+  exact hleft.union hright
+
+/-- The second pullback jet is continuous whenever the original second jet is. -/
+private lemma je_reflect_scaleJet2_cont {S T : Set (E n)} {f : Scalar n}
+    (h : ContinuousOn (fderivWithin ℝ (fderivWithin ℝ f S) S) S)
+    (L : E n →L[ℝ] E n) (hm : MapsTo L T S) :
+    ContinuousOn (je_scaleJet2 S f L) T := by
+  let A : (E n →L[ℝ] (E n →L[ℝ] ℝ)) →L[ℝ] (E n →L[ℝ] (E n →L[ℝ] ℝ)) :=
+    ContinuousLinearMap.compL ℝ (E n) (E n →L[ℝ] ℝ) (E n →L[ℝ] ℝ) (je_jetPrecomp L)
+  let B : (E n →L[ℝ] (E n →L[ℝ] ℝ)) →L[ℝ] (E n →L[ℝ] (E n →L[ℝ] ℝ)) :=
+    (ContinuousLinearMap.compL ℝ (E n) (E n) (E n →L[ℝ] ℝ)).flip L
+  have hc : ContinuousOn (fun x => fderivWithin ℝ (fderivWithin ℝ f S) S (L x)) T :=
+    h.comp L.continuous.continuousOn hm
+  exact B.continuous.comp_continuousOn (A.continuous.comp_continuousOn hc)
+
+set_option maxHeartbeats 2000000 in
+-- The two gluing steps elaborate nested continuous-linear-map spaces and their pullback jets.
+/-- The order-two reflection has matching derivatives through the interface. -/
+theorem secondOrderReflection_contDiff {k : Fin n} {R : ℝ}
+    (hR : 0 < R) {f : Scalar n}
+    (hf : ContDiffOn ℝ 2 f (closedHalfBox k R)) :
+    ContDiffOn ℝ 2 (secondOrderReflection k f) (coordBox n (R / 3)) := by
+  classical
+  let S := closedHalfBox k R
+  let U := coordBox n (R / 3)
+  let P := U ∩ {z : E n | 0 ≤ z k}
+  let N := U ∩ {z : E n | z k ≤ 0}
+  let g := secondOrderReflection k f
+  let L₁ := je_scaleCLM k (-1)
+  let L₂ := je_scaleCLM k (-2)
+  let L₃ := je_scaleCLM k (-3)
+  have hU : IsOpen U := je_box_open _
+  have hsub : coordBox n R ⊆ closedCoordBox n R :=
+    fun z hz j => (hz j).le
+  have hS : UniqueDiffOn ℝ S := by
+    simpa only [S, closedHalfBox, modelHalfSpace, one_mul] using
+      je_reflect_half_unique hR (je_reflect_boxes_convex R).2 hsub k 1 (Or.inl rfl)
+  have hPS : P ⊆ S := by
+    intro z hz
+    exact ⟨fun j => (hz.1 j).le.trans (by linarith only [hR]), hz.2⟩
+  have hm₁ : MapsTo L₁ N S := je_scale_maps k hR (by norm_num) (by norm_num)
+  have hm₂ : MapsTo L₂ N S := je_scale_maps k hR (by norm_num) (by norm_num)
+  have hm₃ : MapsTo L₃ N S := je_scale_maps k hR (by norm_num) (by norm_num)
+  have hcover : P ∪ N = U := by
+    ext x
+    constructor
+    · rintro (hx | hx)
+      · exact hx.1
+      · exact hx.1
+    · intro hx
+      rcases le_total 0 (x k) with hp | hn
+      · exact Or.inl ⟨hx, hp⟩
+      · exact Or.inr ⟨hx, hn⟩
+  have hcoord : Continuous (fun z : E n => z k) :=
+    PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) k
+  have hcP : IsClosed {z : E n | 0 ≤ z k} := isClosed_le continuous_const hcoord
+  have hcN : IsClosed {z : E n | z k ≤ 0} := isClosed_le hcoord continuous_const
+  have hPc : closure P ⊆ {z : E n | 0 ≤ z k} := closure_minimal inter_subset_right hcP
+  have hNc : closure N ⊆ {z : E n | z k ≤ 0} := closure_minimal inter_subset_right hcN
+  have hmissP (x : E n) (hx : x ∈ U) (hp : x ∉ P) : x ∉ closure P :=
+    fun h => hp ⟨hx, hPc h⟩
+  have hmissN (x : E n) (hx : x ∈ U) (hn : x ∉ N) : x ∉ closure N :=
+    fun h => hn ⟨hx, hNc h⟩
+  let Jp : E n → E n →L[ℝ] ℝ := fderivWithin ℝ f S
+  let Hp : E n → E n →L[ℝ] (E n →L[ℝ] ℝ) := fderivWithin ℝ Jp S
+  let F : Scalar n := fun y => 6 * f (L₁ y) - 8 * f (L₂ y) + 3 * f (L₃ y)
+  let Jn : E n → E n →L[ℝ] ℝ := fun y =>
+    (6 : ℝ) • je_scaleJet S f L₁ y - (8 : ℝ) • je_scaleJet S f L₂ y +
+      (3 : ℝ) • je_scaleJet S f L₃ y
+  let Hn : E n → E n →L[ℝ] (E n →L[ℝ] ℝ) := fun y =>
+    (6 : ℝ) • je_scaleJet2 S f L₁ y - (8 : ℝ) • je_scaleJet2 S f L₂ y +
+      (3 : ℝ) • je_scaleJet2 S f L₃ y
+  let J : E n → E n →L[ℝ] ℝ := fun y => if 0 ≤ y k then Jp y else Jn y
+  let H : E n → E n →L[ℝ] (E n →L[ℝ] ℝ) :=
+    fun y => if 0 ≤ y k then Hp y else Hn y
+  have hJp : ContDiffOn ℝ 1 Jp S := hf.fderivWithin hS (by norm_num)
+  have hHp : ContDiffOn ℝ 0 Hp S := hJp.fderivWithin hS (by norm_num)
+  have hgP : EqOn g f P := fun _ hy => secondOrderReflection_eq hy.2
+  have hgN : EqOn g F N := by
+    intro y hy
+    change secondOrderReflection k f y =
+      6 * f (L₁ y) - 8 * f (L₂ y) + 3 * f (L₃ y)
+    simp only [L₁, L₂, L₃, je_scaleCLM_apply]
+    by_cases hy0 : 0 ≤ y k
+    · have hz : y k = 0 := le_antisymm hy.2 hy0
+      rw [secondOrderReflection_eq hy0]
+      simp only [normalScale, hz, mul_zero, zero_smul, add_zero]
+      ring
+    · rw [secondOrderReflection, if_neg hy0]
+  have hJP : EqOn J Jp P := by
+    intro y hy
+    have hy0 : 0 ≤ y k := hy.2
+    change (if 0 ≤ y k then Jp y else Jn y) = Jp y
+    exact if_pos hy0
+  have hHP : EqOn H Hp P := by
+    intro y hy
+    have hy0 : 0 ≤ y k := hy.2
+    change (if 0 ≤ y k then Hp y else Hn y) = Hp y
+    exact if_pos hy0
+  have hJN : EqOn J Jn N := by
+    intro y hy
+    change (if 0 ≤ y k then Jp y else Jn y) = Jn y
+    by_cases hy0 : 0 ≤ y k
+    · rw [if_pos hy0]
+      have hz : y k = 0 := le_antisymm hy.2 hy0
+      have h₁ : L₁ y = y := je_reflect_scale_fixed k (-1) hz
+      have h₂ : L₂ y = y := je_reflect_scale_fixed k (-2) hz
+      have h₃ : L₃ y = y := je_reflect_scale_fixed k (-3) hz
+      apply ContinuousLinearMap.ext
+      intro v
+      change Jp y v = 6 * Jp (L₁ y) (L₁ v) -
+        8 * Jp (L₂ y) (L₂ v) + 3 * Jp (L₃ y) (L₃ v)
+      rw [h₁, h₂, h₃]
+      exact (je_reflect_first_values k (Jp y) v).symm
+    · rw [if_neg hy0]
+  have hHN : EqOn H Hn N := by
+    intro y hy
+    change (if 0 ≤ y k then Hp y else Hn y) = Hn y
+    by_cases hy0 : 0 ≤ y k
+    · rw [if_pos hy0]
+      have hz : y k = 0 := le_antisymm hy.2 hy0
+      have h₁ : L₁ y = y := je_reflect_scale_fixed k (-1) hz
+      have h₂ : L₂ y = y := je_reflect_scale_fixed k (-2) hz
+      have h₃ : L₃ y = y := je_reflect_scale_fixed k (-3) hz
+      apply ContinuousLinearMap.ext
+      intro v
+      apply ContinuousLinearMap.ext
+      intro w
+      change Hp y v w = 6 * Hp (L₁ y) (L₁ v) (L₁ w) -
+        8 * Hp (L₂ y) (L₂ v) (L₂ w) + 3 * Hp (L₃ y) (L₃ v) (L₃ w)
+      rw [h₁, h₂, h₃]
+      exact (je_reflect_second_values k (Hp y) v w).symm
+    · rw [if_neg hy0]
+  have hdP (x : E n) (hx : x ∈ P) : HasFDerivWithinAt g (J x) P x := by
+    rw [hJP hx]
+    have hd : HasFDerivWithinAt f (Jp x) P x :=
+      ((hf.differentiableOn (by norm_num) x (hPS hx)).hasFDerivWithinAt).mono hPS
+    exact hd.congr' hgP hx
+  have hddP (x : E n) (hx : x ∈ P) : HasFDerivWithinAt J (H x) P x := by
+    rw [hHP hx]
+    have hd : HasFDerivWithinAt Jp (Hp x) P x :=
+      ((hJp.differentiableOn_one x (hPS hx)).hasFDerivWithinAt).mono hPS
+    exact hd.congr' hJP hx
+  have hdN (x : E n) (hx : x ∈ N) : HasFDerivWithinAt g (J x) N x := by
+    rw [hJN hx]
+    have h₁ := (je_scaleJet_deriv hf hS L₁ hm₁ hx).1.const_smul (6 : ℝ)
+    have h₂ := (je_scaleJet_deriv hf hS L₂ hm₂ hx).1.const_smul (8 : ℝ)
+    have h₃ := (je_scaleJet_deriv hf hS L₃ hm₃ hx).1.const_smul (3 : ℝ)
+    have hd : HasFDerivWithinAt F (Jn x) N x := (h₁.sub h₂).add h₃
+    exact hd.congr' hgN hx
+  have hddN (x : E n) (hx : x ∈ N) : HasFDerivWithinAt J (H x) N x := by
+    rw [hHN hx]
+    have h₁ := (je_scaleJet_deriv hf hS L₁ hm₁ hx).2.const_smul (6 : ℝ)
+    have h₂ := (je_scaleJet_deriv hf hS L₂ hm₂ hx).2.const_smul (8 : ℝ)
+    have h₃ := (je_scaleJet_deriv hf hS L₃ hm₃ hx).2.const_smul (3 : ℝ)
+    have hd : HasFDerivWithinAt Jn (Hn x) N x := (h₁.sub h₂).add h₃
+    exact hd.congr' hJN hx
+  have hJall : ∀ x ∈ U, HasFDerivWithinAt g (J x) U x :=
+    je_reflect_glue_deriv hcover hmissP hmissN hdP hdN
+  have hHall : ∀ x ∈ U, HasFDerivWithinAt J (H x) U x :=
+    je_reflect_glue_deriv hcover hmissP hmissN hddP hddN
+  have hHpc : ContinuousOn H P := (hHp.continuousOn.mono hPS).congr hHP
+  have hc₁ := je_reflect_scaleJet2_cont (f := f) hHp.continuousOn L₁ hm₁
+  have hc₂ := je_reflect_scaleJet2_cont (f := f) hHp.continuousOn L₂ hm₂
+  have hc₃ := je_reflect_scaleJet2_cont (f := f) hHp.continuousOn L₃ hm₃
+  have h₁ := (continuousOn_const : ContinuousOn (fun _ : E n => (6 : ℝ)) N).smul hc₁
+  have h₂ := (continuousOn_const : ContinuousOn (fun _ : E n => (8 : ℝ)) N).smul hc₂
+  have h₃ := (continuousOn_const : ContinuousOn (fun _ : E n => (3 : ℝ)) N).smul hc₃
+  have hHn : ContinuousOn Hn N := (h₁.sub h₂).add h₃
+  have hHc : ContinuousOn H U :=
+    je_reflect_glue_cont hcover hmissP hmissN hHpc (hHn.congr hHN)
+  have hJ1 : ContDiffOn ℝ 1 J U := by
+    have hj : ContDiffOn ℝ ((0 : ℕ∞ω) + 1) J U :=
+      (contDiffOn_succ_iff_hasFDerivWithinAt_of_uniqueDiffOn hU.uniqueDiffOn).2
+        ⟨by simp, H, contDiffOn_zero.mpr hHc, hHall⟩
+    simpa only [zero_add] using hj
+  have hg : ContDiffOn ℝ ((1 : ℕ∞ω) + 1) g U :=
+    (contDiffOn_succ_iff_hasFDerivWithinAt_of_uniqueDiffOn hU.uniqueDiffOn).2
+      ⟨by simp, J, hJ1, hJall⟩
+  change ContDiffOn ℝ 2 g U
+  simpa only [one_add_one_eq_two] using hg
 
 /-- Norm bounds for the first and second linear pullback jets. -/
 private lemma je_scaleJet_bounds {S : Set (E n)} {f : Scalar n}
