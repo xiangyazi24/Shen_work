@@ -1280,6 +1280,226 @@ theorem secondOrderReflection_eq {k : Fin n} {f : Scalar n} {z : E n}
     secondOrderReflection k f z = f z := by
   simp only [secondOrderReflection, if_pos hz]
 
+/-- The open and closed coordinate boxes are convex. -/
+private lemma je_reflect_boxes_convex (r : ℝ) :
+    Convex ℝ (coordBox n r) ∧ Convex ℝ (closedCoordBox n r) := by
+  have ho : coordBox n r =
+      ⋂ j : Fin n, (PiLp.projₗ (𝕜 := ℝ) (β := fun _ : Fin n => ℝ) 2 j) ⁻¹'
+        Ioo (-r) r := by
+    ext z
+    simp only [coordBox, mem_setOf_eq, mem_iInter, mem_preimage, mem_Ioo]
+    exact forall_congr' fun j => abs_lt
+  have hc : closedCoordBox n r =
+      ⋂ j : Fin n, (PiLp.projₗ (𝕜 := ℝ) (β := fun _ : Fin n => ℝ) 2 j) ⁻¹'
+        Icc (-r) r := by
+    ext z
+    simp only [closedCoordBox, mem_setOf_eq, mem_iInter, mem_preimage, mem_Icc]
+    exact forall_congr' fun j => abs_le
+  constructor
+  · rw [ho]
+    exact convex_iInter fun j => (convex_Ioo (-r) r).linear_preimage _
+  · rw [hc]
+    exact convex_iInter fun j => (convex_Icc (-r) r).linear_preimage _
+
+/-- A convex box containing an open box has unique derivatives on either closed half. -/
+private lemma je_reflect_half_unique {B : Set (E n)} {r : ℝ}
+    (hr : 0 < r) (hB : Convex ℝ B) (hsub : coordBox n r ⊆ B)
+    (k : Fin n) (σ : ℝ) (hσ : σ = 1 ∨ σ = -1) :
+    UniqueDiffOn ℝ (B ∩ {x : E n | 0 ≤ σ * x k}) := by
+  classical
+  let L : E n →ₗ[ℝ] ℝ :=
+    σ • PiLp.projₗ (𝕜 := ℝ) (β := fun _ : Fin n => ℝ) 2 k
+  have hcv : Convex ℝ {x : E n | 0 ≤ σ * x k} := by
+    change Convex ℝ (L ⁻¹' Ici (0 : ℝ))
+    exact (convex_Ici (0 : ℝ)).linear_preimage L
+  apply uniqueDiffOn_convex (hB.inter hcv)
+  let W := coordBox n r ∩ {x : E n | 0 < σ * x k}
+  have hW : IsOpen W := (je_box_open r).inter
+    (isOpen_lt continuous_const
+      (continuous_const.mul (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) k)))
+  have hWS : W ⊆ B ∩ {x : E n | 0 ≤ σ * x k} := by
+    intro x hx
+    refine ⟨hsub hx.1, ?_⟩
+    change 0 ≤ σ * x k
+    have hp : 0 < σ * x k := hx.2
+    exact hp.le
+  let z : E n := (σ * (r / 2)) • coordBasis n k
+  have ha : |σ| = 1 := by rcases hσ with rfl | rfl <;> norm_num
+  have hs : σ * σ = 1 := by rcases hσ with rfl | rfl <;> norm_num
+  have hz : z ∈ W := by
+    constructor
+    · intro j
+      change |((σ * (r / 2)) • coordBasis n k) j| < r
+      by_cases hj : j = k
+      · subst j
+        rw [PiLp.smul_apply, coordBasis, PiLp.single_apply, if_pos rfl, smul_eq_mul,
+          mul_one, abs_mul, ha, one_mul, abs_of_pos (half_pos hr)]
+        exact half_lt_self hr
+      · rw [PiLp.smul_apply, coordBasis, PiLp.single_apply, if_neg hj,
+          smul_eq_mul, mul_zero, abs_zero]
+        exact hr
+    · change 0 < σ * (((σ * (r / 2)) • coordBasis n k) k)
+      rw [PiLp.smul_apply, coordBasis, PiLp.single_apply, if_pos rfl,
+        smul_eq_mul, mul_one, ← mul_assoc, hs, one_mul]
+      exact half_pos hr
+  exact ⟨z, interior_maximal hWS hW hz⟩
+
+/-- The audited normal scaling is a continuous linear map. -/
+private def je_scaleCLM (k : Fin n) (a : ℝ) : E n →L[ℝ] E n :=
+  ContinuousLinearMap.id ℝ (E n) +
+    (a - 1) • ((PiLp.proj (𝕜 := ℝ) 2 (fun _ : Fin n => ℝ) k).smulRight
+      (coordBasis n k))
+
+/-- Evaluation of the linear scaling agrees with the original definition. -/
+private lemma je_scaleCLM_apply (k : Fin n) (a : ℝ) (z : E n) :
+    je_scaleCLM k a z = normalScale k a z := by
+  change z + (a - 1) • (z k • coordBasis n k) =
+    z + ((a - 1) * z k) • coordBasis n k
+  rw [smul_smul]
+
+/-- Normal scaling changes only the distinguished coordinate. -/
+private lemma je_scale_coord (k j : Fin n) (a : ℝ) (z : E n) :
+    normalScale k a z j = if j = k then a * z k else z j := by
+  classical
+  by_cases hj : j = k
+  · subst j
+    simp only [normalScale, PiLp.add_apply, PiLp.smul_apply, coordBasis,
+      PiLp.single_apply, if_true, smul_eq_mul, mul_one]
+    ring
+  · simp only [normalScale, PiLp.add_apply, PiLp.smul_apply, coordBasis,
+      PiLp.single_apply, if_neg hj, smul_eq_mul, mul_zero, add_zero]
+
+/-- The three reflected source maps send the smaller negative half-box into the data box. -/
+private lemma je_scale_maps (k : Fin n) {R a : ℝ} (hR : 0 < R)
+    (ha : -3 ≤ a) (ha' : a ≤ 0) :
+    MapsTo (je_scaleCLM k a)
+      (coordBox n (R / 3) ∩ {z : E n | z k ≤ 0}) (closedHalfBox k R) := by
+  intro z hz
+  rw [je_scaleCLM_apply]
+  constructor
+  · intro j
+    rw [je_scale_coord]
+    split_ifs with hj
+    · rw [abs_mul]
+      have hab : |a| ≤ 3 := by rw [abs_of_nonpos ha']; linarith only [ha]
+      calc
+        |a| * |z k| ≤ 3 * (R / 3) :=
+          mul_le_mul hab (hz.1 k).le (abs_nonneg _) (by norm_num)
+        _ = R := by ring
+    · exact (hz.1 j).le.trans (by linarith only [hR])
+  · change 0 ≤ normalScale k a z k
+    rw [je_scale_coord, if_pos rfl]
+    exact mul_nonneg_of_nonpos_of_nonpos ha' hz.2
+
+/-- Precomposition of a first derivative with a fixed continuous linear map. -/
+private def je_jetPrecomp (L : E n →L[ℝ] E n) :
+    (E n →L[ℝ] ℝ) →L[ℝ] (E n →L[ℝ] ℝ) :=
+  (ContinuousLinearMap.compL ℝ (E n) (E n) ℝ).flip L
+
+/-- Precomposition increases the operator norm by at most the norm of the fixed map. -/
+private lemma je_jetPrecomp_norm (L : E n →L[ℝ] E n) :
+    ‖je_jetPrecomp L‖ ≤ ‖L‖ := by
+  apply ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg L)
+  intro J
+  change ‖J.comp L‖ ≤ ‖L‖ * ‖J‖
+  rw [mul_comm]
+  exact ContinuousLinearMap.opNorm_comp_le J L
+
+/-- The first jet of a function precomposed with a linear map. -/
+private def je_scaleJet (S : Set (E n)) (f : Scalar n) (L : E n →L[ℝ] E n)
+    (x : E n) : E n →L[ℝ] ℝ :=
+  (fderivWithin ℝ f S (L x)).comp L
+
+/-- The second jet of a function precomposed with a linear map. -/
+private def je_scaleJet2 (S : Set (E n)) (f : Scalar n) (L : E n →L[ℝ] E n)
+    (x : E n) : E n →L[ℝ] (E n →L[ℝ] ℝ) :=
+  ((je_jetPrecomp L).comp (fderivWithin ℝ (fderivWithin ℝ f S) S (L x))).comp L
+
+/-- Two applications of the within chain rule for a linear source map. -/
+private lemma je_scaleJet_deriv {S T : Set (E n)} {f : Scalar n}
+    (hf : ContDiffOn ℝ 2 f S) (hS : UniqueDiffOn ℝ S)
+    (L : E n →L[ℝ] E n) (hm : MapsTo L T S) {x : E n} (hx : x ∈ T) :
+    HasFDerivWithinAt (fun y => f (L y)) (je_scaleJet S f L x) T x ∧
+      HasFDerivWithinAt (je_scaleJet S f L) (je_scaleJet2 S f L x) T x := by
+  have hD : ContDiffOn ℝ 1 (fderivWithin ℝ f S) S :=
+    hf.fderivWithin hS (by norm_num)
+  have hL : HasFDerivWithinAt L L T x := L.hasFDerivAt.hasFDerivWithinAt
+  have h1 := (hf.differentiableOn (by norm_num) (L x) (hm hx)).hasFDerivWithinAt.comp
+    x hL hm
+  have h2 := (hD.differentiableOn_one (L x) (hm hx)).hasFDerivWithinAt.comp
+    x hL hm
+  have hP : HasFDerivAt (je_jetPrecomp L) (je_jetPrecomp L)
+      (fderivWithin ℝ f S (L x)) := (je_jetPrecomp L).hasFDerivAt
+  refine ⟨h1, ?_⟩
+  have hh := hP.comp_hasFDerivWithinAt x h2
+  simpa only [je_scaleJet, je_scaleJet2, ContinuousLinearMap.comp_assoc,
+    Function.comp_def] using hh
+
+/-- Norm bounds for the first and second linear pullback jets. -/
+private lemma je_scaleJet_bounds {S : Set (E n)} {f : Scalar n}
+    (L : E n →L[ℝ] E n) {x : E n} {A B : ℝ}
+    (hA : 0 ≤ A) (hB : 0 ≤ B) (hL : ‖L‖ ≤ B)
+    (h1 : ‖fderivWithin ℝ f S (L x)‖ ≤ A)
+    (h2 : ‖fderivWithin ℝ (fderivWithin ℝ f S) S (L x)‖ ≤ A) :
+    ‖je_scaleJet S f L x‖ ≤ B * A ∧ ‖je_scaleJet2 S f L x‖ ≤ B ^ 2 * A := by
+  refine ⟨?_, ?_⟩
+  · unfold je_scaleJet
+    calc
+      _ ≤ ‖fderivWithin ℝ f S (L x)‖ * ‖L‖ :=
+        ContinuousLinearMap.opNorm_comp_le _ _
+      _ ≤ A * B := mul_le_mul h1 hL (norm_nonneg _) hA
+      _ = _ := mul_comm _ _
+  · unfold je_scaleJet2
+    have hP : ‖je_jetPrecomp L‖ ≤ B := (je_jetPrecomp_norm L).trans hL
+    calc
+      _ ≤ ‖(je_jetPrecomp L).comp
+          (fderivWithin ℝ (fderivWithin ℝ f S) S (L x))‖ * ‖L‖ :=
+        ContinuousLinearMap.opNorm_comp_le _ _
+      _ ≤ (‖je_jetPrecomp L‖ *
+          ‖fderivWithin ℝ (fderivWithin ℝ f S) S (L x)‖) * ‖L‖ :=
+        mul_le_mul_of_nonneg_right (ContinuousLinearMap.opNorm_comp_le _ _) (norm_nonneg _)
+      _ ≤ (B * A) * B :=
+        mul_le_mul (mul_le_mul hP h2 (norm_nonneg _) hB) hL
+          (norm_nonneg _) (mul_nonneg hB hA)
+      _ = _ := by ring
+
+/-- Ordinary jets of an ambient smooth function are identified on a smaller
+set by its unique within derivatives, even at the interface. -/
+private lemma je_transfer_reflect_jets {U T : Set (E n)} {g F : Scalar n}
+    {J : E n → E n →L[ℝ] ℝ} {H : E n → E n →L[ℝ] (E n →L[ℝ] ℝ)}
+    (hU : IsOpen U) (hg : ContDiffOn ℝ 2 g U) (hT : UniqueDiffOn ℝ T)
+    (hm : T ⊆ U) (he : EqOn g F T)
+    (hJ : ∀ x ∈ T, HasFDerivWithinAt F (J x) T x)
+    (hH : ∀ x ∈ T, HasFDerivWithinAt J (H x) T x) :
+    ∀ x ∈ T, g x = F x ∧ fderiv ℝ g x = J x ∧
+      fderiv ℝ (fderiv ℝ g) x = H x := by
+  have hd : ContDiffOn ℝ 1 (fderiv ℝ g) U :=
+    hg.fderiv_of_isOpen hU (by norm_num)
+  have hfirst : EqOn (fderiv ℝ g) J T := by
+    intro x hx
+    have hdif : DifferentiableAt ℝ g x :=
+      (hg.differentiableOn (by norm_num) x (hm hx)).differentiableAt (hU.mem_nhds (hm hx))
+    rw [← fderivWithin_eq_fderiv (hT x hx) hdif]
+    exact ((hJ x hx).congr' he hx).fderivWithin (hT x hx)
+  intro x hx
+  refine ⟨he hx, hfirst hx, ?_⟩
+  have hdif : DifferentiableAt ℝ (fderiv ℝ g) x :=
+    (hd.differentiableOn_one x (hm hx)).differentiableAt (hU.mem_nhds (hm hx))
+  rw [← fderivWithin_eq_fderiv (hT x hx) hdif]
+  exact ((hH x hx).congr' hfirst hx).fderivWithin (hT x hx)
+
+/-- The reflection's three coefficients have sum of absolute values seventeen. -/
+private lemma je_reflect_sum_bound {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V]
+    {u v w : V} {M : ℝ} (hu : ‖u‖ ≤ M) (hv : ‖v‖ ≤ M) (hw : ‖w‖ ≤ M) :
+    ‖(6 : ℝ) • u - (8 : ℝ) • v + (3 : ℝ) • w‖ ≤ 17 * M := by
+  calc
+    _ ≤ ‖(6 : ℝ) • u - (8 : ℝ) • v‖ + ‖(3 : ℝ) • w‖ := norm_add_le _ _
+    _ ≤ (‖(6 : ℝ) • u‖ + ‖(8 : ℝ) • v‖) + ‖(3 : ℝ) • w‖ :=
+      add_le_add (norm_sub_le _ _) le_rfl
+    _ = 6 * ‖u‖ + 8 * ‖v‖ + 3 * ‖w‖ := by
+      norm_num [norm_smul, Real.norm_eq_abs]
+    _ ≤ _ := by linarith only [hu, hv, hw]
+
 /-- The explicit reflection has a bounded order-two extension operator norm. -/
 theorem secondOrderReflection_bound (k : Fin n) :
     ∃ C : ℝ, 1 ≤ C ∧
@@ -1296,7 +1516,136 @@ theorem secondOrderReflection_bound (k : Fin n) :
         |secondOrderReflection k f x| ≤ C * A ∧
         ‖fderiv ℝ (secondOrderReflection k f) x‖ ≤ C * A ∧
         ‖fderiv ℝ (fderiv ℝ (secondOrderReflection k f)) x‖ ≤ C * A := by
-  sorry
+  classical
+  let L₁ := je_scaleCLM k (-1)
+  let L₂ := je_scaleCLM k (-2)
+  let L₃ := je_scaleCLM k (-3)
+  let B := 1 + ‖L₁‖ + ‖L₂‖ + ‖L₃‖
+  have hB : 1 ≤ B := by
+    dsimp only [B]
+    linarith only [norm_nonneg L₁, norm_nonneg L₂, norm_nonneg L₃]
+  have hB0 : 0 ≤ B := zero_le_one.trans hB
+  have hB₁ : ‖L₁‖ ≤ B := by
+    dsimp only [B]
+    linarith only [norm_nonneg L₂, norm_nonneg L₃]
+  have hB₂ : ‖L₂‖ ≤ B := by
+    dsimp only [B]
+    linarith only [norm_nonneg L₁, norm_nonneg L₃]
+  have hB₃ : ‖L₃‖ ≤ B := by
+    dsimp only [B]
+    linarith only [norm_nonneg L₁, norm_nonneg L₂]
+  have hBB : B ≤ B ^ 2 := by
+    calc
+      B = B * 1 := (mul_one B).symm
+      _ ≤ B * B := mul_le_mul_of_nonneg_left hB hB0
+      _ = B ^ 2 := (pow_two B).symm
+  let C := 17 * B ^ 2
+  have hC : 1 ≤ C := by
+    dsimp only [C]
+    linarith only [hB, hBB]
+  have hC₀ : 17 ≤ C := by dsimp only [C]; linarith only [hB, hBB]
+  have hC₁ : 17 * B ≤ C := by dsimp only [C]; linarith only [hBB]
+  refine ⟨C, hC, ?_⟩
+  intro R hR f hf A hA hb x hx
+  let S := closedHalfBox k R
+  let U := coordBox n (R / 3)
+  let P := U ∩ {z : E n | 0 ≤ z k}
+  let N := U ∩ {z : E n | z k ≤ 0}
+  let g := secondOrderReflection k f
+  have hU : IsOpen U := je_box_open _
+  have hg : ContDiffOn ℝ 2 g U := secondOrderReflection_contDiff hR hf
+  have hsub : coordBox n R ⊆ closedCoordBox n R :=
+    fun z hz j => (hz j).le
+  have hS : UniqueDiffOn ℝ S := by
+    simpa only [S, closedHalfBox, modelHalfSpace, one_mul] using
+      je_reflect_half_unique hR (je_reflect_boxes_convex R).2 hsub k 1 (Or.inl rfl)
+  have hsmall : 0 < R / 3 := by linarith only [hR]
+  have hP : UniqueDiffOn ℝ P := by
+    simpa only [P, U, one_mul] using
+      je_reflect_half_unique hsmall (je_reflect_boxes_convex (R / 3)).1
+        (subset_rfl : coordBox n (R / 3) ⊆ coordBox n (R / 3)) k 1 (Or.inl rfl)
+  have hN : UniqueDiffOn ℝ N := by
+    simpa only [N, U, neg_mul, one_mul, neg_nonneg] using
+      je_reflect_half_unique hsmall (je_reflect_boxes_convex (R / 3)).1
+        (subset_rfl : coordBox n (R / 3) ⊆ coordBox n (R / 3)) k (-1) (Or.inr rfl)
+  have hPS : P ⊆ S := by
+    intro z hz
+    exact ⟨fun j => (hz.1 j).le.trans (by linarith only [hR]), hz.2⟩
+  have hD : ContDiffOn ℝ 1 (fderivWithin ℝ f S) S :=
+    hf.fderivWithin hS (by norm_num)
+  by_cases hxk : 0 ≤ x k
+  · have hxP : x ∈ P := ⟨hx, hxk⟩
+    have he : EqOn g f P := fun y hy => secondOrderReflection_eq hy.2
+    have hJ (y : E n) (hy : y ∈ P) :
+        HasFDerivWithinAt f (fderivWithin ℝ f S y) P y :=
+      ((hf.differentiableOn (by norm_num) y (hPS hy)).hasFDerivWithinAt).mono hPS
+    have hH (y : E n) (hy : y ∈ P) :
+        HasFDerivWithinAt (fderivWithin ℝ f S)
+          (fderivWithin ℝ (fderivWithin ℝ f S) S y) P y :=
+      ((hD.differentiableOn_one y (hPS hy)).hasFDerivWithinAt).mono hPS
+    obtain ⟨h0, h1, h2⟩ := je_transfer_reflect_jets hU hg hP inter_subset_left
+      he hJ hH x hxP
+    change |g x| ≤ C * A ∧ ‖fderiv ℝ g x‖ ≤ C * A ∧
+      ‖fderiv ℝ (fderiv ℝ g) x‖ ≤ C * A
+    rw [h0, h1, h2]
+    have hAC : A ≤ C * A := by
+      simpa only [one_mul] using mul_le_mul_of_nonneg_right hC hA
+    obtain ⟨b₀, b₁, b₂⟩ := hb x (hPS hxP)
+    exact ⟨b₀.trans hAC, b₁.trans hAC, b₂.trans hAC⟩
+  · have hxN : x ∈ N := ⟨hx, le_of_not_ge hxk⟩
+    have hm₁ : MapsTo L₁ N S := je_scale_maps k hR (by norm_num) (by norm_num)
+    have hm₂ : MapsTo L₂ N S := je_scale_maps k hR (by norm_num) (by norm_num)
+    have hm₃ : MapsTo L₃ N S := je_scale_maps k hR (by norm_num) (by norm_num)
+    let F : Scalar n := fun y => 6 * f (L₁ y) - 8 * f (L₂ y) + 3 * f (L₃ y)
+    let J : E n → E n →L[ℝ] ℝ := fun y =>
+      (6 : ℝ) • je_scaleJet S f L₁ y - (8 : ℝ) • je_scaleJet S f L₂ y +
+        (3 : ℝ) • je_scaleJet S f L₃ y
+    let H : E n → E n →L[ℝ] (E n →L[ℝ] ℝ) := fun y =>
+      (6 : ℝ) • je_scaleJet2 S f L₁ y - (8 : ℝ) • je_scaleJet2 S f L₂ y +
+        (3 : ℝ) • je_scaleJet2 S f L₃ y
+    have he : EqOn g F N := by
+      intro y hy
+      change secondOrderReflection k f y =
+        6 * f (L₁ y) - 8 * f (L₂ y) + 3 * f (L₃ y)
+      simp only [L₁, L₂, L₃, je_scaleCLM_apply]
+      by_cases hy0 : 0 ≤ y k
+      · have hz : y k = 0 := le_antisymm hy.2 hy0
+        rw [secondOrderReflection_eq hy0]
+        simp only [normalScale, hz, mul_zero, zero_smul, add_zero]
+        ring
+      · rw [secondOrderReflection, if_neg hy0]
+    have hJ (y : E n) (hy : y ∈ N) : HasFDerivWithinAt F (J y) N y := by
+      have h₁ := (je_scaleJet_deriv hf hS L₁ hm₁ hy).1.const_smul (6 : ℝ)
+      have h₂ := (je_scaleJet_deriv hf hS L₂ hm₂ hy).1.const_smul (8 : ℝ)
+      have h₃ := (je_scaleJet_deriv hf hS L₃ hm₃ hy).1.const_smul (3 : ℝ)
+      exact (h₁.sub h₂).add h₃
+    have hH (y : E n) (hy : y ∈ N) : HasFDerivWithinAt J (H y) N y := by
+      have h₁ := (je_scaleJet_deriv hf hS L₁ hm₁ hy).2.const_smul (6 : ℝ)
+      have h₂ := (je_scaleJet_deriv hf hS L₂ hm₂ hy).2.const_smul (8 : ℝ)
+      have h₃ := (je_scaleJet_deriv hf hS L₃ hm₃ hy).2.const_smul (3 : ℝ)
+      exact (h₁.sub h₂).add h₃
+    obtain ⟨h0, h1, h2⟩ := je_transfer_reflect_jets hU hg hN inter_subset_left
+      he hJ hH x hxN
+    obtain ⟨b₁, d₁, e₁⟩ := hb (L₁ x) (hm₁ hxN)
+    obtain ⟨b₂, d₂, e₂⟩ := hb (L₂ x) (hm₂ hxN)
+    obtain ⟨b₃, d₃, e₃⟩ := hb (L₃ x) (hm₃ hxN)
+    have hval : |F x| ≤ 17 * A := by
+      rw [← Real.norm_eq_abs]
+      exact je_reflect_sum_bound (by simpa only [Real.norm_eq_abs] using b₁)
+        (by simpa only [Real.norm_eq_abs] using b₂)
+        (by simpa only [Real.norm_eq_abs] using b₃)
+    obtain ⟨j₁, q₁⟩ := je_scaleJet_bounds L₁ hA hB0 hB₁ d₁ e₁
+    obtain ⟨j₂, q₂⟩ := je_scaleJet_bounds L₂ hA hB0 hB₂ d₂ e₂
+    obtain ⟨j₃, q₃⟩ := je_scaleJet_bounds L₃ hA hB0 hB₃ d₃ e₃
+    have hj : ‖J x‖ ≤ 17 * (B * A) := je_reflect_sum_bound j₁ j₂ j₃
+    have hh : ‖H x‖ ≤ 17 * (B ^ 2 * A) := je_reflect_sum_bound q₁ q₂ q₃
+    change |g x| ≤ C * A ∧ ‖fderiv ℝ g x‖ ≤ C * A ∧
+      ‖fderiv ℝ (fderiv ℝ g) x‖ ≤ C * A
+    rw [h0, h1, h2]
+    refine ⟨hval.trans (mul_le_mul_of_nonneg_right hC₀ hA), ?_, ?_⟩
+    · exact hj.trans ((mul_assoc 17 B A).symm.le.trans
+        (mul_le_mul_of_nonneg_right hC₁ hA))
+    · simpa only [C, mul_assoc] using hh
 
 /-- A `C²` function on the smooth closure has a local ambient `C²` extension. -/
 theorem exists_c2_extension {Ω : Set (E n)} {φ f : Scalar n}
