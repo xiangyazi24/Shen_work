@@ -786,6 +786,114 @@ theorem duhamel_weighted_bounds
     _ = Real.pi * CH * A * Real.sqrt t + 2 * CH * B * t := by
       rw [Real.sq_sqrt ht.1.le]
 
+/-- The first Hölder estimate at all positive lags, using contraction after time one. -/
+private lemma dh_first_holder_all (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (H : NeumannHeat Ω φ) {θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ < 1) :
+    ∃ C : ℝ, 0 < C ∧ ∀ r : ℝ, 0 < r → ∀ f : KFun Ω,
+      HolderFinite Ω θ (dWithin Ω (ambient Ω (H.op r f))) ∧
+      c1HolderNorm Ω θ (ambient Ω (H.op r f)) ≤
+        C * (1 + r ^ (-((1 + θ) / 2))) * ‖f‖ := by
+  obtain ⟨C, hC, hb⟩ := heat_first_holder_estimate hn hΩ H hθ0 hθ1
+  refine ⟨C, hC, ?_⟩
+  intro r hr f
+  by_cases hr1 : r ≤ 1
+  · obtain ⟨hf, hbound⟩ := hb r ⟨hr, hr1⟩ f
+    refine ⟨hf, hbound.trans ?_⟩
+    have he : -(1 + θ) / 2 = -((1 + θ) / 2) := by ring
+    rw [he]
+    exact mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left (le_add_of_nonneg_left zero_le_one) hC.le)
+      (norm_nonneg f)
+  · let g := H.op (r - 1) f
+    have hr' : 1 ≤ r := (lt_of_not_ge hr1).le
+    have he : H.op r f = H.op 1 g := by
+      have hsum : (1 : ℝ) + (r - 1) = r := by ring
+      calc
+        _ = H.op (1 + (r - 1)) f := by rw [hsum]
+        _ = _ := by
+          rw [H.spec.add 1 (r - 1) zero_le_one (sub_nonneg.mpr hr'),
+            ContinuousLinearMap.comp_apply]
+    have hg := H.spec.contractive (r - 1) (sub_nonneg.mpr hr') f
+    rw [he]
+    obtain ⟨hf, hbound⟩ := hb 1 ⟨one_pos, le_rfl⟩ g
+    rw [Real.one_rpow, mul_one] at hbound
+    refine ⟨hf, hbound.trans ?_⟩
+    calc
+      C * ‖g‖ ≤ C * ‖f‖ := mul_le_mul_of_nonneg_left hg hC.le
+      _ ≤ C * (1 + r ^ (-((1 + θ) / 2))) * ‖f‖ := by
+        have hh : 1 ≤ 1 + r ^ (-((1 + θ) / 2)) :=
+          le_add_of_nonneg_right (Real.rpow_nonneg hr.le _)
+        simpa only [mul_one] using
+          mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hh hC.le)
+            (norm_nonneg f)
+
+/-- The first-jet graph norm and each spatial derivative increment are controlled
+by the concrete first Hölder norm. -/
+private lemma dh_pair_holder_control (hΩ : IsSmoothBoundedDomain Ω φ)
+    {θ K : ℝ} {p : dh_FirstPair Ω} (hp : p ∈ dh_firstGraph Ω φ)
+    (hf : HolderFinite Ω θ (dWithin Ω (ambient Ω p.1)))
+    (hb : c1HolderNorm Ω θ (ambient Ω p.1) ≤ K) :
+    ‖p‖ ≤ K ∧ ∀ x y : ↥(closure Ω), (x : E n) ≠ (y : E n) →
+      ‖p.2 x - p.2 y‖ ≤ K * ‖(x : E n) - (y : E n)‖ ^ θ := by
+  have hz : (0 : dh_FirstPair Ω) ∈ dh_firstGraph Ω φ := by
+    simpa only [zero_smul] using dh_firstGraph_smul hΩ (0 : ℝ) hp
+  have hnorm := (dh_firstGraph_dist hΩ hp hz).2
+  change dist p 0 ≤ c1Norm Ω (ambient Ω (p.1 - 0)) at hnorm
+  rw [dist_zero_right, sub_zero] at hnorm
+  have hsemi0 : 0 ≤ holderSeminorm Ω θ (dWithin Ω (ambient Ω p.1)) :=
+    le_csSup hf (Set.mem_insert 0 _)
+  have hc0 : 0 ≤ c1Norm Ω (ambient Ω p.1) :=
+    add_nonneg (dh_first_sup_nonneg _) (dh_first_sup_nonneg _)
+  refine ⟨hnorm.trans ((le_add_of_nonneg_right hsemi0).trans hb), ?_⟩
+  intro x y hxy
+  have hpos : 0 < ‖(x : E n) - (y : E n)‖ ^ θ :=
+    Real.rpow_pos_of_pos (norm_pos_iff.mpr (sub_ne_zero.mpr hxy)) _
+  have he : ‖dWithin Ω (ambient Ω p.1) x - dWithin Ω (ambient Ω p.1) y‖ /
+      ‖(x : E n) - (y : E n)‖ ^ θ ≤
+        holderSeminorm Ω θ (dWithin Ω (ambient Ω p.1)) :=
+    le_csSup hf (Set.mem_insert_of_mem 0 ⟨x, x.property, y, y.property, hxy, rfl⟩)
+  rw [hp.2.2 x, hp.2.2 y]
+  exact (div_le_iff₀ hpos).mp
+    (he.trans ((le_add_of_nonneg_left hc0).trans hb))
+
+/-- Rescaling an arbitrary positive-length interval to the unit interval. -/
+private lemma dh_affine_rescale {Y : Type*} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    [CompleteSpace Y] (g : ℝ → Y) {a t : ℝ} (hat : a < t) :
+    (∫ s in Ioo a t, g s) =
+      (t - a) • (∫ s in Ioo (0 : ℝ) 1, g (a + (t - a) * s)) := by
+  have he : a + (t - a) = t := by ring
+  calc
+    _ = ∫ s in a..t, g s := by
+      rw [intervalIntegral.integral_of_le hat.le, integral_Ioc_eq_integral_Ioo]
+    _ = (t - a) • (∫ s in (0 : ℝ)..1, g (a + (t - a) * s)) := by
+      simpa only [mul_zero, add_zero, mul_one, he] using
+        (intervalIntegral.smul_integral_comp_add_mul
+          (a := 0) (b := 1) g (t - a) a).symm
+    _ = _ := by rw [intervalIntegral.integral_of_le zero_le_one, integral_Ioc_eq_integral_Ioo]
+
+/-- A bound for all distinct spatial increments implies finiteness and the
+same bound on the concrete Hölder seminorm. -/
+private lemma dh_jet_holder_from {Y : Type*} [NormedAddCommGroup Y]
+    {θ M : ℝ} {g : E n → Y} (hM : 0 ≤ M)
+    (h : ∀ x ∈ closure Ω, ∀ y ∈ closure Ω, x ≠ y →
+      ‖g x - g y‖ ≤ M * ‖x - y‖ ^ θ) :
+    HolderFinite Ω θ g ∧ holderSeminorm Ω θ g ≤ M := by
+  have hb : ∀ z ∈ holderValues Ω θ g, z ≤ M := by
+    intro z hz
+    change z ∈ insert 0 {v | ∃ x ∈ closure Ω, ∃ y ∈ closure Ω,
+      x ≠ y ∧ v = ‖g x - g y‖ / ‖x - y‖ ^ θ} at hz
+    rcases Set.mem_insert_iff.mp hz with he | he
+    · rw [he]
+      exact hM
+    · obtain ⟨x, hx, y, hy, hxy, rfl⟩ := he
+      exact (div_le_iff₀ (Real.rpow_pos_of_pos
+        (norm_pos_iff.mpr (sub_ne_zero.mpr hxy)) _)).mpr (h x hx y hy hxy)
+  exact ⟨⟨M, hb⟩, csSup_le ⟨0, Set.mem_insert 0 _⟩ hb⟩
+
+set_option maxHeartbeats 4000000 in
+-- Integration in the first-jet graph requires a larger finite elaboration budget.
+set_option synthInstance.maxHeartbeats 400000 in
+-- The nested trace space requires additional instance synthesis.
 /-- H05: bounded continuous forcing gives uniform C¹,θ bounds after
 a positive waiting time; the constant is chosen before the data. -/
 theorem evolution_first_upgrade
@@ -803,7 +911,273 @@ theorem evolution_first_upgrade
             (dWithin Ω (ambient Ω (evolutionFrom H a h F t))) ∧
           c1HolderNorm Ω θ (ambient Ω (evolutionFrom H a h F t)) ≤
             C * (‖h‖ + B) := by
-  sorry
+  letI : SecondCountableTopologyEither ℝ (dh_FirstPair Ω) :=
+    ⟨Or.inl (inferInstance : SecondCountableTopology ℝ)⟩
+  letI : CompleteSpace (BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ)) :=
+    BoundedContinuousFunction.instCompleteSpace
+  letI : CompleteSpace (dh_FirstPair Ω) := inferInstance
+  obtain ⟨C₀, hC₀, hheat⟩ := dh_first_holder_all hn hΩ H hθ0 hθ1
+  let p : ℝ := (1 + θ) / 2
+  let d := a' - a
+  let T := b - a
+  let S := Ioo (0 : ℝ) 1
+  let I := Icc a' b
+  have hd : 0 < d := sub_pos.mpr haa'
+  have hT : 0 < T := sub_pos.mpr (haa'.trans ha'b)
+  have hp0 : 0 ≤ p := by dsimp only [p]; linarith only [hθ0]
+  have hp1 : p < 1 := by dsimp only [p]; linarith only [hθ1]
+  let K := C₀ * (1 + d ^ (-p))
+  let W (u : ℝ) := C₀ * (1 + d ^ (-p) * (1 - u) ^ (-p))
+  let M (u : ℝ) := T * W u
+  let J := ∫ u in S, M u
+  have hK : 0 ≤ K :=
+    mul_nonneg hC₀.le (add_nonneg zero_le_one (Real.rpow_nonneg hd.le _))
+  have hW (u : ℝ) (hu : u ∈ S) : 0 ≤ W u :=
+    mul_nonneg hC₀.le (add_nonneg zero_le_one
+      (mul_nonneg (Real.rpow_nonneg hd.le _)
+        (Real.rpow_nonneg (sub_nonneg.mpr hu.2.le) _)))
+  have hM (u : ℝ) (hu : u ∈ S) : 0 ≤ M u := mul_nonneg hT.le (hW u hu)
+  have hMi : IntegrableOn M S volume := by
+    have hi : IntegrableOn (fun u : ℝ => (1 - u) ^ (-p)) S volume := by
+      have h := singularBeta_scaling (p := p) (q := 0) hp0 hp1
+        (by norm_num) (by norm_num) zero_lt_one
+      simpa only [neg_zero, Real.rpow_zero, mul_one] using h.1
+    have hc : IntegrableOn (fun _ : ℝ => (1 : ℝ)) S volume :=
+      (intervalIntegrable_iff_integrableOn_Ioo_of_le zero_le_one).mp
+        intervalIntegrable_const
+    exact ((hc.add (hi.const_mul (d ^ (-p)))).const_mul C₀).const_mul T
+  have hJ : 0 ≤ J :=
+    integral_nonneg_of_ae (ae_restrict_of_forall_mem measurableSet_Ioo hM)
+  let C := 3 * (K + J) + 1
+  have hC : 0 < C := by dsimp only [C]; linarith only [hK, hJ]
+  refine ⟨C, hC, ?_⟩
+  intro h F B hB hFc hFb
+  let G (t u : ℝ) : dh_FirstPair Ω :=
+    (t - a) • dh_heatPair hΩ H (t - (a + (t - a) * u)) (F (a + (t - a) * u))
+  let Q (t : ℝ) : dh_FirstPair Ω := ∫ u in S, G t u
+  let P (t : ℝ) : dh_FirstPair Ω := dh_heatPair hΩ H (t - a) h + Q t
+  have htD (t : ℝ) (ht : t ∈ I) : d ≤ t - a ∧ t - a ≤ T :=
+    ⟨sub_le_sub_right ht.1 _, sub_le_sub_right ht.2 _⟩
+  have htpos (t : ℝ) (ht : t ∈ I) : 0 < t - a := hd.trans_le (htD t ht).1
+  have hsrc (t : ℝ) (ht : t ∈ I) (u : ℝ) (hu : u ∈ S) :
+      a + (t - a) * u ∈ Icc a b ∧ 0 < t - (a + (t - a) * u) := by
+    have ht0 := htpos t ht
+    have hlt : (t - a) * u < t - a := by
+      simpa only [mul_one] using mul_lt_mul_of_pos_left hu.2 ht0
+    exact ⟨⟨by linarith only [mul_pos ht0 hu.1], by linarith only [hlt, ht.2]⟩,
+      by linarith only [hlt]⟩
+  have hcontrol (t : ℝ) (ht : t ∈ I) (u : ℝ) (hu : u ∈ S) :
+      ‖dh_heatPair hΩ H (t - (a + (t - a) * u)) (F (a + (t - a) * u))‖ ≤ W u * B ∧
+      ∀ x y : ↥(closure Ω), (x : E n) ≠ (y : E n) →
+        ‖(dh_heatPair hΩ H (t - (a + (t - a) * u)) (F (a + (t - a) * u))).2 x -
+          (dh_heatPair hΩ H (t - (a + (t - a) * u)) (F (a + (t - a) * u))).2 y‖ ≤
+          (W u * B) * ‖(x : E n) - (y : E n)‖ ^ θ := by
+    let v := a + (t - a) * u
+    let r := t - v
+    obtain ⟨hv, hr⟩ := hsrc t ht u hu
+    have hd0 : 0 < d * (1 - u) := mul_pos hd (sub_pos.mpr hu.2)
+    have hrd : d * (1 - u) ≤ r := by
+      have he : r = (t - a) * (1 - u) := by dsimp only [r, v]; ring
+      rw [he]
+      exact mul_le_mul_of_nonneg_right (htD t ht).1 (sub_nonneg.mpr hu.2.le)
+    have hpow : r ^ (-p) ≤ d ^ (-p) * (1 - u) ^ (-p) := by
+      rw [← Real.mul_rpow hd.le (sub_nonneg.mpr hu.2.le)]
+      exact Real.rpow_le_rpow_of_nonpos hd0 hrd (neg_nonpos.mpr hp0)
+    obtain ⟨hf, hb⟩ := hheat r hr (F v)
+    have hbound : c1HolderNorm Ω θ (ambient Ω (H.op r (F v))) ≤ W u * B := by
+      calc
+        _ ≤ C₀ * (1 + r ^ (-p)) * ‖F v‖ := hb
+        _ ≤ W u * ‖F v‖ := mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_left (add_le_add (le_refl (1 : ℝ)) hpow) hC₀.le)
+            (norm_nonneg _)
+        _ ≤ W u * B := mul_le_mul_of_nonneg_left (hFb v hv) (hW u hu)
+    have hgraph := dh_heatPair_mem hΩ H hr (F v)
+    have hrep := dh_heatPair_fst hΩ H hr (F v)
+    have hfinite : HolderFinite Ω θ
+        (dWithin Ω (ambient Ω (dh_heatPair hΩ H r (F v)).1)) := by
+      rw [hrep]
+      exact hf
+    have hbound' : c1HolderNorm Ω θ
+        (ambient Ω (dh_heatPair hΩ H r (F v)).1) ≤ W u * B := by
+      rw [hrep]
+      exact hbound
+    exact dh_pair_holder_control hΩ hgraph hfinite hbound'
+  have hGc (t : ℝ) (ht : t ∈ I) : ContinuousOn (G t) S := by
+    apply continuousOn_const.smul
+    apply dh_heatPair_cont hn hΩ H
+    · fun_prop
+    · exact hFc.comp' (by fun_prop)
+        (fun u hu => (hsrc t ht u hu).1)
+    · exact fun u hu => (hsrc t ht u hu).2
+  have hGtc (u : ℝ) (hu : u ∈ S) : ContinuousOn (fun t => G t u) I := by
+    apply (continuous_id.sub continuous_const).continuousOn.smul
+    apply dh_heatPair_cont hn hΩ H
+    · fun_prop
+    · exact hFc.comp' (by fun_prop)
+        (fun t ht => (hsrc t ht u hu).1)
+    · exact fun t ht => (hsrc t ht u hu).2
+  have hscaled (t : ℝ) (ht : t ∈ I) (u : ℝ) (hu : u ∈ S) :
+      (t - a) * (W u * B) ≤ B * M u := by
+    calc
+      _ ≤ T * (W u * B) :=
+        mul_le_mul_of_nonneg_right (htD t ht).2 (mul_nonneg (hW u hu) hB)
+      _ = _ := by dsimp only [M]; ring
+  have hdom (t : ℝ) (ht : t ∈ I) (u : ℝ) (hu : u ∈ S) :
+      ‖G t u‖ ≤ B * M u := by
+    dsimp only [G]
+    rw [norm_smul, Real.norm_of_nonneg (htpos t ht).le]
+    exact (mul_le_mul_of_nonneg_left (hcontrol t ht u hu).1
+      (htpos t ht).le).trans (hscaled t ht u hu)
+  have hGi (t : ℝ) (ht : t ∈ I) : IntegrableOn (G t) S volume :=
+    (hMi.const_mul B).mono' ((hGc t ht).aestronglyMeasurable measurableSet_Ioo)
+      (ae_restrict_of_forall_mem measurableSet_Ioo (hdom t ht))
+  have hQc : ContinuousOn Q I :=
+    continuousOn_of_dominated
+      (fun t ht => (hGc t ht).aestronglyMeasurable measurableSet_Ioo)
+      (fun t ht => ae_restrict_of_forall_mem measurableSet_Ioo (hdom t ht))
+      (hMi.const_mul B) (ae_restrict_of_forall_mem measurableSet_Ioo hGtc)
+  have hQmem (t : ℝ) (ht : t ∈ I) : Q t ∈ dh_firstGraph Ω φ := by
+    letI : IsProbabilityMeasure (volume.restrict S) := ⟨by
+      rw [Measure.restrict_apply_univ]
+      simp [S, Real.volume_Ioo]⟩
+    have hae : ∀ᵐ u ∂(volume.restrict S), G t u ∈ dh_firstGraph Ω φ := by
+      refine ae_restrict_of_forall_mem measurableSet_Ioo ?_
+      intro u hu
+      exact dh_firstGraph_smul hΩ (t - a)
+        (dh_heatPair_mem hΩ H (hsrc t ht u hu).2 (F (a + (t - a) * u)))
+    exact (dh_firstGraph_convex hΩ).integral_mem (dh_firstGraph_closed hΩ) hae (hGi t ht)
+  have hQval (t : ℝ) (ht : t ∈ I) : (Q t).1 = duhamelFrom H a F t := by
+    calc
+      _ = ∫ u in S, (G t u).1 :=
+        fst_integral (E := KFun Ω)
+          (F := BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ))
+          (μ := volume.restrict S) (f := G t) (hGi t ht)
+      _ = ∫ u in S, (t - a) • H.op (t - (a + (t - a) * u)) (F (a + (t - a) * u)) := by
+        apply setIntegral_congr_fun measurableSet_Ioo
+        intro u hu
+        change (t - a) •
+          (dh_heatPair hΩ H (t - (a + (t - a) * u)) (F (a + (t - a) * u))).1 = _
+        rw [dh_heatPair_fst hΩ H (hsrc t ht u hu).2]
+      _ = (t - a) •
+          (∫ u in S, H.op (t - (a + (t - a) * u)) (F (a + (t - a) * u))) :=
+        integral_smul _ _
+      _ = _ := (dh_affine_rescale (fun s => H.op (t - s) (F s))
+        (sub_pos.mp (htpos t ht))).symm
+  have hPc : ContinuousOn P I :=
+    (dh_heatPair_cont hn hΩ H (continuous_id.sub continuous_const).continuousOn
+      continuousOn_const htpos).add hQc
+  have hPmem (t : ℝ) (ht : t ∈ I) : P t ∈ dh_firstGraph Ω φ :=
+    dh_firstGraph_add hΩ (dh_heatPair_mem hΩ H (htpos t ht) h) (hQmem t ht)
+  have hPval (t : ℝ) (ht : t ∈ I) : (P t).1 = evolutionFrom H a h F t := by
+    change (dh_heatPair hΩ H (t - a) h).1 + (Q t).1 = _
+    rw [dh_heatPair_fst hΩ H (htpos t ht), hQval t ht]
+    rfl
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro t ht
+    rw [← hPval t ht]
+    exact (hPmem t ht).1
+  · intro t ht
+    have hl := tendsto_iff_norm_sub_tendsto_zero.mp (hPc t ht)
+    have hlim : Tendsto (fun s => 2 * ‖P s - P t‖) (𝓝[I] t) (𝓝 0) := by
+      simpa only [mul_zero] using tendsto_const_nhds.mul hl
+    apply squeeze_zero' (Eventually.of_forall fun s =>
+      add_nonneg (dh_first_sup_nonneg _) (dh_first_sup_nonneg _)) ?_ hlim
+    filter_upwards [self_mem_nhdsWithin] with s hs
+    have hb := (dh_firstGraph_dist hΩ (hPmem s hs) (hPmem t ht)).1
+    rw [hPval s hs, hPval t ht, dist_eq_norm] at hb
+    exact hb
+  · intro t ht
+    let V := dh_heatPair hΩ H (t - a) h
+    have hV := dh_heatPair_mem hΩ H (htpos t ht) h
+    have hVrep := dh_heatPair_fst hΩ H (htpos t ht) h
+    have hpw : (t - a) ^ (-p) ≤ d ^ (-p) :=
+      Real.rpow_le_rpow_of_nonpos hd (htD t ht).1 (neg_nonpos.mpr hp0)
+    obtain ⟨hf, hb⟩ := hheat (t - a) (htpos t ht) h
+    have hfin : HolderFinite Ω θ (dWithin Ω (ambient Ω V.1)) := by
+      change HolderFinite Ω θ (dWithin Ω (ambient Ω (dh_heatPair hΩ H (t - a) h).1))
+      rw [hVrep]
+      exact hf
+    have hVb : c1HolderNorm Ω θ (ambient Ω V.1) ≤ K * ‖h‖ := by
+      change c1HolderNorm Ω θ (ambient Ω (dh_heatPair hΩ H (t - a) h).1) ≤ _
+      rw [hVrep]
+      exact hb.trans (mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left (add_le_add (le_refl (1 : ℝ)) hpw) hC₀.le)
+          (norm_nonneg _))
+    obtain ⟨hVnorm, hVdiff⟩ := dh_pair_holder_control hΩ hV hfin hVb
+    have hQnorm : ‖Q t‖ ≤ B * J := by
+      calc
+        _ ≤ ∫ u in S, B * M u :=
+          norm_integral_le_of_norm_le (hMi.const_mul B)
+            (ae_restrict_of_forall_mem measurableSet_Ioo (hdom t ht))
+        _ = _ := integral_const_mul _ _
+    let X := K * ‖h‖ + B * J
+    have hX : 0 ≤ X := add_nonneg (mul_nonneg hK (norm_nonneg _)) (mul_nonneg hB hJ)
+    have hPnorm : ‖P t‖ ≤ X :=
+      (norm_add_le V (Q t)).trans (add_le_add hVnorm hQnorm)
+    have hz : (0 : dh_FirstPair Ω) ∈ dh_firstGraph Ω φ := by
+      simpa only [zero_smul] using dh_firstGraph_smul hΩ (0 : ℝ) (hPmem t ht)
+    have hc1 := (dh_firstGraph_dist hΩ (hPmem t ht) hz).1
+    change c1Norm Ω (ambient Ω ((P t).1 - 0)) ≤ 2 * dist (P t) 0 at hc1
+    rw [sub_zero, dist_zero_right] at hc1
+    have hinc (x y : ↥(closure Ω)) (hxy : (x : E n) ≠ (y : E n)) :
+        ‖(Q t).2 x - (Q t).2 y‖ ≤ B * J * ‖(x : E n) - (y : E n)‖ ^ θ := by
+      let q := ‖(x : E n) - (y : E n)‖ ^ θ
+      have hq : 0 ≤ q := Real.rpow_nonneg (norm_nonneg _) _
+      let L₀ : BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ) →L[ℝ]
+          (E n →L[ℝ] ℝ) :=
+        BoundedContinuousFunction.evalCLM ℝ x - BoundedContinuousFunction.evalCLM ℝ y
+      let L : dh_FirstPair Ω →L[ℝ] (E n →L[ℝ] ℝ) :=
+        L₀.comp
+          (ContinuousLinearMap.snd ℝ (KFun Ω)
+            (BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ)))
+      have hL (z : dh_FirstPair Ω) : L z = z.2 x - z.2 y := by
+        rfl
+      have hpoint (u : ℝ) (hu : u ∈ S) : ‖L (G t u)‖ ≤ q * (B * M u) := by
+        dsimp only [G]
+        rw [map_smul, norm_smul, Real.norm_of_nonneg (htpos t ht).le, hL]
+        change (t - a) *
+          ‖(dh_heatPair hΩ H (t - (a + (t - a) * u)) (F (a + (t - a) * u))).2 x -
+            (dh_heatPair hΩ H (t - (a + (t - a) * u)) (F (a + (t - a) * u))).2 y‖ ≤ _
+        calc
+          _ ≤ (t - a) * ((W u * B) * q) :=
+            mul_le_mul_of_nonneg_left ((hcontrol t ht u hu).2 x y hxy) (htpos t ht).le
+          _ = ((t - a) * (W u * B)) * q := by ring
+          _ ≤ (B * M u) * q := mul_le_mul_of_nonneg_right (hscaled t ht u hu) hq
+          _ = _ := mul_comm _ _
+      rw [← hL (Q t)]
+      change ‖L (∫ u in S, G t u)‖ ≤ B * J * q
+      rw [← L.integral_comp_comm (hGi t ht)]
+      calc
+        _ ≤ ∫ u in S, q * (B * M u) :=
+          norm_integral_le_of_norm_le ((hMi.const_mul B).const_mul q)
+            (ae_restrict_of_forall_mem measurableSet_Ioo hpoint)
+        _ = _ := by rw [integral_const_mul, integral_const_mul]; ring
+    have hsp (x : E n) (hx : x ∈ closure Ω) (y : E n) (hy : y ∈ closure Ω)
+        (hxy : x ≠ y) :
+        ‖dWithin Ω (ambient Ω (P t).1) x - dWithin Ω (ambient Ω (P t).1) y‖ ≤
+          X * ‖x - y‖ ^ θ := by
+      let x' : ↥(closure Ω) := ⟨x, hx⟩
+      let y' : ↥(closure Ω) := ⟨y, hy⟩
+      rw [← (hPmem t ht).2.2 x', ← (hPmem t ht).2.2 y']
+      change ‖(V.2 x' + (Q t).2 x') - (V.2 y' + (Q t).2 y')‖ ≤ _
+      have he : (V.2 x' + (Q t).2 x') - (V.2 y' + (Q t).2 y') =
+          (V.2 x' - V.2 y') + ((Q t).2 x' - (Q t).2 y') := by abel
+      rw [he]
+      calc
+        _ ≤ ‖V.2 x' - V.2 y'‖ + ‖(Q t).2 x' - (Q t).2 y'‖ := norm_add_le _ _
+        _ ≤ K * ‖h‖ * ‖x - y‖ ^ θ + B * J * ‖x - y‖ ^ θ :=
+          add_le_add (hVdiff x' y' hxy) (hinc x' y' hxy)
+        _ = _ := by dsimp only [X]; ring
+    obtain ⟨hfinite, hsemi⟩ := dh_jet_holder_from hX hsp
+    rw [← hPval t ht]
+    refine ⟨hfinite, ?_⟩
+    unfold c1HolderNorm
+    calc
+      _ ≤ 2 * X + X := add_le_add
+        (hc1.trans (mul_le_mul_of_nonneg_left hPnorm (by norm_num))) hsemi
+      _ ≤ C * (‖h‖ + B) := by
+        dsimp only [C, X]
+        nlinarith only [norm_nonneg h, hB, mul_nonneg hK hB, mul_nonneg hJ (norm_nonneg h)]
 
 /-- H06: spatial Hölder continuity makes the derivative integral genuinely
 Bochner integrable and gives continuous second spatial derivatives. -/
