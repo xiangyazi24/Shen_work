@@ -81,25 +81,6 @@ def chartResidualKernel (c : NormalChart Ω φ k) {R : ℝ}
   ∑ j, chartB c ξ j *
     fderiv ℝ (fun z => chartKernel c a t z η) ξ (coordBasis n j)
 
-/-- P09: exact residual identity, including both cutoff commutators. -/
-theorem errorOp_expansion (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
-    (a : ∀ i : Fin A.count,
-      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
-    {t : ℝ} (ht : 0 < t) {f : Scalar n}
-    (hf : ContinuousOn f (closure Ω)) {x : E n} (hx : x ∈ Ω) :
-    errorOp A a t f x =
-      ∑ i : Fin A.count,
-        ((A.cutoff i x *
-          ∫ η in modelDomain k (A.chart i).boundary,
-            chartResidualKernel (A.chart i) (a i) t ((A.chart i).toChart x) η *
-              chartCoordinateInput (A.chart i) (A.cutoff i) f η) -
-        2 * inner ℝ (gradient (A.cutoff i) x)
-          (gradient (pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f) x) -
-        Δ (A.cutoff i) x *
-          pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f x) := by
-  sorry
-
 /-- Equality of pointwise norms on the closure preserves the concrete supremum. -/
 private lemma ab_sup_norm_congr {Y Z : Type*} [NormedAddCommGroup Y]
     [NormedAddCommGroup Z] {f : E n → Y} {g : E n → Z}
@@ -266,6 +247,197 @@ private lemma ab_lap_eq (g : Scalar n) (x : E n) :
   rw [InnerProductSpace.laplacian_eq_iteratedFDeriv_orthonormalBasis g
     (EuclideanSpace.basisFun (Fin n) ℝ)]
   simp [coordBasis, iteratedFDeriv_two_apply]
+
+/-- The Laplacian product rule on an open neighborhood, with no regularity
+required outside that neighborhood. -/
+private lemma ab_residual_lap_mul {U : Set (E n)} (hU : IsOpen U)
+    {g χ : Scalar n} (hg : ContDiffOn ℝ ∞ g U) (hχ : ContDiffOn ℝ ∞ χ U)
+    {x : E n} (hx : x ∈ U) :
+    Δ (fun y => χ y * g y) x =
+      χ x * Δ g x + 2 * inner ℝ (gradient χ x) (gradient g x) + Δ χ x * g x := by
+  classical
+  let p : Scalar n := fun y => χ y * g y
+  have hp : ContDiffOn ℝ ∞ p U := hχ.mul hg
+  have hd (q : Scalar n) (hq : ContDiffOn ℝ ∞ q U) (y : E n) (hy : y ∈ U) :
+      DifferentiableAt ℝ q y :=
+    (hq.contDiffAt (hU.mem_nhds hy)).differentiableAt (by simp)
+  have hdir (q : Scalar n) (hq : ContDiffOn ℝ ∞ q U) (e : E n) :
+      HasFDerivAt (fun y => fderiv ℝ q y e)
+        ((ContinuousLinearMap.apply ℝ ℝ e).comp (fderiv ℝ (fderiv ℝ q) x)) x := by
+    have hq' : ContDiffOn ℝ ∞ (fderiv ℝ q) U := hq.fderiv_of_isOpen hU (by simp)
+    have hqd : DifferentiableAt ℝ (fderiv ℝ q) x :=
+      (hq'.contDiffAt (hU.mem_nhds hx)).differentiableAt (by simp)
+    exact (ContinuousLinearMap.apply ℝ ℝ e).hasFDerivAt.comp x hqd.hasFDerivAt
+  have hhess (e : E n) : fderiv ℝ (fderiv ℝ p) x e e =
+      χ x * fderiv ℝ (fderiv ℝ g) x e e +
+      2 * (fderiv ℝ χ x e * fderiv ℝ g x e) +
+      fderiv ℝ (fderiv ℝ χ) x e e * g x := by
+    have he : (fun y => fderiv ℝ p y e) =ᶠ[𝓝 x]
+        (fun y => χ y * fderiv ℝ g y e + g y * fderiv ℝ χ y e) := by
+      filter_upwards [hU.mem_nhds hx] with y hy
+      change fderiv ℝ (fun z => χ z * g z) y e = _
+      rw [fderiv_fun_mul (hd χ hχ y hy) (hd g hg y hy)]
+      simp only [ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply, smul_eq_mul]
+    have hs := ((hd χ hχ x hx).hasFDerivAt.mul (hdir g hg e)).add
+      ((hd g hg x hx).hasFDerivAt.mul (hdir χ hχ e))
+    have hs' : HasFDerivAt
+        (fun y => χ y * fderiv ℝ g y e + g y * fderiv ℝ χ y e)
+        (χ x • ((ContinuousLinearMap.apply ℝ ℝ e).comp (fderiv ℝ (fderiv ℝ g) x)) +
+          fderiv ℝ g x e • fderiv ℝ χ x +
+          (g x • ((ContinuousLinearMap.apply ℝ ℝ e).comp (fderiv ℝ (fderiv ℝ χ) x)) +
+            fderiv ℝ χ x e • fderiv ℝ g x)) x := hs
+    have h := congrArg (fun L : E n →L[ℝ] ℝ => L e)
+      ((hdir p hp e).fderiv.symm.trans (hs'.congr_of_eventuallyEq he).fderiv)
+    change fderiv ℝ (fderiv ℝ p) x e e =
+      (χ x * fderiv ℝ (fderiv ℝ g) x e e + fderiv ℝ g x e * fderiv ℝ χ x e) +
+      (g x * fderiv ℝ (fderiv ℝ χ) x e e + fderiv ℝ χ x e * fderiv ℝ g x e) at h
+    rw [h]
+    ring
+  have hinner : (∑ i : Fin n, fderiv ℝ χ x (coordBasis n i) *
+      fderiv ℝ g x (coordBasis n i)) = inner ℝ (gradient χ x) (gradient g x) := by
+    let b := EuclideanSpace.basisFun (Fin n) ℝ
+    have hb (i : Fin n) : b i = coordBasis n i := by simp [b, coordBasis]
+    calc
+      _ = ∑ i : Fin n, inner ℝ (gradient χ x) (b i) *
+          inner ℝ (b i) (gradient g x) := by
+        apply Finset.sum_congr rfl
+        intro i _
+        rw [hb, ← inner_gradient_eq_fderiv χ x (coordBasis n i),
+          ← inner_gradient_eq_fderiv g x (coordBasis n i),
+          real_inner_comm (gradient g x) (coordBasis n i)]
+      _ = _ := b.sum_inner_mul_inner (gradient χ x) (gradient g x)
+  change Δ p x = _
+  rw [ab_lap_eq p, ab_lap_eq g, ab_lap_eq χ, ← hinner]
+  simp_rw [hhess, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.sum_mul]
+
+/-- A cutoff vanishes on a neighborhood of any point outside its support. -/
+private lemma ab_residual_cutoff_zero {χ : Scalar n} {x : E n}
+    (hx : x ∉ tsupport χ) : χ =ᶠ[𝓝 x] (fun _ => (0 : ℝ)) := by
+  have hc : IsClosed (tsupport χ) := isClosed_closure
+  filter_upwards [hc.isOpen_compl.mem_nhds hx] with y hy
+  by_contra hne
+  exact hy (subset_closure hne)
+
+/-- A coordinate box is open. -/
+private lemma ab_residual_box_open (r : ℝ) : IsOpen (coordBox n r) := by
+  have he : coordBox n r = ⋂ j : Fin n, {z : E n | |z j| < r} := by
+    ext z
+    simp [coordBox]
+  rw [he]
+  exact isOpen_iInter_of_finite fun j =>
+    isOpen_lt (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) j).abs continuous_const
+
+set_option maxHeartbeats 3000000 in
+-- The residual identity combines local jets and finite sums.
+/-- P09: exact residual identity, including both cutoff commutators. -/
+theorem errorOp_expansion (hn : 0 < n)
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t : ℝ} (ht : 0 < t) {f : Scalar n}
+    (hf : ContinuousOn f (closure Ω)) {x : E n} (hx : x ∈ Ω) :
+    errorOp A a t f x =
+      ∑ i : Fin A.count,
+        ((A.cutoff i x *
+          ∫ η in modelDomain k (A.chart i).boundary,
+            chartResidualKernel (A.chart i) (a i) t ((A.chart i).toChart x) η *
+              chartCoordinateInput (A.chart i) (A.cutoff i) f η) -
+        2 * inner ℝ (gradient (A.cutoff i) x)
+          (gradient (pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f) x) -
+        Δ (A.cutoff i) x *
+          pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f x) := by
+  classical
+  let χ := A.cutoff
+  let g (i : Fin A.count) (s : ℝ) :=
+    pulledChartApprox (A.chart i) (a i) (χ i) s f
+  let P (i : Fin A.count) : Scalar n := fun y => χ i y * g i t y
+  have hC (i : Fin A.count) := chartApprox_joint_contDiff A a i hf
+  have hloc (i : Fin A.count) : ContDiffOn ℝ ∞ (g i t) (A.chart i).target :=
+    (ab_space_smooth (hC i) ht).comp_contDiffOn (A.chart i).smooth_to
+  have htd (i : Fin A.count) :
+      HasDerivAt (fun s => g i s x) (deriv (fun s => g i s x) t) t :=
+    (ab_time_deriv (hC i) ht ((A.chart i).toChart x)).differentiableAt.hasDerivAt
+  have hPzero (i : Fin A.count) (hs : x ∉ tsupport (χ i)) :
+      P i =ᶠ[𝓝 x] (fun _ => (0 : ℝ)) := by
+    filter_upwards [ab_residual_cutoff_zero hs] with y hy
+    change χ i y = 0 at hy
+    change χ i y * g i t y = 0
+    rw [hy, zero_mul]
+  have hP (i : Fin A.count) : ContDiffAt ℝ ∞ (P i) x := by
+    by_cases hxt : x ∈ (A.chart i).target
+    · exact (A.cutoff_smooth i).contDiffAt.mul
+        ((hloc i).contDiffAt ((A.chart i).target_open.mem_nhds hxt))
+    · have hs : x ∉ tsupport (χ i) := fun h => hxt (A.cutoff_support i h)
+      exact contDiffAt_const.congr_of_eventuallyEq (hPzero i hs)
+  have htime : timeApproxOp A a t f x = ∑ i, χ i x * deriv (fun s => g i s x) t := by
+    unfold timeApproxOp approxOp
+    exact (HasDerivAt.fun_sum fun i _ => (htd i).const_mul (χ i x)).deriv
+  have hlap : Δ (approxOp A a t f) x = ∑ i, Δ (P i) x := by
+    have he : approxOp A a t f = fun y => ∑ i, P i y := rfl
+    rw [he]
+    simp only [InnerProductSpace.laplacian_eq_iteratedFDeriv_orthonormalBasis _
+      (EuclideanSpace.basisFun (Fin n) ℝ)]
+    have hd (i : Fin A.count) : ContDiffAt ℝ 2 (P i) x :=
+      contDiffAt_infty.mp (hP i) 2
+    rw [iteratedFDeriv_fun_sum_apply (u := Finset.univ) (n := 2) (x := x)
+      (fun i _ => hd i)]
+    simp only [ContinuousMultilinearMap.sum_apply]
+    exact Finset.sum_comm
+  unfold errorOp
+  rw [htime, hlap, ← Finset.sum_sub_distrib]
+  apply Finset.sum_congr rfl
+  intro i _
+  let c := A.chart i
+  let ξ := c.toChart x
+  by_cases hxt : x ∈ c.target
+  · have hz : ξ ∈ coordBox n c.radius := c.maps_to hxt
+    have hzx : c.ofChart ξ = x := c.right_inv x hxt
+    have hcomp : (fun z => g i t (c.ofChart z)) =ᶠ[𝓝 ξ]
+        chartApprox c (a i) (χ i) t f := by
+      filter_upwards [(ab_residual_box_open c.radius).mem_nhds hz] with z hz'
+      change chartApprox c (a i) (χ i) t f (c.toChart (c.ofChart z)) =
+        chartApprox c (a i) (χ i) t f z
+      rw [c.left_inv z hz']
+    have hfirst := hcomp.fderiv_eq (𝕜 := ℝ)
+    have hsecond := (hcomp.fderiv (𝕜 := ℝ)).fderiv_eq (𝕜 := ℝ)
+    have hl := laplacian_chart_pullback c (contDiffOn_infty.mp (hloc i) 2) hz
+    rw [hzx, hsecond, hfirst] at hl
+    have hr := chartApprox_residual_identity hn A a i hf ht ξ
+    dsimp only at hr
+    have hres : deriv (fun s => g i s x) t - Δ (g i t) x =
+        ∫ y in modelDomain k c.boundary, chartResidualKernel c (a i) t ξ y *
+          chartCoordinateInput c (χ i) f y := by
+      rw [hl]
+      exact hr
+    have hprod := ab_residual_lap_mul c.target_open (hloc i)
+      (A.cutoff_smooth i).contDiffOn hxt
+    change χ i x * deriv (fun s => g i s x) t -
+      Δ (fun y => χ i y * g i t y) x =
+      χ i x * (∫ y in modelDomain k c.boundary,
+        chartResidualKernel c (a i) t ξ y * chartCoordinateInput c (χ i) f y) -
+        2 * inner ℝ (gradient (χ i) x) (gradient (g i t) x) -
+        Δ (χ i) x * g i t x
+    rw [hprod, ← hres]
+    ring
+  · have hs : x ∉ tsupport (χ i) := fun h => hxt (A.cutoff_support i h)
+    have he := ab_residual_cutoff_zero hs
+    have hχ0 : χ i x = 0 := he.self_of_nhds
+    have hχd : fderiv ℝ (χ i) x = 0 := by
+      rw [he.fderiv_eq]
+      simp
+    have hχg : gradient (χ i) x = 0 := by
+      simp [gradient, hχd]
+    have hχl : Δ (χ i) x = 0 := by
+      simpa using (InnerProductSpace.laplacian_congr_nhds he).self_of_nhds
+    have hPl : Δ (P i) x = 0 := by
+      simpa using (InnerProductSpace.laplacian_congr_nhds (hPzero i hs)).self_of_nhds
+    change χ i x * deriv (fun s => g i s x) t - Δ (P i) x =
+      χ i x * (∫ y in modelDomain k c.boundary,
+        chartResidualKernel c (a i) t ξ y * chartCoordinateInput c (χ i) f y) -
+        2 * inner ℝ (gradient (χ i) x) (gradient (g i t) x) -
+        Δ (χ i) x * g i t x
+    rw [hχ0, hχg, hχl, hPl]
+    simp
 
 /-- The ordinary Laplacian of a smooth representative equals the within trace. -/
 private lemma ab_lap_within (hΩ : IsSmoothBoundedDomain Ω φ) {g : Scalar n}
