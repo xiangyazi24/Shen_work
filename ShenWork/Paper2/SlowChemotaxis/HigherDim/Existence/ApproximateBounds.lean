@@ -633,7 +633,115 @@ theorem errorOp_sup_bound (hn : 0 < n)
       ∀ f : Scalar n, ContinuousOn f (closure Ω) →
         supNorm Ω (errorOp A a t f) ≤
           C * t ^ (-(1 : ℝ) / 2) * supNorm Ω f := by
-  sorry
+  classical
+  have hlocal (i : Fin A.count) := chartApprox_residual_support_bounds hn hΩ A a i
+  choose B hB hbound using hlocal
+  have hcut (i : Fin A.count) : ∃ L : ℝ, 0 ≤ L ∧
+      ∀ x ∈ closure Ω,
+        ‖A.cutoff i x‖ + 2 * ‖gradient (A.cutoff i) x‖ + ‖Δ (A.cutoff i) x‖ ≤ L := by
+    let χ := A.cutoff i
+    have hχ := A.cutoff_smooth i
+    have hd : Continuous (fderiv ℝ χ) :=
+      (contDiff_infty_iff_fderiv.mp hχ).2.continuous
+    have hg : Continuous (gradient χ) := by
+      change Continuous (fun x => (InnerProductSpace.toDual ℝ (E n)).symm
+        (fderiv ℝ χ x))
+      exact (InnerProductSpace.toDual ℝ (E n)).symm.continuous.comp hd
+    have h₂ := (contDiff_infty_iff_fderiv.mp
+      (contDiff_infty_iff_fderiv.mp hχ).2).2
+    have hl : Continuous (Δ χ) := by
+      have he : Δ χ = fun x => ∑ j : Fin n,
+          fderiv ℝ (fderiv ℝ χ) x (coordBasis n j) (coordBasis n j) :=
+        funext (ab_lap_eq χ)
+      rw [he]
+      exact (ContDiff.sum (fun j _ =>
+        (h₂.clm_apply contDiff_const).clm_apply contDiff_const) :
+        ContDiff ℝ ∞ (fun x => ∑ j : Fin n,
+          fderiv ℝ (fderiv ℝ χ) x (coordBasis n j) (coordBasis n j))).continuous
+    let Q : E n → ℝ := fun x => ‖χ x‖ + 2 * ‖gradient χ x‖ + ‖Δ χ x‖
+    have hQ : Continuous Q := (hχ.continuous.norm.add
+      (continuous_const.mul hg.norm)).add hl.norm
+    obtain ⟨L, hL⟩ := (compact_closure hΩ).bddAbove_image hQ.continuousOn
+    exact ⟨max 0 L, le_max_left _ _, fun x hx =>
+      (hL (Set.mem_image_of_mem Q hx)).trans (le_max_right _ _)⟩
+  choose L hL hcutB using hcut
+  let C := 1 + ∑ i : Fin A.count, L i * B i
+  have hsum : 0 ≤ ∑ i : Fin A.count, L i * B i :=
+    Finset.sum_nonneg (fun i _ => mul_nonneg (hL i) (hB i))
+  have hC : 0 < C := by dsimp only [C]; linarith only [hsum]
+  refine ⟨C, hC, ?_⟩
+  intro t ht f hf
+  let T := t ^ (-(1 : ℝ) / 2)
+  let N := supNorm Ω f
+  have hT : 0 ≤ T := Real.rpow_nonneg ht.1.le _
+  have hN : 0 ≤ N := ab_sup_nonneg (ab_bounded hΩ hf)
+  have hnorm (g : Scalar n) (x : E n) :
+      ‖gradient g x‖ = ‖fderiv ℝ g x‖ := by
+    change ‖(InnerProductSpace.toDual ℝ (E n)).symm (fderiv ℝ g x)‖ = _
+    exact (InnerProductSpace.toDual ℝ (E n)).symm.norm_map _
+  have hpt (x : E n) (hx : x ∈ Ω) :
+      ‖errorOp A a t f x‖ ≤ C * T * N := by
+    have hxcl := subset_closure hx
+    rw [errorOp_expansion hn hΩ A a ht.1 hf hx]
+    let g (i : Fin A.count) := pulledChartApprox (A.chart i) (a i) (A.cutoff i) t f
+    let I (i : Fin A.count) := ∫ y in modelDomain k (A.chart i).boundary,
+      chartResidualKernel (A.chart i) (a i) t ((A.chart i).toChart x) y *
+        chartCoordinateInput (A.chart i) (A.cutoff i) f y
+    let R (i : Fin A.count) := A.cutoff i x * I i -
+      2 * inner ℝ (gradient (A.cutoff i) x) (gradient (g i) x) -
+      Δ (A.cutoff i) x * g i x
+    change ‖∑ i, R i‖ ≤ _
+    have hi (i : Fin A.count) : ‖R i‖ ≤ (L i * B i) * T * N := by
+      by_cases hs : x ∈ tsupport (A.cutoff i)
+      · obtain ⟨hI, hv, hd⟩ := hbound i t ht f hf x hxcl hs
+        have hI' : ‖I i‖ ≤ B i * T * N := hI
+        have hv' : ‖g i x‖ ≤ B i * T * N := hv
+        have hd' : ‖gradient (g i) x‖ ≤ B i * T * N := by
+          rw [hnorm]
+          exact hd
+        have hb : 0 ≤ B i * T * N := mul_nonneg (mul_nonneg (hB i) hT) hN
+        calc
+          ‖R i‖ ≤ ‖A.cutoff i x * I i -
+              2 * inner ℝ (gradient (A.cutoff i) x) (gradient (g i) x)‖ +
+              ‖Δ (A.cutoff i) x * g i x‖ := norm_sub_le _ _
+          _ ≤ ‖A.cutoff i x * I i‖ +
+              ‖2 * inner ℝ (gradient (A.cutoff i) x) (gradient (g i) x)‖ +
+              ‖Δ (A.cutoff i) x * g i x‖ :=
+            add_le_add (norm_sub_le _ _) le_rfl
+          _ ≤ ‖A.cutoff i x‖ * (B i * T * N) +
+              2 * (‖gradient (A.cutoff i) x‖ * (B i * T * N)) +
+              ‖Δ (A.cutoff i) x‖ * (B i * T * N) := by
+            have htwo : ‖(2 : ℝ)‖ = 2 := by norm_num
+            simp only [norm_mul, htwo]
+            exact add_le_add
+              (add_le_add (mul_le_mul_of_nonneg_left hI' (norm_nonneg _))
+                (mul_le_mul_of_nonneg_left
+                  ((norm_inner_le_norm (𝕜 := ℝ) _ _).trans
+                    (mul_le_mul_of_nonneg_left hd' (norm_nonneg _))) (by norm_num)))
+              (mul_le_mul_of_nonneg_left hv' (norm_nonneg _))
+          _ = (‖A.cutoff i x‖ + 2 * ‖gradient (A.cutoff i) x‖ +
+              ‖Δ (A.cutoff i) x‖) * (B i * T * N) := by ring
+          _ ≤ L i * (B i * T * N) := mul_le_mul_of_nonneg_right (hcutB i x hxcl) hb
+          _ = _ := by ring
+      · have he := ab_residual_cutoff_zero hs
+        have hχ : A.cutoff i x = 0 := he.self_of_nhds
+        have hd : fderiv ℝ (A.cutoff i) x = 0 := by rw [he.fderiv_eq]; simp
+        have hg : gradient (A.cutoff i) x = 0 := by simp [gradient, hd]
+        have hl : Δ (A.cutoff i) x = 0 := by
+          simpa using (InnerProductSpace.laplacian_congr_nhds he).self_of_nhds
+        have hz : R i = 0 := by simp [R, hχ, hg, hl]
+        rw [hz, norm_zero]
+        exact mul_nonneg (mul_nonneg (mul_nonneg (hL i) (hB i)) hT) hN
+    calc
+      _ ≤ ∑ i, ‖R i‖ := norm_sum_le _ _
+      _ ≤ ∑ i, (L i * B i) * T * N := Finset.sum_le_sum (fun i _ => hi i)
+      _ = (∑ i, L i * B i) * T * N := by rw [← Finset.sum_mul, ← Finset.sum_mul]
+      _ ≤ _ := mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left zero_le_one) hT) hN
+  have hr := ab_space_smooth (errorOp_joint_contDiff hn hΩ A a hf) ht.1
+  apply ab_sup_le (mul_nonneg (mul_nonneg hC.le hT) hN)
+  intro x hx
+  exact le_on_closure hpt hr.continuous.norm.continuousOn continuousOn_const hx
 
 /-- P09: differentiating the residual once costs an additional half-power of
 time. -/
