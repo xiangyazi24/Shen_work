@@ -24,7 +24,12 @@ theorem smallNear_of_bounded_alternative
     (halt : EndpointAlternative Ω T u)
     (hbound : ∀ t ∈ Ico 0 T, ∀ x ∈ closure Ω, u t x ≤ M) :
     ArbitrarilySmallNear Ω T u := by
-  sorry
+  change UnboundedNear Ω T u ∨ ArbitrarilySmallNear Ω T u at halt
+  rcases halt with hunb | hsmall
+  · exfalso
+    obtain ⟨t, ht, x, hx, hlt⟩ := hunb M 0 ⟨le_rfl, hT⟩
+    exact (not_le_of_gt hlt) (hbound t ⟨ht.1.le, ht.2⟩ x hx)
+  · exact hsmall
 
 /-- A lifespan cap and upper bound force every exported branch to be finite and vanishing. -/
 theorem maximal_branch_finite_of_bounded_lifespan
@@ -40,7 +45,16 @@ theorem maximal_branch_finite_of_bounded_lifespan
         Tmax ≤ τ ∧
         (∀ t ∈ Ico 0 Tmax, ∀ x ∈ closure Ω, u t x ≤ M) ∧
         ArbitrarilySmallNear Ω Tmax u := by
-  sorry
+  cases branch with
+  | finite Tmax u v hT hsol halt =>
+    obtain ⟨hcap, hbound⟩ := hlife Tmax u v hsol
+    exact ⟨Tmax, u, v, hT, hsol, halt, rfl, hcap, hbound,
+      smallNear_of_bounded_alternative hT halt hbound⟩
+  | global u v hsol =>
+    exfalso
+    have hS : 0 < |τ| + 1 := by linarith only [abs_nonneg τ]
+    have hcap := (hlife (|τ| + 1) u v (hsol (|τ| + 1) hS)).1
+    linarith only [hcap, le_abs_self τ]
 
 /-- There is a C² positive compatible datum with an existing maximal branch;
 every branch is finite and takes arbitrarily small values near its terminal time. -/
@@ -59,7 +73,15 @@ theorem exists_datum_finite_time_vanishing
             (∀ t ∈ Ico 0 Tmax, ∀ x ∈ closure Ω, u t x ≤ M) ∧
             ∀ δ > 0, ∀ s ∈ Ico 0 Tmax,
               ∃ t ∈ Ioo s Tmax, ∃ x ∈ closure Ω, u t x < δ := by
-  sorry
+  obtain ⟨u₀, ε, τ, M, hu₀, hε, hlow, hbc, hτ, hlife⟩ :=
+    ShenWork.HigherDim.no_solution_past hn hΩ P
+  have hpos : ∃ δ : ℝ, 0 < δ ∧ ∀ x ∈ closure Ω, δ ≤ u₀ x :=
+    ⟨ε, hε, fun x _ => hlow x⟩
+  have hne : Nonempty (MaximalSolution Ω φ P u₀) :=
+    exists_maximal_solution hn hΩ P u₀ hu₀.continuous.continuousOn hpos
+  refine ⟨u₀, ε, τ, M, hu₀, hε, hlow, hbc, hτ, hne, ?_⟩
+  intro branch
+  exact maximal_branch_finite_of_bounded_lifespan P u₀ hlife branch
 
 end
 
