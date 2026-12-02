@@ -10,7 +10,7 @@ forcing and the integrable second-derivative heat estimate.
 -/
 
 open Set Filter Topology MeasureTheory Laplacian
-open scoped ContDiff
+open scoped ContDiff BigOperators
 
 namespace ShenWork.HigherDim.Existence
 
@@ -194,6 +194,257 @@ theorem mild_first_holder (hn : 0 < n)
     rw [ms_signal_as_resolvent H P (U t)]
     exact hv.1
 
+/-- A finite supremum bounds each norm on the closure. -/
+private lemma ms_half_point {Y : Type*} [NormedAddCommGroup Y] {g : E n → Y}
+    (hg : ValuesBounded Ω g) {x : E n} (hx : x ∈ closure Ω) :
+    ‖g x‖ ≤ supNorm Ω g :=
+  le_csSup hg (Set.mem_insert_of_mem 0 ⟨x, hx, rfl⟩)
+
+/-- Each finite value supremum is nonnegative. -/
+private lemma ms_half_sup_nonneg {Y : Type*} [NormedAddCommGroup Y] {g : E n → Y}
+    (hg : ValuesBounded Ω g) : 0 ≤ supNorm Ω g :=
+  le_csSup hg (Set.mem_insert 0 _)
+
+/-- The finite Hölder seminorm is nonnegative. -/
+private lemma ms_half_semi_nonneg {Y : Type*} [NormedAddCommGroup Y] {g : E n → Y}
+    (hg : HolderFinite Ω (1 / 2) g) : 0 ≤ holderSeminorm Ω (1 / 2) g :=
+  le_csSup hg (Set.mem_insert 0 _)
+
+/-- A bound for the half-Hölder seminorm gives the corresponding increment estimate. -/
+private lemma ms_half_increment {Y : Type*} [NormedAddCommGroup Y] {g : E n → Y}
+    (hg : HolderFinite Ω (1 / 2) g) {R : ℝ}
+    (hR : holderSeminorm Ω (1 / 2) g ≤ R)
+    {x y : E n} (hx : x ∈ closure Ω) (hy : y ∈ closure Ω) :
+    ‖g x - g y‖ ≤ R * ‖x - y‖ ^ (1 / 2 : ℝ) := by
+  by_cases he : x = y
+  · subst y
+    simp [Real.zero_rpow (by norm_num : (1 / 2 : ℝ) ≠ 0)]
+  · have hp : 0 < ‖x - y‖ ^ (1 / 2 : ℝ) :=
+      Real.rpow_pos_of_pos (norm_pos_iff.mpr (sub_ne_zero.mpr he)) _
+    have hmem : ‖g x - g y‖ / ‖x - y‖ ^ (1 / 2 : ℝ) ∈
+        holderValues Ω (1 / 2) g :=
+      Set.mem_insert_of_mem 0 ⟨x, hx, y, hy, he, rfl⟩
+    exact (div_le_iff₀ hp).mp ((le_csSup hg hmem).trans hR)
+
+/-- Pointwise value and increment bounds control the concrete Hölder norm. -/
+private lemma ms_half_from_bounds {g : Scalar n} {A L : ℝ}
+    (hA : 0 ≤ A) (hL : 0 ≤ L) (hc : ContinuousOn g (closure Ω))
+    (hv : ∀ x ∈ closure Ω, ‖g x‖ ≤ A)
+    (hd : ∀ x ∈ closure Ω, ∀ y ∈ closure Ω,
+      ‖g x - g y‖ ≤ L * ‖x - y‖ ^ (1 / 2 : ℝ)) :
+    HolderRegular Ω (1 / 2) g ∧ holderNorm Ω (1 / 2) g ≤ A + L := by
+  have hs : ∀ r ∈ normValues Ω g, r ≤ A := by
+    intro r hr
+    change r ∈ insert 0 {v | ∃ x ∈ closure Ω, v = ‖g x‖} at hr
+    rcases Set.mem_insert_iff.mp hr with h | h
+    · rw [h]
+      exact hA
+    · obtain ⟨x, hx, rfl⟩ := h
+      exact hv x hx
+  have hh : ∀ r ∈ holderValues Ω (1 / 2) g, r ≤ L := by
+    intro r hr
+    change r ∈ insert 0 {v | ∃ x ∈ closure Ω, ∃ y ∈ closure Ω,
+      x ≠ y ∧ v = ‖g x - g y‖ / ‖x - y‖ ^ (1 / 2 : ℝ)} at hr
+    rcases Set.mem_insert_iff.mp hr with h | h
+    · rw [h]
+      exact hL
+    · obtain ⟨x, hx, y, hy, hxy, rfl⟩ := h
+      have hp : 0 < ‖x - y‖ ^ (1 / 2 : ℝ) :=
+        Real.rpow_pos_of_pos (norm_pos_iff.mpr (sub_ne_zero.mpr hxy)) _
+      exact (div_le_iff₀ hp).mpr (hd x hx y hy)
+  refine ⟨⟨hc, ⟨A, hs⟩, ⟨L, hh⟩⟩, ?_⟩
+  exact add_le_add (csSup_le ⟨0, Set.mem_insert 0 _⟩ hs)
+    (csSup_le ⟨0, Set.mem_insert 0 _⟩ hh)
+
+/-- The within-gradient coordinates represent the within derivative by the Riesz map. -/
+private lemma ms_half_grad_repr (g : Scalar n) (x : E n) :
+    gradWithin Ω g x = (InnerProductSpace.toDual ℝ (E n)).symm (dWithin Ω g x) := by
+  let b := EuclideanSpace.basisFun (Fin n) ℝ
+  let w := (InnerProductSpace.toDual ℝ (E n)).symm (dWithin Ω g x)
+  calc
+    gradWithin Ω g x = ∑ i : Fin n, inner ℝ (b i) w • b i := by
+      unfold gradWithin
+      apply Finset.sum_congr rfl
+      intro i _
+      have hbi : b i = basisVector i := by
+        simp only [b, basisVector, EuclideanSpace.basisFun_apply]
+      have hi : inner ℝ (b i) w = dWithin Ω g x (b i) := by
+        rw [real_inner_comm]
+        exact InnerProductSpace.toDual_symm_apply
+      rw [hi, hbi]
+    _ = w := b.sum_repr' w
+
+/-- The first-order Hölder norm is nonnegative on its stated regularity class. -/
+private lemma ms_half_c1holder_nonneg {g : Scalar n}
+    (hg : C1HolderRegular Ω (1 / 2) g) :
+    0 ≤ c1HolderNorm Ω (1 / 2) g :=
+  add_nonneg
+    (add_nonneg (ms_half_sup_nonneg hg.1.2.1) (ms_half_sup_nonneg hg.1.2.2))
+    (ms_half_semi_nonneg hg.2)
+
+/-- One first-order half-Hölder budget bounds both values and gradients,
+and both of their half-Hölder increments. -/
+private theorem ms_half_slice_data (hΩ : IsSmoothBoundedDomain Ω φ) {B : ℝ}
+    (hB : 0 ≤ B) :
+    ∃ R : ℝ, 0 ≤ R ∧ ∀ g : Scalar n,
+      C1HolderRegular Ω (1 / 2) g → c1HolderNorm Ω (1 / 2) g ≤ B →
+      (∀ x ∈ closure Ω, ‖g x‖ ≤ R ∧ ‖gradWithin Ω g x‖ ≤ R) ∧
+      ∀ x ∈ closure Ω, ∀ y ∈ closure Ω,
+        ‖g x - g y‖ ≤ R * ‖x - y‖ ^ (1 / 2 : ℝ) ∧
+        ‖gradWithin Ω g x - gradWithin Ω g y‖ ≤ R * ‖x - y‖ ^ (1 / 2 : ℝ) := by
+  obtain ⟨I, hI, hinterp⟩ := c1_to_holder_interpolation hΩ
+    (θ := (1 / 2 : ℝ)) (by norm_num) (by norm_num)
+  let R := I * B
+  have hR : 0 ≤ R := mul_nonneg (zero_le_one.trans hI) hB
+  have hBR : B ≤ R := by
+    simpa only [one_mul] using mul_le_mul_of_nonneg_right hI hB
+  refine ⟨R, hR, ?_⟩
+  intro g hg hgb
+  have hv0 := ms_half_sup_nonneg hg.1.2.1
+  have hd0 := ms_half_sup_nonneg hg.1.2.2
+  have hh0 := ms_half_semi_nonneg hg.2
+  have hc1 : c1Norm Ω g ≤ B := (c1Holder_controls_c1 hg).2.trans hgb
+  have hv : supNorm Ω g ≤ B := (c1_controls_values hg.1).trans hc1
+  have hd : supNorm Ω (dWithin Ω g) ≤ B := by
+    exact (le_add_of_nonneg_left hv0).trans hc1
+  have hsemi : holderSeminorm Ω (1 / 2) (dWithin Ω g) ≤ B := by
+    exact (le_add_of_nonneg_left (add_nonneg hv0 hd0)).trans hgb
+  have hc10 : 0 ≤ c1Norm Ω g := add_nonneg hv0 hd0
+  obtain ⟨hreg, hbound⟩ := hinterp g hg.1
+  have hpow (r : ℝ) (hr : 0 ≤ r) :
+      r ^ (1 - (1 / 2 : ℝ)) * r ^ (1 / 2 : ℝ) = r := by
+    rw [← Real.rpow_add_of_nonneg hr
+      (by norm_num : 0 ≤ (1 : ℝ) - 1 / 2) (by norm_num : 0 ≤ (1 / 2 : ℝ))]
+    norm_num
+  have hV : holderNorm Ω (1 / 2) g ≤ R := by
+    calc
+      _ ≤ I * (supNorm Ω g) ^ (1 - (1 / 2 : ℝ)) *
+          (c1Norm Ω g) ^ (1 / 2 : ℝ) := hbound
+      _ ≤ I * B ^ (1 - (1 / 2 : ℝ)) * B ^ (1 / 2 : ℝ) := by
+        apply mul_le_mul
+        · exact mul_le_mul_of_nonneg_left
+            (Real.rpow_le_rpow hv0 hv (by norm_num)) (zero_le_one.trans hI)
+        · exact Real.rpow_le_rpow hc10 hc1 (by norm_num)
+        · exact Real.rpow_nonneg hc10 _
+        · positivity
+      _ = R := by rw [mul_assoc, hpow B hB]
+  have hvs : holderSeminorm Ω (1 / 2) g ≤ R :=
+    (le_add_of_nonneg_left hv0).trans hV
+  refine ⟨?_, ?_⟩
+  · intro x hx
+    refine ⟨(ms_half_point hg.1.2.1 hx).trans (hv.trans hBR), ?_⟩
+    rw [ms_half_grad_repr, LinearIsometryEquiv.norm_map]
+    exact (ms_half_point hg.1.2.2 hx).trans (hd.trans hBR)
+  · intro x hx y hy
+    refine ⟨ms_half_increment hreg.2.2 hvs hx hy, ?_⟩
+    rw [ms_half_grad_repr (Ω := Ω) g x, ms_half_grad_repr (Ω := Ω) g y,
+      ← map_sub, LinearIsometryEquiv.norm_map]
+    exact ms_half_increment hg.2 (hsemi.trans hBR) hx hy
+
+/-- The finite-dimensional space of the two values and their two gradients. -/
+private abbrev MSJet (n : ℕ) := ℝ × (ℝ × (E n × E n))
+
+/-- The expanded forcing as a scalar function of the value-gradient tuple.
+The squared signal-gradient norm is written as its self inner product. -/
+private def msJetForcing (P : Parameters) (q : MSJet n) : ℝ :=
+  inner ℝ
+    ((-P.χ * P.m * q.1 ^ (P.m - 1) * (1 + q.2.1) ^ (-P.β)) • q.2.2.2)
+    q.2.2.1 +
+    (-P.χ * q.1 ^ P.m *
+      ((1 + q.2.1) ^ (-P.β) * (P.μ * q.2.1 - P.ν * q.1 ^ P.γ) -
+        P.β * (1 + q.2.1) ^ (-P.β - 1) * inner ℝ q.2.2.2 q.2.2.2) +
+      q.1 * (P.a - P.b * q.1 ^ P.α))
+
+/-- The forcing is smooth in its four inputs where its two real power bases
+are positive. The self inner product is smooth even at zero gradient. -/
+private theorem ms_jet_forcing_smooth (P : Parameters) :
+    ContDiffOn ℝ 1 (msJetForcing (n := n) P)
+      {q : MSJet n | 0 < q.1 ∧ 0 < 1 + q.2.1} := by
+  intro q hq
+  change 0 < q.1 ∧ 0 < 1 + q.2.1 at hq
+  apply ContDiffAt.contDiffWithinAt
+  have hu : ContDiffAt ℝ 1 (fun p : MSJet n => p.1) q := by fun_prop
+  have hv : ContDiffAt ℝ 1 (fun p : MSJet n => p.2.1) q := by fun_prop
+  have hgu : ContDiffAt ℝ 1 (fun p : MSJet n => p.2.2.1) q := by fun_prop
+  have hgv : ContDiffAt ℝ 1 (fun p : MSJet n => p.2.2.2) q := by fun_prop
+  have hb : ContDiffAt ℝ 1 (fun p : MSJet n => 1 + p.2.1) q :=
+    contDiffAt_const.add hv
+  have hp (r : ℝ) : ContDiffAt ℝ 1 (fun p : MSJet n => p.1 ^ r) q :=
+    hu.rpow_const_of_ne hq.1.ne'
+  have hs (r : ℝ) : ContDiffAt ℝ 1 (fun p : MSJet n => (1 + p.2.1) ^ r) q :=
+    hb.rpow_const_of_ne hq.2.ne'
+  have hD : ContDiffAt ℝ 1
+      (fun p : MSJet n => (-P.χ * P.m * p.1 ^ (P.m - 1) *
+        (1 + p.2.1) ^ (-P.β)) • p.2.2.2) q :=
+    ((contDiffAt_const.mul (hp (P.m - 1))).mul (hs (-P.β))).smul hgv
+  have hC : ContDiffAt ℝ 1
+      (fun p : MSJet n => -P.χ * p.1 ^ P.m *
+        ((1 + p.2.1) ^ (-P.β) * (P.μ * p.2.1 - P.ν * p.1 ^ P.γ) -
+          P.β * (1 + p.2.1) ^ (-P.β - 1) * inner ℝ p.2.2.2 p.2.2.2) +
+        p.1 * (P.a - P.b * p.1 ^ P.α)) q :=
+    ((contDiffAt_const.mul (hp P.m)).mul
+      (((hs (-P.β)).mul ((contDiffAt_const.mul hv).sub
+        (contDiffAt_const.mul (hp P.γ)))).sub
+        ((contDiffAt_const.mul (hs (-P.β - 1))).mul (hgv.inner ℝ hgv)))).add
+      (hu.mul (contDiffAt_const.sub (contDiffAt_const.mul (hp P.α))))
+  exact (hD.inner ℝ hgu).add hC
+
+/-- On a compact convex positive band of value-gradient tuples the expanded
+forcing is uniformly bounded and Lipschitz. -/
+private theorem ms_jet_forcing_bound (P : Parameters) {δ M R : ℝ}
+    (hδ : 0 < δ) :
+    let K : Set (MSJet n) := Icc δ M ×ˢ (Icc 0 R ×ˢ
+      (Metric.closedBall (0 : E n) R ×ˢ Metric.closedBall (0 : E n) R))
+    ∃ C : ℝ, 0 ≤ C ∧ (∀ x ∈ K, ‖msJetForcing P x‖ ≤ C) ∧
+      ∀ x ∈ K, ∀ y ∈ K, ‖msJetForcing P x - msJetForcing P y‖ ≤ C * ‖x - y‖ := by
+  dsimp only
+  let K : Set (MSJet n) := Icc δ M ×ˢ (Icc 0 R ×ˢ
+    (Metric.closedBall (0 : E n) R ×ˢ Metric.closedBall (0 : E n) R))
+  let O : Set (MSJet n) := {q | 0 < q.1 ∧ 0 < 1 + q.2.1}
+  let G := msJetForcing (n := n) P
+  have hK : IsCompact K := isCompact_Icc.prod (isCompact_Icc.prod
+    ((isCompact_closedBall _ _).prod (isCompact_closedBall _ _)))
+  have hconv : Convex ℝ K := (convex_Icc _ _).prod ((convex_Icc _ _).prod
+    ((convex_closedBall _ _).prod (convex_closedBall _ _)))
+  have hO : IsOpen O := by
+    have h1 : Continuous (fun q : MSJet n => q.1) := continuous_fst
+    have h2 : Continuous (fun q : MSJet n => 1 + q.2.1) := by fun_prop
+    exact (isOpen_lt continuous_const h1).inter (isOpen_lt continuous_const h2)
+  have hKO : K ⊆ O := by
+    intro p hp
+    change p.1 ∈ Icc δ M ∧ p.2.1 ∈ Icc 0 R ∧
+      p.2.2.1 ∈ Metric.closedBall (0 : E n) R ∧
+      p.2.2.2 ∈ Metric.closedBall (0 : E n) R at hp
+    change 0 < p.1 ∧ 0 < 1 + p.2.1
+    exact ⟨hδ.trans_le hp.1.1, by linarith only [hp.2.1.1]⟩
+  have hG : ContDiffOn ℝ 1 G O := ms_jet_forcing_smooth P
+  have hD : ContinuousOn (fderiv ℝ G) O :=
+    hG.continuousOn_fderiv_of_isOpen hO le_rfl
+  obtain ⟨A, hA⟩ := hK.exists_bound_of_continuousOn (hG.continuousOn.mono hKO)
+  obtain ⟨L, hL⟩ := hK.exists_bound_of_continuousOn (hD.mono hKO)
+  let C := max 0 (max A L)
+  have hC : 0 ≤ C := le_max_left _ _
+  refine ⟨C, hC, ?_, ?_⟩
+  · intro x hx
+    exact (hA x hx).trans ((le_max_left A L).trans (le_max_right 0 _))
+  · intro x hx y hy
+    apply hconv.norm_image_sub_le_of_norm_fderiv_le (𝕜 := ℝ) _ _ hy hx
+    · intro z hz
+      exact (hG.contDiffAt (hO.mem_nhds (hKO hz))).differentiableAt_one
+    · intro z hz
+      exact (hL z hz).trans ((le_max_right A L).trans (le_max_right 0 _))
+
+/-- Evaluation of a bounded continuous function is relatively continuous
+for its zero ambient representative. -/
+private lemma ms_half_ambient_cont (g : KFun Ω) :
+    ContinuousOn (ambient Ω g) (closure Ω) := by
+  apply continuousOn_iff_continuous_restrict.mpr
+  change Continuous (fun x : ↥(closure Ω) => ambient Ω g x)
+  have he : (fun x : ↥(closure Ω) => ambient Ω g x) = fun x => g x :=
+    funext fun x => ambient_apply g x.property
+  rw [he]
+  exact g.continuous
+
 /-- N09b: exponent lowering gives continuity of the forcing in quarter-Hölder norm. -/
 theorem mild_forcing_holder (hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ) (P : Parameters)
@@ -205,7 +456,95 @@ theorem mild_forcing_holder (hn : 0 < n)
       ∃ B : ℝ, 0 ≤ B ∧ ∀ t ∈ Icc a b,
         HolderRegular Ω (1 / 2) (ambient Ω (nonlinearForcing H P (U t))) ∧
         holderNorm Ω (1 / 2) (ambient Ω (nonlinearForcing H P (U t))) ≤ B := by
-  sorry
+  obtain ⟨δ, M, hδ, hδM, hband⟩ := mild_prefix_band hΩ H P hU
+    (ha.le.trans hab.le) hbT
+  obtain ⟨B, hB, hfirst⟩ := mild_first_holder hn hΩ H P hU ha hab hbT
+  obtain ⟨R, hR, hdata⟩ := ms_half_slice_data hΩ hB
+  obtain ⟨C, hC, hsize, hLip⟩ := ms_jet_forcing_bound (n := n) P
+    (M := M) (R := R) hδ
+  let F : ℝ → KFun Ω := fun t => nonlinearForcing H P (U t)
+  have hsub : Icc a b ⊆ Ioo 0 T :=
+    fun _ ht => ⟨ha.trans_le ht.1, ht.2.trans_lt hbT⟩
+  have hhalf : ∀ t ∈ Icc a b,
+      HolderRegular Ω (1 / 2) (ambient Ω (F t)) ∧
+        holderNorm Ω (1 / 2) (ambient Ω (F t)) ≤ C + C * R := by
+    intro t ht
+    let u := ambient Ω (U t)
+    let v := ambient Ω (signalValue H P (U t))
+    let Z : E n → MSJet n := fun x =>
+      (u x, (v x, (gradWithin Ω u x, gradWithin Ω v x)))
+    have htT : t ∈ Ico 0 T := ⟨(hsub ht).1.le, (hsub ht).2⟩
+    have hbandt := hband t ⟨htT.1, ht.2⟩
+    have hs : PositiveC1Slice (U t) := ⟨hU.c1 t (hsub ht), hU.positive t htT⟩
+    obtain ⟨hu, hv, hsum⟩ := hfirst t ht
+    have hub : c1HolderNorm Ω (1 / 2) u ≤ B :=
+      (le_add_of_nonneg_right (ms_half_c1holder_nonneg hv)).trans hsum
+    have hvb : c1HolderNorm Ω (1 / 2) v ≤ B :=
+      (le_add_of_nonneg_left (ms_half_c1holder_nonneg hu)).trans hsum
+    obtain ⟨huval, huinc⟩ := hdata u hu hub
+    obtain ⟨hvval, hvinc⟩ := hdata v hv hvb
+    have hvpos (x : E n) (hx : x ∈ closure Ω) : 0 ≤ v x := by
+      change 0 ≤ ambient Ω (signalValue H P (U t)) x
+      rw [ambient_apply _ hx, ms_signal_as_resolvent]
+      apply (resolvent_order_bound H P.μ_pos _).2.1
+      intro y
+      change 0 ≤ P.ν * (max (ambient Ω (U t) y) 0) ^ P.γ
+      exact mul_nonneg P.ν_pos.le (Real.rpow_nonneg (le_max_right _ _) _)
+    have hZ (x : E n) (hx : x ∈ closure Ω) :
+        Z x ∈ Icc δ M ×ˢ (Icc 0 R ×ˢ
+          (Metric.closedBall (0 : E n) R ×ˢ Metric.closedBall (0 : E n) R)) := by
+      change u x ∈ Icc δ M ∧ v x ∈ Icc 0 R ∧
+        gradWithin Ω u x ∈ Metric.closedBall (0 : E n) R ∧
+        gradWithin Ω v x ∈ Metric.closedBall (0 : E n) R
+      refine ⟨?_, ⟨hvpos x hx, ?_⟩, ?_, ?_⟩
+      · change ambient Ω (U t) x ∈ Icc δ M
+        rw [ambient_apply _ hx]
+        exact hbandt ⟨x, hx⟩
+      · exact (le_abs_self (v x)).trans
+          (by simpa only [Real.norm_eq_abs] using (hvval x hx).1)
+      · rw [Metric.mem_closedBall, dist_zero_right]
+        exact (huval x hx).2
+      · rw [Metric.mem_closedBall, dist_zero_right]
+        exact (hvval x hx).2
+    have hZinc (x : E n) (hx : x ∈ closure Ω) (y : E n) (hy : y ∈ closure Ω) :
+        ‖Z x - Z y‖ ≤ R * ‖x - y‖ ^ (1 / 2 : ℝ) := by
+      change max ‖u x - u y‖ (max ‖v x - v y‖
+        (max ‖gradWithin Ω u x - gradWithin Ω u y‖
+          ‖gradWithin Ω v x - gradWithin Ω v y‖)) ≤ _
+      exact max_le_iff.mpr ⟨(huinc x hx y hy).1,
+        max_le_iff.mpr ⟨(hvinc x hx y hy).1,
+          max_le_iff.mpr ⟨(huinc x hx y hy).2, (hvinc x hx y hy).2⟩⟩⟩
+    have he (x : E n) (hx : x ∈ closure Ω) :
+        ambient Ω (F t) x = msJetForcing P (Z x) := by
+      rw [ambient_apply _ hx]
+      change nonlinearForcing H P (U t) ⟨x, hx⟩ = _
+      rw [nonlinearForcing_apply hn hΩ H P hs]
+      simp only [rawNonlinearForcing, driftValue, reactionValue, msJetForcing,
+        Z, u, v, real_inner_self_eq_norm_sq]
+    apply ms_half_from_bounds hC (mul_nonneg hC hR) (ms_half_ambient_cont (F t))
+    · intro x hx
+      rw [he x hx]
+      exact hsize (Z x) (hZ x hx)
+    · intro x hx y hy
+      rw [he x hx, he y hy]
+      calc
+        _ ≤ C * ‖Z x - Z y‖ := hLip (Z x) (hZ x hx) (Z y) (hZ y hy)
+        _ ≤ C * (R * ‖x - y‖ ^ (1 / 2 : ℝ)) :=
+          mul_le_mul_of_nonneg_left (hZinc x hx y hy) hC
+        _ = _ := by ring
+  obtain ⟨I, hI, hinterp⟩ := holder_interpolation (Ω := Ω) (V := ℝ)
+    (η := (1 / 4 : ℝ)) (θ := (1 / 2 : ℝ))
+    (by norm_num) (by norm_num) (by norm_num)
+  have hFc : ContinuousOn F (Icc a b) :=
+    mild_forcing_continuous hn hΩ H P hU ha hab.le hbT
+  refine ⟨⟨?_, ?_⟩, C + C * R, add_nonneg hC (mul_nonneg hC hR), hhalf⟩
+  · intro t ht
+    exact (hinterp _ (hhalf t ht).1).1.2.2
+  · intro t ht
+    exact lower_holder_continuity hΩ
+      (η := (1 / 4 : ℝ)) (θ := (1 / 2 : ℝ)) (B := C + C * R)
+      (by norm_num) (by norm_num) (by norm_num) ht (hFc t ht)
+      (fun s hs => (hhalf s hs).1) (fun s hs => (hhalf s hs).2)
 
 /-- The precise positive-time classical properties obtained from the mild identity. -/
 structure MildClassicalRegularity (H : NeumannHeat Ω φ) (P : Parameters)
