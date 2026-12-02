@@ -547,6 +547,105 @@ theorem gaussian_matrix_difference_majorant {n : ℕ} (hn : 0 < n)
       dsimp [K]
       ring
 
+/-- The spatial mixed jet is continuous at each positive time.  Only time
+orders zero and one occur under the prescribed order bound. -/
+private theorem mg_mixed_continuous {n : ℕ} (hn : 0 < n) {lam Λ : ℝ}
+    (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) {A : KernelMatrix n}
+    (hA : MatrixElliptic lam Λ A) (k j : ℕ) (hkj : k + 2 * j ≤ 3)
+    {t : ℝ} (ht : 0 < t) :
+    Continuous (gaussianMixedJet k j A t) := by
+  have hdet := matrixElliptic_det_pos hlam hlamΛ hA
+  have hmap : ContDiff ℝ ∞ (fun z : E n => (A, (t, z))) := by fun_prop
+  have hspace : ContDiff ℝ ∞ (matrixGaussian A t) :=
+    matrixGaussian_joint_contDiff.comp_contDiff hmap (fun _ => ⟨hdet, ht⟩)
+  have hj : j = 0 ∨ j = 1 := by omega
+  have htime : ContDiff ℝ ∞
+      (fun y : E n => iteratedDeriv j (fun s : ℝ => matrixGaussian A s y) t) := by
+    rcases hj with rfl | rfl
+    · simpa only [iteratedDeriv_zero] using hspace
+    · simp only [iteratedDeriv_one]
+      have hD : ContDiff ℝ ∞ (fderiv ℝ (matrixGaussian A t)) :=
+        hspace.fderiv_right (by simp)
+      have hDD : ContDiff ℝ ∞ (fderiv ℝ (fderiv ℝ (matrixGaussian A t))) :=
+        hD.fderiv_right (by simp)
+      have heq : (fun y : E n => deriv (fun s : ℝ => matrixGaussian A s y) t) =
+          fun y => ∑ i, ∑ l, A i l *
+            fderiv ℝ (fderiv ℝ (matrixGaussian A t)) y
+              (EuclideanSpace.single i (1 : ℝ))
+              (EuclideanSpace.single l (1 : ℝ)) :=
+        funext (matrixGaussian_heat_equation hn hlam hlamΛ hA ht)
+      rw [heq]
+      apply ContDiff.sum
+      intro i hi
+      apply ContDiff.sum
+      intro l hl
+      exact contDiff_const.mul ((hDD.clm_apply contDiff_const).clm_apply contDiff_const)
+  unfold gaussianMixedJet
+  exact (contDiff_infty.mp htime k).continuous_iteratedFDeriv'
+
+/-- An isotropic Gaussian is integrable for Euclidean volume, by the
+one-dimensional Gaussian integral and the product-volume identity. -/
+private theorem mg_radial_integrable {n : ℕ} {d : ℝ} (hd : 0 < d) :
+    Integrable (fun y : E n => Real.exp (-d * ‖y‖ ^ 2)) := by
+  let F : (Fin n → ℝ) → ℝ := fun y => ∏ i, Real.exp (-d * (y i) ^ 2)
+  have heq (y : E n) : Real.exp (-d * ‖y‖ ^ 2) = F (WithLp.ofLp y) := by
+    rw [EuclideanSpace.real_norm_sq_eq]
+    change Real.exp (-d * ∑ i, (y i) ^ 2) = ∏ i, Real.exp (-d * (y i) ^ 2)
+    rw [Finset.mul_sum, Real.exp_sum]
+  have hi : (∫ y : E n, Real.exp (-d * ‖y‖ ^ 2)) =
+      ∏ i : Fin n, Real.sqrt (Real.pi / d) := by
+    calc
+      _ = ∫ y : E n, F (WithLp.ofLp y) := integral_congr_ae (ae_of_all _ heq)
+      _ = ∫ y : Fin n → ℝ, F y :=
+        (EuclideanSpace.volume_preserving_symm_measurableEquiv_toLp (Fin n)).integral_comp' F
+      _ = _ := by
+        unfold F
+        rw [integral_fintype_prod_volume_eq_prod
+          (ι := Fin n) (E := fun _ => ℝ) (fun _ x => Real.exp (-d * x ^ 2))]
+        apply Finset.prod_congr rfl
+        intro i hi
+        exact integral_gaussian d
+  apply Integrable.of_integral_ne_zero
+  rw [hi]
+  exact ne_of_gt (Finset.prod_pos fun _ _ => Real.sqrt_pos.2 (div_pos Real.pi_pos hd))
+
+/-- All real powers between zero and two can be absorbed into half the
+Gaussian decay, with a constant independent of the exponent. -/
+private theorem mg_weight_envelope {d r ρ : ℝ} (hd : 0 < d) (hr : 0 ≤ r)
+    (hρ0 : 0 ≤ ρ) (hρ2 : ρ ≤ 2) :
+    r ^ ρ * Real.exp (-(2 * d) * r ^ 2) ≤
+      (1 + d⁻¹) * Real.exp (-d * r ^ 2) := by
+  have hp : r ^ ρ ≤ 1 + r ^ 2 := by
+    by_cases h : r ≤ 1
+    · have h1 : r ^ ρ ≤ 1 := by
+        simpa only [Real.rpow_zero] using
+          Real.rpow_le_rpow_of_exponent_ge' hr h (le_refl (0 : ℝ)) hρ0
+      linarith only [h1, sq_nonneg r]
+    · have h1 : r ^ ρ ≤ r ^ 2 := by
+        simpa only [Real.rpow_two] using
+          Real.rpow_le_rpow_of_exponent_le (le_of_lt (lt_of_not_ge h)) hρ2
+      linarith only [h1]
+  have hu : 0 ≤ d * r ^ 2 := mul_nonneg hd.le (sq_nonneg r)
+  have h1 : 1 ≤ Real.exp (d * r ^ 2) := Real.one_le_exp hu
+  have h2 : d * r ^ 2 ≤ Real.exp (d * r ^ 2) := by
+    linarith only [Real.add_one_le_exp (d * r ^ 2)]
+  have h3 : r ^ 2 ≤ d⁻¹ * Real.exp (d * r ^ 2) := by
+    calc
+      r ^ 2 = d⁻¹ * (d * r ^ 2) := by
+        rw [← mul_assoc, inv_mul_cancel₀ hd.ne', one_mul]
+      _ ≤ _ := mul_le_mul_of_nonneg_left h2 (inv_nonneg.mpr hd.le)
+  calc
+    _ ≤ (1 + r ^ 2) * Real.exp (-(2 * d) * r ^ 2) :=
+      mul_le_mul_of_nonneg_right hp (Real.exp_nonneg _)
+    _ ≤ (Real.exp (d * r ^ 2) + d⁻¹ * Real.exp (d * r ^ 2)) *
+        Real.exp (-(2 * d) * r ^ 2) :=
+      mul_le_mul_of_nonneg_right (add_le_add h1 h3) (Real.exp_nonneg _)
+    _ = (1 + d⁻¹) * (Real.exp (d * r ^ 2) *
+        Real.exp (-(2 * d) * r ^ 2)) := by ring
+    _ = _ := by
+      have he : d * r ^ 2 + -(2 * d) * r ^ 2 = -d * r ^ 2 := by ring
+      rw [← Real.exp_add, he]
+
 /-- P01: weighted spatial moments, with integrability stated separately from the
 value of the Bochner integral. -/
 theorem gaussian_mixed_moments {n : ℕ} (hn : 0 < n)
@@ -560,7 +659,97 @@ theorem gaussian_mixed_moments {n : ℕ} (hn : 0 < n)
           ‖gaussianMixedJet k j A t z‖ * ‖z‖ ^ ρ) ∧
         (∫ z : E n, ‖gaussianMixedJet k j A t z‖ * ‖z‖ ^ ρ) ≤
           C * t ^ ((ρ - (k : ℝ) - 2 * (j : ℝ)) / 2) := by
-  sorry
+  obtain ⟨C, c, hC, hc, hmajor⟩ := gaussian_mixed_majorants hn hlam hlamΛ
+  let d : ℝ := c / 2
+  have hd : 0 < d := by dsimp only [d]; linarith only [hc]
+  have hG : Integrable (fun y : E n => Real.exp (-d * ‖y‖ ^ 2)) :=
+    mg_radial_integrable hd
+  let J : ℝ := ∫ y : E n, Real.exp (-d * ‖y‖ ^ 2)
+  have hJ : 0 ≤ J := integral_nonneg (fun _ => Real.exp_nonneg _)
+  have hK : 0 ≤ 1 + d⁻¹ := add_nonneg zero_le_one (inv_nonneg.mpr hd.le)
+  refine ⟨C * (1 + d⁻¹) * J + 1, ?_, ?_⟩
+  · exact add_pos_of_nonneg_of_pos (mul_nonneg (mul_nonneg hC.le hK) hJ) zero_lt_one
+  intro A hA k j hkj ρ hρ0 hρ2 t ht
+  let s : ℝ := Real.sqrt t
+  have hs : 0 < s := Real.sqrt_pos.2 ht
+  let p : ℝ := -(n : ℝ) / 2 - (k : ℝ) / 2 - (j : ℝ)
+  let f : E n → ℝ := fun z => ‖gaussianMixedJet k j A t z‖ * ‖z‖ ^ ρ
+  let g : E n → ℝ := fun y => f (s • y)
+  let L : ℝ := C * t ^ p * s ^ ρ * (1 + d⁻¹)
+  have hcoef : 0 ≤ C * t ^ p * s ^ ρ :=
+    mul_nonneg (mul_nonneg hC.le (Real.rpow_nonneg ht.le _))
+      (Real.rpow_nonneg hs.le _)
+  have hf0 (z : E n) : 0 ≤ f z :=
+    mul_nonneg (norm_nonneg _) (Real.rpow_nonneg (norm_nonneg _) _)
+  have hfc : Continuous f :=
+    (mg_mixed_continuous hn hlam hlamΛ hA k j hkj ht).norm.mul
+      ((Real.continuous_rpow_const hρ0).comp continuous_norm)
+  have hgc : Continuous g := hfc.comp (continuous_const.smul continuous_id)
+  have hbound (y : E n) : g y ≤ L * Real.exp (-d * ‖y‖ ^ 2) := by
+    have hnorm : ‖s • y‖ = s * ‖y‖ := by
+      rw [norm_smul, Real.norm_eq_abs, abs_of_pos hs]
+    have hexp : -c * ‖s • y‖ ^ 2 / t = -(2 * d) * ‖y‖ ^ 2 := by
+      rw [hnorm, mul_pow]
+      have hs2 : s ^ 2 = t := Real.sq_sqrt ht.le
+      rw [hs2]
+      dsimp only [d]
+      field_simp [ht.ne'] <;> ring
+    have hweight : ‖s • y‖ ^ ρ = s ^ ρ * ‖y‖ ^ ρ := by
+      rw [hnorm, Real.mul_rpow hs.le (norm_nonneg y)]
+    have hj : ‖gaussianMixedJet k j A t (s • y)‖ ≤
+        C * t ^ p * Real.exp (-c * ‖s • y‖ ^ 2 / t) := by
+      let D := fderiv ℝ (fun B : KernelMatrix n => gaussianMixedJet k j B t (s • y)) A
+      have hD : 0 ≤ ‖D‖ := by
+        change 0 ≤ ContinuousLinearMap.opNorm D
+        exact ContinuousLinearMap.opNorm_nonneg D
+      exact (le_add_of_nonneg_right hD).trans (hmajor A hA k j hkj t ht (s • y)).2
+    change ‖gaussianMixedJet k j A t (s • y)‖ * ‖s • y‖ ^ ρ ≤
+      L * Real.exp (-d * ‖y‖ ^ 2)
+    calc
+      _ ≤ (C * t ^ p * Real.exp (-c * ‖s • y‖ ^ 2 / t)) * ‖s • y‖ ^ ρ :=
+        mul_le_mul_of_nonneg_right hj (Real.rpow_nonneg (norm_nonneg _) _)
+      _ = (C * t ^ p * s ^ ρ) *
+          (‖y‖ ^ ρ * Real.exp (-(2 * d) * ‖y‖ ^ 2)) := by
+        rw [hexp, hweight]
+        ring
+      _ ≤ (C * t ^ p * s ^ ρ) * ((1 + d⁻¹) * Real.exp (-d * ‖y‖ ^ 2)) :=
+        mul_le_mul_of_nonneg_left
+          (mg_weight_envelope hd (norm_nonneg y) hρ0 hρ2) hcoef
+      _ = _ := by dsimp only [L]; ring
+  have henv : Integrable (fun y : E n => L * Real.exp (-d * ‖y‖ ^ 2)) :=
+    hG.const_mul L
+  have hgi : Integrable g := henv.mono' hgc.aestronglyMeasurable (ae_of_all _ fun y => by
+    rw [Real.norm_eq_abs, abs_of_nonneg (hf0 (s • y))]
+    exact hbound y)
+  have hfi : Integrable f :=
+    (integrable_comp_smul_iff (volume : Measure (E n)) f hs.ne').mp hgi
+  refine ⟨hfi, ?_⟩
+  have hgi_le : (∫ y : E n, g y) ≤ L * J := by
+    have hh := integral_mono hgi henv (fun y => hbound y)
+    rw [integral_const_mul] at hh
+    exact hh
+  have hscale : (∫ y : E n, g y) = (s ^ n)⁻¹ * ∫ z : E n, f z := by
+    simpa only [g, finrank_euclideanSpace_fin, smul_eq_mul] using
+      Measure.integral_comp_smul_of_nonneg (volume : Measure (E n)) f s (hR := hs.le)
+  have hpower : s ^ n * t ^ p * s ^ ρ = t ^ ((ρ - (k : ℝ) - 2 * (j : ℝ)) / 2) := by
+    dsimp only [s]
+    rw [Real.sqrt_eq_rpow, ← Real.rpow_mul_natCast ht.le, ← Real.rpow_mul ht.le,
+      ← Real.rpow_add ht, ← Real.rpow_add ht]
+    congr 1
+    dsimp only [p]
+    ring
+  change (∫ z : E n, f z) ≤
+    (C * (1 + d⁻¹) * J + 1) * t ^ ((ρ - (k : ℝ) - 2 * (j : ℝ)) / 2)
+  calc
+    (∫ z : E n, f z) = s ^ n * (∫ y : E n, g y) := by
+      rw [hscale, ← mul_assoc, mul_inv_cancel₀ (pow_ne_zero n hs.ne'), one_mul]
+    _ ≤ s ^ n * (L * J) := mul_le_mul_of_nonneg_left hgi_le (pow_nonneg hs.le _)
+    _ = (C * (1 + d⁻¹) * J) * (s ^ n * t ^ p * s ^ ρ) := by
+      dsimp only [L]
+      ring
+    _ = (C * (1 + d⁻¹) * J) * t ^ ((ρ - (k : ℝ) - 2 * (j : ℝ)) / 2) := by
+      rw [hpower]
+    _ ≤ _ := mul_le_mul_of_nonneg_right (by linarith) (Real.rpow_nonneg ht.le _)
 
 end
 
