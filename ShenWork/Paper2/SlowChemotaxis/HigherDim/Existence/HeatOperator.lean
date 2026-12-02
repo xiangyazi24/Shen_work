@@ -132,6 +132,395 @@ theorem correction_second_derivative_integrable
   exact (hi.const_mul (C * K)).mono' hm
     (ae_restrict_of_forall_mem measurableSet_Ioo hmajor)
 
+/-- The Hölder operator norm controls the image of every unit vector. -/
+private lemma ho_holder_unit {θ : ℝ} {Q : KFun Ω →L[ℝ] KFun Ω}
+    (hQ : HolderOperatorFinite Ω θ Q) {f : KFun Ω} (hf : ‖f‖ ≤ 1) :
+    holderNorm Ω θ (ambient Ω (Q f)) ≤ holderOperatorNorm Ω θ Q := by
+  obtain ⟨B, hB⟩ := hQ.2
+  apply le_csSup (s := insert 0 (holderOperatorValues Ω θ Q))
+  · refine ⟨max 0 B, ?_⟩
+    intro z hz
+    rcases Set.mem_insert_iff.mp hz with h | h
+    · rw [h]
+      exact le_max_left _ _
+    · exact (hB h).trans (le_max_right _ _)
+  · exact Set.mem_insert_of_mem _ ⟨f, hf, rfl⟩
+
+/-- Two independently positive time arguments have an integrable mixed majorant.
+The fixed Hölder exponent one half gives the two powers three quarters. -/
+private lemma ho_mixed_bound (D : ParametrixData Ω φ) :
+    ∃ M : ℝ, 0 ≤ M ∧
+      ∀ r ∈ Ioc 0 (correctionTime D.T D.CR),
+      ∀ s ∈ Ioc 0 (correctionTime D.T D.CR),
+        ‖(D.Zd r).comp (volterraQ D.R s)‖ ≤
+          M * (r ^ (-(3 / 4 : ℝ)) * s ^ (-(3 / 4 : ℝ))) := by
+  obtain ⟨_, hτT, _⟩ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
+  obtain ⟨C, hC, hZ⟩ := D.bounds.Z_holder (1 / 2) (by norm_num) (by norm_num)
+  obtain ⟨K, hK, hQ⟩ := volterraQ_holder D (θ := 1 / 2) (by norm_num) (by norm_num)
+  refine ⟨C * K, mul_nonneg hC hK, ?_⟩
+  intro r hr s hs
+  obtain ⟨hfinit, hQb⟩ := hQ s hs
+  have he₁ : -1 + (1 / 2 : ℝ) / 2 = -(3 / 4 : ℝ) := by norm_num
+  have he₂ : -(1 + (1 / 2 : ℝ)) / 2 = -(3 / 4 : ℝ) := by norm_num
+  rw [he₂] at hQb
+  apply ContinuousLinearMap.opNorm_le_of_unit_norm
+  · exact mul_nonneg (mul_nonneg hC hK)
+      (mul_nonneg (Real.rpow_nonneg hr.1.le _) (Real.rpow_nonneg hs.1.le _))
+  · intro f hf
+    have hz := hZ r ⟨hr.1, hr.2.trans hτT⟩
+      (volterraQ D.R s f) (hfinit.1 f)
+    rw [he₁] at hz
+    change ‖D.Zd r (volterraQ D.R s f)‖ ≤ _
+    calc
+      _ ≤ c2Norm Ω (ambient Ω (D.Z r (volterraQ D.R s f))) +
+          ‖D.Zd r (volterraQ D.R s f)‖ :=
+        le_add_of_nonneg_left (ho_c2_nonneg _)
+      _ ≤ C * r ^ (-(3 / 4 : ℝ)) *
+          holderNorm Ω (1 / 2) (ambient Ω (volterraQ D.R s f)) := hz
+      _ ≤ C * r ^ (-(3 / 4 : ℝ)) * (K * s ^ (-(3 / 4 : ℝ))) :=
+        mul_le_mul_of_nonneg_left
+          ((ho_holder_unit hfinit hf.le).trans hQb)
+          (mul_nonneg hC (Real.rpow_nonneg hr.1.le _))
+      _ = _ := by ring
+
+/-- After composition with a fixed correction operator, the initial trace
+is convergence in operator norm, not just strong convergence. -/
+private lemma ho_composed_initial (D : ParametrixData Ω φ) {s : ℝ}
+    (hs : s ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    Tendsto (fun r => (D.Z r).comp (volterraQ D.R s))
+      (𝓝[>] 0) (𝓝 (volterraQ D.R s)) := by
+  obtain ⟨C, hC, hZ⟩ :=
+    D.bounds.Z_holder_initial (1 / 2) (by norm_num) (by norm_num)
+  obtain ⟨K, hK, hQ⟩ := volterraQ_holder D (θ := 1 / 2) (by norm_num) (by norm_num)
+  obtain ⟨hfin, hQb⟩ := hQ s hs
+  let B := K * s ^ (-(1 + (1 / 2 : ℝ)) / 2)
+  have hB : 0 ≤ B := mul_nonneg hK (Real.rpow_nonneg hs.1.le _)
+  have hbound (r : ℝ) (hr : r ∈ Ioc 0 D.T) :
+      ‖(D.Z r).comp (volterraQ D.R s) - volterraQ D.R s‖ ≤
+        C * r ^ (1 / 4 : ℝ) * B := by
+    apply ContinuousLinearMap.opNorm_le_of_unit_norm
+    · exact mul_nonneg (mul_nonneg hC (Real.rpow_nonneg hr.1.le _)) hB
+    · intro f hf
+      change ‖D.Z r (volterraQ D.R s f) - volterraQ D.R s f‖ ≤ _
+      have hz := hZ r hr (volterraQ D.R s f) (hfin.1 f)
+      have he : (1 / 2 : ℝ) / 2 = 1 / 4 := by norm_num
+      rw [he] at hz
+      exact hz.trans (mul_le_mul_of_nonneg_left
+        ((ho_holder_unit hfin hf.le).trans hQb)
+        (mul_nonneg hC (Real.rpow_nonneg hr.1.le _)))
+  apply tendsto_iff_norm_sub_tendsto_zero.mpr
+  apply squeeze_zero' (Eventually.of_forall fun _ => norm_nonneg _)
+  · filter_upwards [(self_mem_nhdsWithin : Ioi (0 : ℝ) ∈ 𝓝[>] 0),
+      nhdsWithin_le_nhds (Iio_mem_nhds D.bounds.time_pos)] with r hr hrT
+    exact hbound r ⟨hr, hrT.le⟩
+  · have hc : Continuous (fun r : ℝ => C * r ^ (1 / 4 : ℝ) * B) :=
+      (continuous_const.mul (Real.continuous_rpow_const (by norm_num))).mul
+        continuous_const
+    have hlim := (hc.tendsto 0).mono_left
+      (nhdsWithin_le_nhds : 𝓝[>] (0 : ℝ) ≤ 𝓝 (0 : ℝ))
+    simpa only [Real.zero_rpow (by norm_num : (1 / 4 : ℝ) ≠ 0), mul_zero, zero_mul]
+      using hlim
+
+/-- The norm of the mixed convolution integrand has an integrable outer
+inverse-square-root bound, including for arbitrarily small positive times. -/
+private lemma ho_mixed_integral_bound (D : ParametrixData Ω φ) :
+    ∃ B : ℝ, 0 ≤ B ∧
+      ∀ t ∈ Ioc 0 (correctionTime D.T D.CR),
+        IntegrableOn (fun s => (D.Zd (t - s)).comp (volterraQ D.R s)) (Ioo 0 t) ∧
+        (∫ s in Ioo 0 t, ‖(D.Zd (t - s)).comp (volterraQ D.R s)‖) ≤
+          B * t ^ (-(1 / 2 : ℝ)) := by
+  obtain ⟨M, hM, hm⟩ := ho_mixed_bound D
+  let b := singularBeta (3 / 4) (3 / 4)
+  have hb : 0 ≤ b := by
+    unfold b singularBeta
+    exact integral_nonneg_of_ae (ae_restrict_of_forall_mem measurableSet_Ioo
+      (fun s hs => mul_nonneg (Real.rpow_nonneg (sub_nonneg.mpr hs.2.le) _)
+        (Real.rpow_nonneg hs.1.le _)))
+  refine ⟨M * b, mul_nonneg hM hb, ?_⟩
+  intro t ht
+  have hi := (correction_second_derivative_integrable D (θ := 1 / 2)
+    (by norm_num) (by norm_num) t ht).2
+  refine ⟨hi, ?_⟩
+  have hβ := singularBeta_scaling (p := 3 / 4) (q := 3 / 4)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) ht.1
+  have hpow : 1 - (3 / 4 : ℝ) - 3 / 4 = -(1 / 2 : ℝ) := by norm_num
+  calc
+    _ ≤ ∫ s in Ioo 0 t, M * ((t - s) ^ (-(3 / 4 : ℝ)) *
+        s ^ (-(3 / 4 : ℝ))) := by
+      apply integral_mono_ae hi.norm (hβ.1.const_mul M)
+      refine ae_restrict_of_forall_mem measurableSet_Ioo fun s hs => ?_
+      exact hm (t - s) ⟨sub_pos.mpr hs.2,
+        (sub_le_self t hs.1.le).trans ht.2⟩ s ⟨hs.1, hs.2.le.trans ht.2⟩
+    _ = _ := by rw [integral_const_mul, hβ.2, hpow]; dsimp only [b]; ring
+
+/-- Rescaling to the fixed unit interval allows dominated convergence for the
+mixed convolution, even though neither factor has a sufficient separate norm bound. -/
+private lemma ho_mixed_continuous (D : ParametrixData Ω φ) :
+    ContinuousOn (opConvolution D.Zd (volterraQ D.R))
+      (Ioc 0 (correctionTime D.T D.CR)) := by
+  let τ := correctionTime D.T D.CR
+  obtain ⟨M, hM, hm⟩ := ho_mixed_bound D
+  obtain ⟨_, _, hQc, _⟩ := ho_Q_data D
+  let F (t s : ℝ) := t ^ (3 / 2 : ℝ) •
+    (D.Zd (t - t * s)).comp (volterraQ D.R (t * s))
+  have hmem (t : ℝ) (ht : t ∈ Ioc 0 τ) (s : ℝ) (hs : s ∈ Ioo (0 : ℝ) 1) :
+      t - t * s ∈ Ioc 0 τ ∧ t * s ∈ Ioc 0 τ := by
+    have hts : 0 < t * s := mul_pos ht.1 hs.1
+    have hts' : t * s < t := by
+      simpa only [mul_one] using mul_lt_mul_of_pos_left hs.2 ht.1
+    exact ⟨⟨sub_pos.mpr hts', (sub_le_self t hts.le).trans ht.2⟩,
+      ⟨hts, hts'.le.trans ht.2⟩⟩
+  have hc (t : ℝ) (ht : t ∈ Ioc 0 τ) : ContinuousOn (F t) (Ioo 0 1) := by
+    have h1 : ContinuousOn (fun s : ℝ => D.Zd (t - t * s)) (Ioo 0 1) :=
+      D.bounds.Zd_continuous.comp' (by fun_prop) (fun s hs => (hmem t ht s hs).1.1)
+    have h2 : ContinuousOn (fun s : ℝ => volterraQ D.R (t * s)) (Ioo 0 1) :=
+      hQc.comp' (by fun_prop) (fun s hs => (hmem t ht s hs).2)
+    exact continuousOn_const.smul (h1.clm_comp h2)
+  have htc (s : ℝ) (hs : s ∈ Ioo (0 : ℝ) 1) :
+      ContinuousOn (fun t => F t s) (Ioc 0 τ) := by
+    have h1 : ContinuousOn (fun t : ℝ => D.Zd (t - t * s)) (Ioc 0 τ) :=
+      D.bounds.Zd_continuous.comp' (by fun_prop) (fun t ht => (hmem t ht s hs).1.1)
+    have h2 : ContinuousOn (fun t : ℝ => volterraQ D.R (t * s)) (Ioc 0 τ) :=
+      hQc.comp' (by fun_prop) (fun t ht => (hmem t ht s hs).2)
+    exact (Real.continuous_rpow_const (by norm_num : 0 ≤ (3 / 2 : ℝ))).continuousOn.smul
+      (h1.clm_comp h2)
+  have hdom (t : ℝ) (ht : t ∈ Ioc 0 τ) (s : ℝ) (hs : s ∈ Ioo (0 : ℝ) 1) :
+      ‖F t s‖ ≤ M * ((1 - s) ^ (-(3 / 4 : ℝ)) * s ^ (-(3 / 4 : ℝ))) := by
+    have h := hmem t ht s hs
+    have he : t - t * s = t * (1 - s) := by ring
+    have he' : t ^ (3 / 2 : ℝ) * t ^ (-(3 / 4 : ℝ)) *
+        t ^ (-(3 / 4 : ℝ)) = 1 := by
+      rw [← Real.rpow_add ht.1, ← Real.rpow_add ht.1]
+      have hp : (3 / 2 : ℝ) + -(3 / 4 : ℝ) + -(3 / 4 : ℝ) = 0 := by norm_num
+      rw [hp, Real.rpow_zero]
+    dsimp only [F]
+    rw [norm_smul, Real.norm_of_nonneg (Real.rpow_nonneg ht.1.le _)]
+    calc
+      _ ≤ t ^ (3 / 2 : ℝ) * (M * ((t - t * s) ^ (-(3 / 4 : ℝ)) *
+          (t * s) ^ (-(3 / 4 : ℝ)))) :=
+        mul_le_mul_of_nonneg_left (hm _ h.1 _ h.2) (Real.rpow_nonneg ht.1.le _)
+      _ = _ := by
+        rw [he, Real.mul_rpow ht.1.le (sub_nonneg.mpr hs.2.le),
+          Real.mul_rpow ht.1.le hs.1.le]
+        calc
+          _ = (t ^ (3 / 2 : ℝ) * t ^ (-(3 / 4 : ℝ)) *
+              t ^ (-(3 / 4 : ℝ))) *
+                (M * ((1 - s) ^ (-(3 / 4 : ℝ)) * s ^ (-(3 / 4 : ℝ)))) := by ring
+          _ = _ := by rw [he', one_mul]
+  have hi := (singularBeta_scaling (p := 3 / 4) (q := 3 / 4)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num) zero_lt_one).1.const_mul M
+  letI : SecondCountableTopologyEither ℝ (KFun Ω →L[ℝ] KFun Ω) :=
+    ⟨Or.inl (inferInstance : SecondCountableTopology ℝ)⟩
+  have hcont : ContinuousOn (fun t => ∫ s in Ioo (0 : ℝ) 1, F t s) (Ioc 0 τ) :=
+    continuousOn_of_dominated
+      (fun t ht => (hc t ht).aestronglyMeasurable measurableSet_Ioo)
+      (fun t ht => ae_restrict_of_forall_mem measurableSet_Ioo (hdom t ht))
+      hi (ae_restrict_of_forall_mem measurableSet_Ioo htc)
+  have hp : ContinuousOn (fun t : ℝ => t ^ (-(1 / 2 : ℝ))) (Ioc 0 τ) :=
+    continuous_id.continuousOn.rpow_const (fun _ ht => Or.inl ht.1.ne')
+  apply (hp.smul hcont).congr
+  intro t ht
+  let g : ℝ → KFun Ω →L[ℝ] KFun Ω :=
+    fun s => (D.Zd (t - s)).comp (volterraQ D.R s)
+  have he : opConvolution D.Zd (volterraQ D.R) t =
+      t • (∫ s in Ioo (0 : ℝ) 1, g (t * s)) := by
+    change (∫ s in Ioo 0 t, g s) = _
+    rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le ht.1.le,
+      ← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le zero_le_one]
+    simpa only [mul_zero, mul_one] using
+      (intervalIntegral.smul_integral_comp_mul_left (a := 0) (b := 1) g t).symm
+  change opConvolution D.Zd (volterraQ D.R) t =
+    t ^ (-(1 / 2 : ℝ)) • (∫ s in Ioo (0 : ℝ) 1, t ^ (3 / 2 : ℝ) • g (t * s))
+  rw [he, integral_smul, smul_smul, ← Real.rpow_add ht.1]
+  have hpow : -(1 / 2 : ℝ) + 3 / 2 = 1 := by norm_num
+  rw [hpow, Real.rpow_one]
+
+set_option maxHeartbeats 2000000 in
+-- The two nested integrals involve operator-valued functions on a causal triangle.
+/-- The moving-endpoint primitive identity follows by applying the fundamental
+theorem to each source time and swapping the resulting triangular integral. -/
+private lemma ho_correction_primitive (D : ParametrixData Ω φ) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    opConvolution D.Z (volterraQ D.R) t =
+      ∫ v in (0 : ℝ)..t, volterraQ D.R v + opConvolution D.Zd (volterraQ D.R) v := by
+  classical
+  let τ := correctionTime D.T D.CR
+  let Q := volterraQ D.R
+  let U : Set (ℝ × ℝ) := {p | p.1 ∈ Ioo 0 t ∧ p.2 ∈ Ioo 0 p.1}
+  let F : ℝ × ℝ → KFun Ω →L[ℝ] KFun Ω :=
+    fun p => (D.Zd (p.1 - p.2)).comp (Q p.2)
+  let J := U.indicator F
+  obtain ⟨B, hB, hQc, hQb⟩ := ho_Q_data D
+  obtain ⟨M, hM, hm⟩ := ho_mixed_integral_bound D
+  have hτ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
+  have hU : IsOpen U := by
+    change IsOpen ({p : ℝ × ℝ | p.1 ∈ Ioo 0 t} ∩
+      ({p : ℝ × ℝ | 0 < p.2} ∩ {p : ℝ × ℝ | p.2 < p.1}))
+    exact (isOpen_Ioo.preimage continuous_fst).inter
+      ((isOpen_lt continuous_const continuous_snd).inter
+        (isOpen_lt continuous_snd continuous_fst))
+  have hFc : ContinuousOn F U := by
+    have h1 : ContinuousOn (fun p : ℝ × ℝ => D.Zd (p.1 - p.2)) U :=
+      D.bounds.Zd_continuous.comp' (continuous_fst.sub continuous_snd).continuousOn
+        (fun p hp => sub_pos.mpr hp.2.2)
+    have h2 : ContinuousOn (fun p : ℝ × ℝ => Q p.2) U :=
+      hQc.comp' continuous_snd.continuousOn
+        (fun p hp => ⟨hp.2.1, hp.2.2.le.trans (hp.1.2.le.trans ht.2)⟩)
+    exact h1.clm_comp h2
+  let μ : Measure ℝ := volume
+  have hJm : AEStronglyMeasurable J (μ.prod μ) :=
+    (aestronglyMeasurable_indicator_iff hU.measurableSet).2
+      (hFc.aestronglyMeasurable hU.measurableSet)
+  have hrow (v : ℝ) (hv : v ∈ Ioo 0 t) :
+      (fun s => J (v, s)) =
+        (Ioo 0 v).indicator (fun s => (D.Zd (v - s)).comp (Q s)) := by
+    funext s
+    have he : (v, s) ∈ U ↔ s ∈ Ioo 0 v := ⟨fun h => h.2, fun h => ⟨hv, h⟩⟩
+    change U.indicator F (v, s) = _
+    by_cases hs : s ∈ Ioo 0 v
+    · rw [indicator_of_mem (he.mpr hs), indicator_of_mem hs] <;> rfl
+    · rw [indicator_of_notMem (fun h => hs (he.mp h)), indicator_of_notMem hs]
+  have hrow0 (v : ℝ) (hv : v ∉ Ioo 0 t) : (fun s => J (v, s)) = fun _ => 0 := by
+    funext s
+    exact indicator_of_notMem (fun h : (v, s) ∈ U => hv h.1) F
+  have hcol (s : ℝ) (hs : s ∈ Ioo 0 t) :
+      (fun v => J (v, s)) =
+        (Ioo s t).indicator (fun v => (D.Zd (v - s)).comp (Q s)) := by
+    funext v
+    have he : (v, s) ∈ U ↔ v ∈ Ioo s t := by
+      constructor
+      · intro h
+        exact ⟨h.2.2, h.1.2⟩
+      · intro h
+        exact ⟨⟨hs.1.trans h.1, h.2⟩, ⟨hs.1, h.1⟩⟩
+    change U.indicator F (v, s) = _
+    by_cases hv : v ∈ Ioo s t
+    · rw [indicator_of_mem (he.mpr hv), indicator_of_mem hv] <;> rfl
+    · rw [indicator_of_notMem (fun h => hv (he.mp h)), indicator_of_notMem hv]
+  have hcol0 (s : ℝ) (hs : s ∉ Ioo 0 t) : (fun v => J (v, s)) = fun _ => 0 := by
+    funext v
+    exact indicator_of_notMem
+      (fun h : (v, s) ∈ U => hs ⟨h.2.1, h.2.2.trans h.1.2⟩) F
+  have hpow : IntegrableOn (fun v : ℝ => v ^ (-(1 / 2 : ℝ))) (Ioo 0 t) := by
+    apply (intervalIntegrable_iff_integrableOn_Ioo_of_le ht.1.le).1
+    exact ShenWork.PDE.rpow_neg_intervalIntegrable (by norm_num)
+  have hdomi : Integrable ((Ioo 0 t).indicator
+      (fun v => M * v ^ (-(1 / 2 : ℝ)))) μ :=
+    (integrable_indicator_iff measurableSet_Ioo).2 (hpow.const_mul M)
+  have hJi : Integrable J (μ.prod μ) := by
+    apply (integrable_prod_iff hJm).2
+    refine ⟨Eventually.of_forall ?_, ?_⟩
+    · intro v
+      by_cases hv : v ∈ Ioo 0 t
+      · rw [hrow v hv]
+        exact (integrable_indicator_iff measurableSet_Ioo).2
+          (hm v ⟨hv.1, hv.2.le.trans ht.2⟩).1
+      · rw [hrow0 v hv]
+        exact integrable_zero _ _ _
+    · apply hdomi.mono' hJm.norm.integral_prod_right'
+      apply Eventually.of_forall
+      intro v
+      rw [Real.norm_of_nonneg (integral_nonneg fun _ => norm_nonneg _)]
+      by_cases hv : v ∈ Ioo 0 t
+      · rw [indicator_of_mem hv]
+        have he : (fun s => ‖J (v, s)‖) =
+            (Ioo 0 v).indicator (fun s => ‖(D.Zd (v - s)).comp (Q s)‖) := by
+          funext s
+          have hh := congrFun (hrow v hv) s
+          rw [hh]
+          by_cases hs : s ∈ Ioo 0 v <;> simp [hs]
+        rw [he, integral_indicator measurableSet_Ioo]
+        exact (hm v ⟨hv.1, hv.2.le.trans ht.2⟩).2
+      · rw [indicator_of_notMem hv]
+        have he : (fun s => ‖J (v, s)‖) = fun _ => (0 : ℝ) := by
+          funext s
+          rw [congrFun (hrow0 v hv) s, norm_zero]
+        rw [he, integral_zero]
+  have houter : (fun v => ∫ s, J (v, s) ∂μ) =
+      (Ioo 0 t).indicator (opConvolution D.Zd Q) := by
+    funext v
+    by_cases hv : v ∈ Ioo 0 t
+    · rw [hrow v hv, integral_indicator measurableSet_Ioo, indicator_of_mem hv]
+      rfl
+    · rw [hrow0 v hv, integral_zero, indicator_of_notMem hv]
+  have hinner : (fun s => ∫ v, J (v, s) ∂μ) =ᵐ[μ]
+      (Ioo 0 t).indicator (fun s => (D.Z (t - s)).comp (Q s) - Q s) := by
+    filter_upwards [hJi.prod_left_ae] with s hsi
+    by_cases hs : s ∈ Ioo 0 t
+    · rw [hcol s hs] at hsi
+      have hi : IntegrableOn (fun v => (D.Zd (v - s)).comp (Q s)) (Ioo s t) :=
+        (integrable_indicator_iff measurableSet_Ioo).1 hsi
+      have hii : IntervalIntegrable (fun v => (D.Zd (v - s)).comp (Q s)) volume s t :=
+        (intervalIntegrable_iff_integrableOn_Ioo_of_le hs.2.le).2 hi
+      let L := (ContinuousLinearMap.compL ℝ (KFun Ω) (KFun Ω) (KFun Ω)).flip (Q s)
+      have hd (v : ℝ) (hv : v ∈ Ioo s t) :
+          HasDerivAt (fun v => (D.Z (v - s)).comp (Q s))
+            ((D.Zd (v - s)).comp (Q s)) v := by
+        have ha : HasDerivAt (fun v : ℝ => v - s) 1 v :=
+          (hasDerivAt_id' v).sub_const s
+        have hb := (D.bounds.Z_hasDeriv (v - s) (sub_pos.mpr hv.1)).scomp v ha
+        have hc : HasDerivAt (fun v => D.Z (v - s)) (D.Zd (v - s)) v := by
+          simpa only [Function.comp_def, one_smul] using hb
+        exact L.hasFDerivAt.comp_hasDerivAt v hc
+      have hleft : Tendsto (fun v => (D.Z (v - s)).comp (Q s))
+          (𝓝[>] s) (𝓝 (Q s)) := by
+        have hsub : Tendsto (fun v : ℝ => v - s) (𝓝[>] s) (𝓝[>] 0) := by
+          apply tendsto_nhdsWithin_iff.mpr
+          refine ⟨?_, ?_⟩
+          · have hc : ContinuousAt (fun v : ℝ => v - s) s :=
+              continuous_id.continuousAt.sub continuousAt_const
+            have hlim : Tendsto (fun v : ℝ => v - s) (𝓝[>] s) (𝓝 (s - s)) :=
+              hc.continuousWithinAt
+            simpa only [sub_self] using hlim
+          · filter_upwards [self_mem_nhdsWithin] with v hv
+            change s < v at hv
+            change 0 < v - s
+            exact sub_pos.mpr hv
+        exact (ho_composed_initial D ⟨hs.1, hs.2.le.trans ht.2⟩).comp hsub
+      have hright : Tendsto (fun v => (D.Z (v - s)).comp (Q s))
+          (𝓝[<] t) (𝓝 ((D.Z (t - s)).comp (Q s))) := by
+        have hc := (D.bounds.Z_hasDeriv (t - s) (sub_pos.mpr hs.2)).continuousAt
+        have hshift : ContinuousAt (fun v : ℝ => v - s) t :=
+          continuous_id.continuousAt.sub continuousAt_const
+        have hv : ContinuousAt (fun v : ℝ => D.Z (v - s)) t :=
+          hc.comp_of_eq hshift rfl
+        have hcomp : ContinuousAt (fun v : ℝ => L (D.Z (v - s))) t :=
+          L.continuous.continuousAt.comp_of_eq hv rfl
+        exact hcomp.continuousWithinAt
+      have he := intervalIntegral.integral_eq_sub_of_hasDerivAt_of_tendsto
+        hs.2 hd hii hleft hright
+      rw [hcol s hs, integral_indicator measurableSet_Ioo, indicator_of_mem hs,
+        ← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hs.2.le]
+      exact he
+    · rw [hcol0 s hs, integral_zero, indicator_of_notMem hs]
+  have hswap : (∫ v, ∫ s, J (v, s) ∂μ ∂μ) = ∫ s, ∫ v, J (v, s) ∂μ ∂μ :=
+    (integral_prod J hJi).symm.trans (integral_prod_symm J hJi)
+  rw [houter, integral_indicator measurableSet_Ioo, integral_congr_ae hinner,
+    integral_indicator measurableSet_Ioo] at hswap
+  have hZb (u : ℝ) (hu : u ∈ Ioc 0 τ) : ‖D.Z u‖ ≤ D.CZ * u ^ (-(0 : ℝ)) := by
+    simpa only [neg_zero, Real.rpow_zero, mul_one] using
+      D.bounds.Z_bound u ⟨hu.1, hu.2.trans hτ.2.1⟩
+  have hZi := (opConvolution_integrable_bound (p := 0) (q := 1 / 2)
+    hτ.1 D.bounds.CZ_nonneg hB (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (D.bounds.Z_continuous.mono (fun _ hu => hu.1)) hQc hZb hQb t ht).1
+  have hQi : IntegrableOn Q (Ioo 0 t) :=
+    (hpow.const_mul B).mono'
+      ((hQc.mono (fun _ hs => ⟨hs.1, hs.2.le.trans ht.2⟩)).aestronglyMeasurable
+        measurableSet_Ioo)
+      (ae_restrict_of_forall_mem measurableSet_Ioo
+        (fun s hs => hQb s ⟨hs.1, hs.2.le.trans ht.2⟩))
+  have hCi : IntegrableOn (opConvolution D.Zd Q) (Ioo 0 t) := by
+    apply (hpow.const_mul M).mono'
+      (((ho_mixed_continuous D).mono
+        (fun _ hv => ⟨hv.1, hv.2.le.trans ht.2⟩)).aestronglyMeasurable measurableSet_Ioo)
+    refine ae_restrict_of_forall_mem measurableSet_Ioo fun v hv => ?_
+    exact (norm_integral_le_integral_norm _).trans (hm v ⟨hv.1, hv.2.le.trans ht.2⟩).2
+  rw [integral_sub hZi hQi] at hswap
+  rw [intervalIntegral.integral_of_le ht.1.le, integral_Ioc_eq_integral_Ioo,
+    integral_add hQi hCi]
+  change (∫ s in Ioo 0 t, (D.Z (t - s)).comp (Q s)) = _
+  exact (sub_eq_iff_eq_add.mp hswap.symm).trans (add_comm _ _)
+
 /-- P13: the moving-endpoint derivative, proved in operator norm using the
 Hölder image of the correction at the moving endpoint. -/
 theorem correction_hasDerivWithinAt
@@ -141,7 +530,47 @@ theorem correction_hasDerivWithinAt
         (opConvolution D.Z (volterraQ D.R))
         (volterraQ D.R t + opConvolution D.Zd (volterraQ D.R) t)
         (Icc 0 (correctionTime D.T D.CR)) t := by
-  sorry
+  intro t ht
+  let τ := correctionTime D.T D.CR
+  let Q := volterraQ D.R
+  let G : ℝ → KFun Ω →L[ℝ] KFun Ω :=
+    fun u => Q u + opConvolution D.Zd Q u
+  obtain ⟨B, hB, hQc, hQb⟩ := ho_Q_data D
+  obtain ⟨M, hM, hm⟩ := ho_mixed_integral_bound D
+  have hGc : ContinuousOn G (Ioc 0 τ) := hQc.add (ho_mixed_continuous D)
+  have hGi : IntegrableOn G (Ioo 0 t) := by
+    have hpow : IntegrableOn (fun v : ℝ => v ^ (-(1 / 2 : ℝ))) (Ioo 0 t) :=
+      (intervalIntegrable_iff_integrableOn_Ioo_of_le ht.1.le).1
+        (ShenWork.PDE.rpow_neg_intervalIntegrable (by norm_num))
+    apply (hpow.const_mul (B + M)).mono'
+      ((hGc.mono (fun _ hv => ⟨hv.1, hv.2.le.trans ht.2⟩)).aestronglyMeasurable
+        measurableSet_Ioo)
+    refine ae_restrict_of_forall_mem measurableSet_Ioo fun v hv => ?_
+    have hvt : v ∈ Ioc 0 τ := ⟨hv.1, hv.2.le.trans ht.2⟩
+    have hconv : ‖opConvolution D.Zd Q v‖ ≤ M * v ^ (-(1 / 2 : ℝ)) :=
+      (norm_integral_le_integral_norm _).trans (hm v hvt).2
+    calc
+      ‖G v‖ ≤ ‖Q v‖ + ‖opConvolution D.Zd Q v‖ := norm_add_le _ _
+      _ ≤ B * v ^ (-(1 / 2 : ℝ)) + M * v ^ (-(1 / 2 : ℝ)) :=
+        add_le_add (hQb v hvt) hconv
+      _ = _ := by ring
+  have hI : IntervalIntegrable G volume 0 t :=
+    (intervalIntegrable_iff_integrableOn_Ioo_of_le ht.1.le).2 hGi
+  have hev : Ioc (0 : ℝ) τ ∈ 𝓝[Icc 0 τ] t := by
+    filter_upwards [self_mem_nhdsWithin, nhdsWithin_le_nhds (Ioi_mem_nhds ht.1)]
+      with u hu hu0
+    exact ⟨hu0, hu.2⟩
+  have hc : ContinuousWithinAt G (Icc 0 τ) t := by
+    apply (hGc t ht).mono_of_mem_nhdsWithin hev
+  have hmeas : StronglyMeasurableAtFilter G (𝓝[Icc 0 τ] t) :=
+    ⟨Ioc 0 τ, hev, hGc.aestronglyMeasurable measurableSet_Ioc⟩
+  letI : Fact (t ∈ Icc 0 τ) := ⟨⟨ht.1.le, ht.2⟩⟩
+  have hd : HasDerivWithinAt (fun u => ∫ v in (0 : ℝ)..u, G v) (G t) (Icc 0 τ) t :=
+    intervalIntegral.integral_hasDerivWithinAt_right hI hmeas hc
+  apply hd.congr_of_eventuallyEq
+  · filter_upwards [hev] with u hu
+    exact ho_correction_primitive D hu
+  · exact ho_correction_primitive D ht
 
 /-- P13: the corrected family is classical at positive times and has the
 stated actual derivative, including a one-sided derivative at the local endpoint. -/
