@@ -99,6 +99,138 @@ structure ParametrixData (Ω : Set (E n)) (φ : E n → ℝ) where
   bounds : ParametrixBounds Ω φ Z Zd R T CZ CR
 
 
+/-- The ambient representative is continuous on the closed domain. -/
+private lemma pc_ambient_cont {Ω : Set (E n)} (f : KFun Ω) :
+    ContinuousOn (ambient Ω f) (closure Ω) := by
+  apply continuousOn_iff_continuous_restrict.mpr
+  change Continuous (fun x : ↥(closure Ω) => ambient Ω f x)
+  have he : (fun x : ↥(closure Ω) => ambient Ω f x) = fun x => f x :=
+    funext fun x => ambient_apply f x.property
+  rw [he]
+  exact f.continuous
+
+/-- The ambient representative preserves subtraction. -/
+private lemma pc_ambient_sub {Ω : Set (E n)} (f g : KFun Ω) :
+    ambient Ω (f - g) = ambient Ω f - ambient Ω g := by
+  classical
+  funext x
+  by_cases hx : x ∈ closure Ω
+  · simp only [Pi.sub_apply, ambient_apply _ hx]
+    rfl
+  · simp [ambient, hx]
+
+/-- Representatives agreeing on the closure have equal value suprema. -/
+private lemma pc_sup_congr {Ω : Set (E n)} {Y : Type*} [NormedAddCommGroup Y]
+    {f g : E n → Y} (h : EqOn f g (closure Ω)) :
+    supNorm Ω f = supNorm Ω g := by
+  have he : normValues Ω f = normValues Ω g := by
+    ext r
+    simp only [normValues, Set.mem_insert_iff, Set.mem_setOf_eq]
+    constructor
+    · rintro (hr | ⟨x, hx, hr⟩)
+      · exact Or.inl hr
+      · exact Or.inr ⟨x, hx, hr.trans (congrArg (fun z : Y => ‖z‖) (h hx))⟩
+    · rintro (hr | ⟨x, hx, hr⟩)
+      · exact Or.inl hr
+      · exact Or.inr ⟨x, hx, hr.trans (congrArg (fun z : Y => ‖z‖) (h hx).symm)⟩
+  unfold supNorm
+  rw [he]
+
+/-- Equality on the closure preserves the full within second-jet norm. -/
+private lemma pc_c2_congr {Ω : Set (E n)} {φ : Scalar n}
+    (hΩ : IsSmoothBoundedDomain Ω φ) {f g : Scalar n}
+    (h : EqOn f g (closure Ω)) : c2Norm Ω f = c2Norm Ω g := by
+  obtain ⟨h1, h2⟩ := within_jets_congr hΩ h
+  unfold c2Norm c1Norm
+  rw [pc_sup_congr h, pc_sup_congr h1, pc_sup_congr h2]
+
+/-- Equality on the closure preserves Hölder finiteness and the full norm. -/
+private lemma pc_holder_congr {Ω : Set (E n)} {θ : ℝ} {f g : Scalar n}
+    (h : EqOn f g (closure Ω)) :
+    (HolderFinite Ω θ f ↔ HolderFinite Ω θ g) ∧
+      holderNorm Ω θ f = holderNorm Ω θ g := by
+  have he : holderValues Ω θ f = holderValues Ω θ g := by
+    ext r
+    simp only [holderValues, Set.mem_insert_iff, Set.mem_setOf_eq]
+    constructor
+    · rintro (hr | ⟨x, hx, y, hy, hxy, hr⟩)
+      · exact Or.inl hr
+      · exact Or.inr ⟨x, hx, y, hy, hxy, by
+          simpa only [h hx, h hy] using hr⟩
+    · rintro (hr | ⟨x, hx, y, hy, hxy, hr⟩)
+      · exact Or.inl hr
+      · exact Or.inr ⟨x, hx, y, hy, hxy, by
+          simpa only [← h hx, ← h hy] using hr⟩
+  constructor
+  · unfold HolderFinite
+    rw [he]
+  · unfold holderNorm holderSeminorm
+    rw [pc_sup_congr h, he]
+
+/-- Pointwise representative equalities pass to differences. -/
+private lemma pc_sub_rep {Ω : Set (E n)} {u v : KFun Ω} {f g : Scalar n}
+    (hu : EqOn (ambient Ω u) f (closure Ω))
+    (hv : EqOn (ambient Ω v) g (closure Ω)) :
+    EqOn (ambient Ω (u - v)) (fun x => f x - g x) (closure Ω) := by
+  intro x hx
+  change ambient Ω (u - v) x = f x - g x
+  rw [pc_ambient_sub, Pi.sub_apply, hu hx, hv hx]
+
+/-- Inserting zero into a bounded-above real set preserves boundedness. -/
+private lemma pc_insert_bdd {S : Set ℝ} (hS : BddAbove S) :
+    BddAbove (insert 0 S) := by
+  obtain ⟨C, hC⟩ := hS
+  refine ⟨max 0 C, ?_⟩
+  intro r hr
+  rcases Set.mem_insert_iff.mp hr with hr | hr
+  · exact hr.le.trans (le_max_left _ _)
+  · exact (hC hr).trans (le_max_right _ _)
+
+/-- All finite value suprema are nonnegative because zero is included. -/
+private lemma pc_sup_nonneg {Ω : Set (E n)} {Y : Type*} [NormedAddCommGroup Y]
+    {f : E n → Y} (hf : ValuesBounded Ω f) : 0 ≤ supNorm Ω f :=
+  le_csSup hf (Set.mem_insert 0 _)
+
+/-- The second-jet norm is nonnegative on its regularity class. -/
+private lemma pc_c2_nonneg {Ω : Set (E n)} {f : Scalar n} (hf : C2Regular Ω f) :
+    0 ≤ c2Norm Ω f := by
+  unfold c2Norm c1Norm
+  exact add_nonneg (add_nonneg (pc_sup_nonneg hf.2.1)
+    (pc_sup_nonneg hf.2.2.1)) (pc_sup_nonneg hf.2.2.2)
+
+/-- A finite Hölder operator has nonnegative operator norm. -/
+private lemma pc_holder_op_nonneg {Ω : Set (E n)} {θ : ℝ}
+    {A : KFun Ω →L[ℝ] KFun Ω} (hA : HolderOperatorFinite Ω θ A) :
+    0 ≤ holderOperatorNorm Ω θ A :=
+  le_csSup (pc_insert_bdd hA.2) (Set.mem_insert 0 _)
+
+/-- Bounds on the closed unit ball suffice for the concrete Hölder operator norm. -/
+private lemma pc_holder_op_of_unit {Ω : Set (E n)} {θ C : ℝ}
+    {A : KFun Ω →L[ℝ] KFun Ω} (hC : 0 ≤ C)
+    (hf : ∀ f, HolderFinite Ω θ (ambient Ω (A f)))
+    (hb : ∀ f : KFun Ω, ‖f‖ ≤ 1 → holderNorm Ω θ (ambient Ω (A f)) ≤ C) :
+    HolderOperatorFinite Ω θ A ∧ holderOperatorNorm Ω θ A ≤ C := by
+  have hb' : ∀ r ∈ holderOperatorValues Ω θ A, r ≤ C := by
+    rintro r ⟨f, hfn, rfl⟩
+    exact hb f hfn
+  refine ⟨⟨hf, ⟨C, hb'⟩⟩, ?_⟩
+  apply csSup_le ⟨0, Set.mem_insert 0 _⟩
+  intro r hr
+  rcases Set.mem_insert_iff.mp hr with hr | hr
+  · exact hr.le.trans hC
+  · exact hb' r hr
+
+/-- A homogeneous bound supplies both the Hölder operator guard and its norm bound. -/
+private lemma pc_holder_op_of_bound {Ω : Set (E n)} {θ C : ℝ}
+    {A : KFun Ω →L[ℝ] KFun Ω} (hC : 0 ≤ C)
+    (h : ∀ f, HolderFinite Ω θ (ambient Ω (A f)) ∧
+      holderNorm Ω θ (ambient Ω (A f)) ≤ C * ‖f‖) :
+    HolderOperatorFinite Ω θ A ∧ holderOperatorNorm Ω θ A ≤ C := by
+  apply pc_holder_op_of_unit hC (fun f => (h f).1)
+  intro f hf
+  exact (h f).2.trans (by
+    simpa only [mul_one] using mul_le_mul_of_nonneg_left hf hC)
+
 /-- P05--P10 packaged for the particular operators defined by the reflected kernels. -/
 theorem parametrix_bounds_from_operators {Ω : Set (E n)} {φ : Scalar n}
     (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ) {k : Fin n}
@@ -107,7 +239,127 @@ theorem parametrix_bounds_from_operators {Ω : Set (E n)} {φ : Scalar n}
       ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
     (O : ParametrixOperators A a) :
     ∃ CZ CR : ℝ, ParametrixBounds Ω φ O.Z O.Zd O.E 1 CZ CR := by
-  sorry
+  obtain ⟨C, hC, hb⟩ := parametrixOperators_basic_bounds hn hΩ A a O
+  have hC0 : 0 ≤ C := zero_le_one.trans hC
+  obtain ⟨hZc, hZdc, hEc⟩ := parametrixOperators_continuous hn hΩ A a O
+  have hZ (t : ℝ) (ht : 0 < t) (f : KFun Ω) :
+      EqOn (ambient Ω (O.Z t f)) (approxOp A a t (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    exact (ambient_apply (O.Z t f) hx).trans (O.z_representation t ht f ⟨x, hx⟩)
+  have hZd (t : ℝ) (ht : 0 < t) (f : KFun Ω) :
+      EqOn (ambient Ω (O.Zd t f)) (timeApproxOp A a t (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    exact (ambient_apply (O.Zd t f) hx).trans (O.zd_representation t ht f ⟨x, hx⟩)
+  have hE (t : ℝ) (ht : 0 < t) (f : KFun Ω) :
+      EqOn (ambient Ω (O.E t f)) (errorOp A a t (ambient Ω f)) (closure Ω) := by
+    intro x hx
+    exact (ambient_apply (O.E t f) hx).trans (O.e_representation t ht f ⟨x, hx⟩)
+  have hreg (t : ℝ) (ht : 0 < t) (f : KFun Ω) :
+      C2Regular Ω (ambient Ω (O.Z t f)) :=
+    c2Regular_of_contDiffOn hΩ
+      (parametrixOperators_spatial_regular hn hΩ A a O ht f).1
+  have he : (-(1 / 2 : ℝ)) = -(1 : ℝ) / 2 := by ring
+  refine ⟨C, C, {
+    time_pos := zero_lt_one
+    time_le_one := le_rfl
+    CZ_nonneg := hC0
+    CR_nonneg := hC0
+    Z_continuous := hZc
+    Zd_continuous := hZdc
+    Z_hasDeriv := fun t ht => parametrixOperators_hasDerivAt hn hΩ A a O ht
+    Z_classical := ?_
+    Z_neumann := fun t ht f => (parametrixOperators_spatial_regular hn hΩ A a O ht f).2
+    Z_initial := fun f => parametrixOperators_initial hn hΩ A a O f
+    residual := ?_
+    R_continuous := hEc
+    Z_bound := fun t ht => (hb t ht).1
+    Z_first := ?_
+    Z_second := fun t ht f => ((hb t ht).2.2.2 f).2
+    Z_holder := ?_
+    Z_holder_initial := ?_
+    R_bound := ?_
+    R_holder := ?_
+    R_holder_continuous := ?_ }⟩
+  · intro f
+    refine ⟨fun t ht => hreg t ht f, ?_⟩
+    intro t ht
+    apply Metric.tendsto_nhdsWithin_nhds.mpr
+    intro ε hε
+    have hε' : 0 < ε / (‖f‖ + 1) := div_pos hε (by positivity)
+    obtain ⟨ρ, hρ, hjet⟩ := approxOp_jet_time_continuity hn hΩ A a ht hε'
+    refine ⟨ρ, hρ, ?_⟩
+    intro s hs hst
+    have habs : |s - t| < ρ := by simpa only [Real.dist_eq] using hst
+    have hjet' := hjet s hs habs (ambient Ω f) (pc_ambient_cont f)
+    have hZrep := pc_sub_rep (hZ s hs f) (hZ t ht f)
+    have hZdrep := pc_sub_rep (hZd s hs f) (hZd t ht f)
+    rw [← pc_c2_congr hΩ hZrep, ← pc_sup_congr hZdrep,
+      (supNorm_ambient Ω (O.Zd s f - O.Zd t f)).2,
+      (supNorm_ambient Ω f).2] at hjet'
+    have hdiff : C2Regular Ω (ambient Ω (O.Z s f - O.Z t f)) := by
+      apply c2Regular_of_contDiffOn hΩ
+      rw [pc_ambient_sub]
+      exact (hreg s hs f).1.sub (hreg t ht f).1
+    have hsmall : ε / (‖f‖ + 1) * ‖f‖ < ε := by
+      calc
+        _ = (ε * ‖f‖) / (‖f‖ + 1) := by ring
+        _ < ε := (div_lt_iff₀ (by positivity)).2 (by nlinarith only [hε])
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg (pc_c2_nonneg hdiff)]
+    exact ((le_add_of_nonneg_right (norm_nonneg (O.Zd s f - O.Zd t f))).trans
+      hjet').trans_lt hsmall
+  · intro t ht f x hx
+    simpa only [heatLaplacian, coordBasis] using
+      parametrixOperators_residual_identity hn hΩ A a O ht f hx
+  · intro t ht f
+    rw [he]
+    exact ((hb t ht).2.2.2 f).1
+  · intro θ hθ0 hθ1
+    obtain ⟨K, hK, hk⟩ := parametrixOperators_holder_bounds hn hΩ A a O hθ0 hθ1
+    exact ⟨K, hK.le, fun t ht f hf => (hk t ht f).1 hf⟩
+  · intro θ hθ0 hθ1
+    obtain ⟨K, hK, hk⟩ := approxOp_holder_initial_bound hn hΩ A a hθ0 hθ1
+    refine ⟨K, hK.le, ?_⟩
+    intro t ht f hf
+    have hrep : EqOn (ambient Ω (O.Z t f - f))
+        (fun x => approxOp A a t (ambient Ω f) x - ambient Ω f x) (closure Ω) := by
+      intro x hx
+      rw [pc_ambient_sub, Pi.sub_apply, hZ t ht.1 f hx]
+    have hh := hk t ht (ambient Ω f) (pc_ambient_cont f) hf
+    rw [← pc_sup_congr hrep, (supNorm_ambient Ω (O.Z t f - f)).2] at hh
+    exact hh
+  · intro t ht
+    rw [he]
+    exact (hb t ht).2.2.1
+  · intro θ hθ0 hθ1
+    obtain ⟨K, hK, hk⟩ := parametrixOperators_holder_bounds hn hΩ A a O hθ0 hθ1
+    refine ⟨K, hK.le, fun t ht => ?_⟩
+    apply pc_holder_op_of_bound (mul_nonneg hK.le (Real.rpow_nonneg ht.1.le _))
+    intro f
+    exact (hk t ht f).2
+  · intro θ hθ0 hθ1 t ht
+    apply Metric.tendsto_nhdsWithin_nhds.mpr
+    intro ε hε
+    obtain ⟨ρ, hρ, hdiff⟩ := errorOp_holder_time_continuity hn hΩ A a hθ0 hθ1
+      ht.1 (by linarith only [hε] : 0 < ε / 2)
+    refine ⟨ρ, hρ, ?_⟩
+    intro s hs hst
+    have habs : |s - t| < ρ := by simpa only [Real.dist_eq] using hst
+    have hbound : ∀ f : KFun Ω,
+        HolderFinite Ω θ (ambient Ω ((O.E s - O.E t) f)) ∧
+        holderNorm Ω θ (ambient Ω ((O.E s - O.E t) f)) ≤ ε / 2 * ‖f‖ := by
+      intro f
+      have hrep : EqOn (ambient Ω ((O.E s - O.E t) f))
+          (fun x => errorOp A a s (ambient Ω f) x - errorOp A a t (ambient Ω f) x)
+          (closure Ω) :=
+        pc_sub_rep (hE s hs.1 f) (hE t ht.1 f)
+      obtain ⟨hf, hb'⟩ := hdiff s hs.1 habs (ambient Ω f) (pc_ambient_cont f)
+      refine ⟨(pc_holder_congr hrep).1.mpr hf, ?_⟩
+      rw [(pc_holder_congr hrep).2, ← (supNorm_ambient Ω f).2]
+      exact hb'
+    obtain ⟨hfin, hle⟩ := pc_holder_op_of_bound (by linarith only [hε] : 0 ≤ ε / 2)
+      hbound
+    rw [Real.dist_eq, sub_zero, abs_of_nonneg (pc_holder_op_nonneg hfin)]
+    exact hle.trans_lt (by linarith only [hε])
 
 /-- Construct correction data whose operator fields are exactly the kernel operators. -/
 def parametrixDataOfOperators {Ω : Set (E n)} {φ : Scalar n}
@@ -387,6 +639,100 @@ theorem correctionTime_spec {T C : ℝ} (hT : 0 < T) (hC : 0 ≤ C) :
       rw [mul_one_div]
       exact (div_lt_one hd).mpr hprod
 
+/-- Evaluation of a difference at two closure points is a bounded linear functional. -/
+private def pc_eval_difference {Ω : Set (E n)} (x y : ↥(closure Ω)) :
+    KFun Ω →L[ℝ] ℝ :=
+  ({ toFun := fun f => f x - f y
+     map_add' := by
+       intro f g
+       change (f x + g x) - (f y + g y) = (f x - f y) + (g x - g y)
+       ring
+     map_smul' := by
+       intro r f
+       change r * f x - r * f y = r * (f x - f y)
+       ring } : KFun Ω →ₗ[ℝ] ℝ).mkContinuous 2 (by
+    intro f
+    change ‖f x - f y‖ ≤ 2 * ‖f‖
+    calc
+      _ ≤ ‖f x‖ + ‖f y‖ := norm_sub_le _ _
+      _ ≤ ‖f‖ + ‖f‖ := add_le_add
+        (BoundedContinuousFunction.norm_coe_le_norm f x)
+        (BoundedContinuousFunction.norm_coe_le_norm f y)
+      _ = _ := by ring)
+
+/-- A Hölder operator bound controls evaluation differences for arbitrary input norms. -/
+private lemma pc_operator_pair {Ω : Set (E n)} {θ M : ℝ}
+    {A : KFun Ω →L[ℝ] KFun Ω}
+    (hA : HolderOperatorFinite Ω θ A)
+    (hM : holderOperatorNorm Ω θ A ≤ M) (f : KFun Ω)
+    {x y : E n} (hx : x ∈ closure Ω) (hy : y ∈ closure Ω) (hxy : x ≠ y) :
+    ‖A f ⟨x, hx⟩ - A f ⟨y, hy⟩‖ ≤ M * ‖f‖ * ‖x - y‖ ^ θ := by
+  let L := (pc_eval_difference ⟨x, hx⟩ ⟨y, hy⟩).comp A
+  change ‖L f‖ ≤ _
+  by_cases hf : f = 0
+  · subst f
+    simp
+  have hn : 0 < ‖f‖ := norm_pos_iff.mpr hf
+  let g : KFun Ω := ‖f‖⁻¹ • f
+  have hg : ‖g‖ ≤ 1 := by
+    dsimp only [g]
+    rw [norm_smul, Real.norm_of_nonneg (inv_nonneg.mpr hn.le), inv_mul_cancel₀ hn.ne']
+  have he : ‖f‖ • g = f := by
+    dsimp only [g]
+    rw [smul_smul, mul_inv_cancel₀ hn.ne', one_smul]
+  have hd : 0 < ‖x - y‖ ^ θ :=
+    Real.rpow_pos_of_pos (norm_pos_iff.mpr (sub_ne_zero.mpr hxy)) _
+  have hq : ‖L g‖ / ‖x - y‖ ^ θ ≤ holderSeminorm Ω θ (ambient Ω (A g)) := by
+    apply le_csSup (hA.1 g)
+    refine Set.mem_insert_of_mem 0 ⟨x, hx, y, hy, hxy, ?_⟩
+    change ‖A g ⟨x, hx⟩ - A g ⟨y, hy⟩‖ / ‖x - y‖ ^ θ =
+      ‖ambient Ω (A g) x - ambient Ω (A g) y‖ / ‖x - y‖ ^ θ
+    rw [ambient_apply (A g) hx, ambient_apply (A g) hy]
+  have hq' : holderSeminorm Ω θ (ambient Ω (A g)) ≤
+      holderNorm Ω θ (ambient Ω (A g)) := by
+    unfold holderNorm
+    rw [(supNorm_ambient Ω (A g)).2]
+    exact le_add_of_nonneg_left (norm_nonneg _)
+  have hN : holderNorm Ω θ (ambient Ω (A g)) ≤ holderOperatorNorm Ω θ A :=
+    le_csSup (pc_insert_bdd hA.2) (Set.mem_insert_of_mem 0 ⟨g, hg, rfl⟩)
+  have hbound : ‖L g‖ ≤ M * ‖x - y‖ ^ θ :=
+    (div_le_iff₀ hd).mp (hq.trans (hq'.trans (hN.trans hM)))
+  calc
+    ‖L f‖ = ‖f‖ * ‖L g‖ := by
+      have hLg : L f = ‖f‖ • L g := by rw [← map_smul, he]
+      rw [hLg, norm_smul, Real.norm_of_nonneg (norm_nonneg f)]
+    _ ≤ ‖f‖ * (M * ‖x - y‖ ^ θ) := mul_le_mul_of_nonneg_left hbound hn.le
+    _ = _ := by ring
+
+/-- A uniform evaluation-difference bound supplies finiteness and a seminorm bound. -/
+private lemma pc_holder_from_pairs {Ω : Set (E n)} {θ B : ℝ} (f : KFun Ω)
+    (hB : 0 ≤ B)
+    (h : ∀ x : E n, ∀ hx : x ∈ closure Ω, ∀ y : E n, ∀ hy : y ∈ closure Ω,
+      x ≠ y → ‖f ⟨x, hx⟩ - f ⟨y, hy⟩‖ ≤ B * ‖x - y‖ ^ θ) :
+    HolderFinite Ω θ (ambient Ω f) ∧
+      holderNorm Ω θ (ambient Ω f) ≤ ‖f‖ + B := by
+  have hb : ∀ r ∈ holderValues Ω θ (ambient Ω f), r ≤ B := by
+    intro r hr
+    rcases Set.mem_insert_iff.mp hr with hr | hr
+    · exact hr.le.trans hB
+    · obtain ⟨x, hx, y, hy, hxy, rfl⟩ := hr
+      rw [ambient_apply f hx, ambient_apply f hy]
+      exact (div_le_iff₀
+        (Real.rpow_pos_of_pos (norm_pos_iff.mpr (sub_ne_zero.mpr hxy)) θ)).mpr
+        (h x hx y hy hxy)
+  refine ⟨⟨B, hb⟩, ?_⟩
+  unfold holderNorm holderSeminorm
+  rw [(supNorm_ambient Ω f).2]
+  exact add_le_add le_rfl (csSup_le ⟨0, Set.mem_insert 0 _⟩ hb)
+
+/-- The beta majorant is nonnegative on its integration interval. -/
+private lemma pc_beta_nonneg (p q : ℝ) : 0 ≤ singularBeta p q := by
+  unfold singularBeta
+  apply integral_nonneg_of_ae
+  exact ae_restrict_of_forall_mem measurableSet_Ioo fun s hs =>
+    mul_nonneg (Real.rpow_nonneg (sub_nonneg.mpr hs.2.le) _)
+      (Real.rpow_nonneg hs.1.le _)
+
 /-- P12: the same correction has the required Hölder mapping bound. -/
 theorem volterraQ_holder {Ω : Set (E n)} {φ : E n → ℝ}
     (D : ParametrixData Ω φ) {θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ < 1) :
@@ -395,7 +741,132 @@ theorem volterraQ_holder {Ω : Set (E n)} {φ : E n → ℝ}
         HolderOperatorFinite Ω θ (volterraQ D.R t) ∧
         holderOperatorNorm Ω θ (volterraQ D.R t) ≤
           C * t ^ (-(1 + θ) / 2) := by
-  sorry
+  let τ := correctionTime D.T D.CR
+  obtain ⟨hτ, hτT, hsmall⟩ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
+  have hsub : Ioc 0 τ ⊆ Ioc 0 D.T := fun _ hs => ⟨hs.1, hs.2.trans hτT⟩
+  have hτ1 : τ ≤ 1 := hτT.trans D.bounds.time_le_one
+  have hRc : ContinuousOn D.R (Ioc 0 τ) :=
+    D.bounds.R_continuous.mono (fun _ hs => hs.1)
+  have hRb (s : ℝ) (hs : s ∈ Ioc 0 τ) :
+      ‖D.R s‖ ≤ D.CR * s ^ (-(1 / 2 : ℝ)) := D.bounds.R_bound s (hsub hs)
+  obtain ⟨_, hQ⟩ := volterraQ_spec hτ D.bounds.CR_nonneg hRc hRb hsmall
+  let B := D.CR / (1 - D.CR * Real.pi * Real.sqrt τ)
+  have hB : 0 ≤ B := div_nonneg D.bounds.CR_nonneg (sub_pos.mpr hsmall).le
+  let p : ℝ := (1 + θ) / 2
+  have hp0 : 0 ≤ p := by dsimp only [p]; linarith only [hθ0]
+  have hp1 : p < 1 := by dsimp only [p]; linarith only [hθ1]
+  have hp2 : (1 / 2 : ℝ) ≤ p := by dsimp only [p]; linarith only [hθ0]
+  have hpneg : -p = -(1 + θ) / 2 := by dsimp only [p]; ring
+  obtain ⟨K, hK, hKh⟩ := D.bounds.R_holder θ hθ0 hθ1
+  have hRH (s : ℝ) (hs : s ∈ Ioc 0 τ) :
+      HolderOperatorFinite Ω θ (D.R s) ∧
+        holderOperatorNorm Ω θ (D.R s) ≤ K * s ^ (-p) := by
+    rw [hpneg]
+    exact hKh s (hsub hs)
+  let J := K * B * singularBeta p (1 / 2)
+  have hJ : 0 ≤ J := mul_nonneg (mul_nonneg hK hB) (pc_beta_nonneg _ _)
+  refine ⟨B + (K + J), add_nonneg hB (add_nonneg hK hJ), ?_⟩
+  intro t ht
+  change HolderOperatorFinite Ω θ (volterraQ D.R t) ∧
+    holderOperatorNorm Ω θ (volterraQ D.R t) ≤ (B + (K + J)) * t ^ (-(1 + θ) / 2)
+  rw [← hpneg]
+  have ht1 : t ≤ 1 := ht.2.trans hτ1
+  have hpow : t ^ (-(1 / 2 : ℝ)) ≤ t ^ (-p) :=
+    Real.rpow_le_rpow_of_exponent_ge ht.1 ht1 (by linarith only [hp2])
+  have hpow' : t ^ (1 - p - 1 / 2) ≤ t ^ (-p) :=
+    Real.rpow_le_rpow_of_exponent_ge ht.1 ht1 (by linarith)
+  apply pc_holder_op_of_bound
+    (mul_nonneg (add_nonneg hB (add_nonneg hK hJ)) (Real.rpow_nonneg ht.1.le _))
+  intro f
+  have hval : ‖volterraQ D.R t f‖ ≤ B * t ^ (-p) * ‖f‖ := by
+    calc
+      _ ≤ ‖volterraQ D.R t‖ * ‖f‖ := (volterraQ D.R t).le_opNorm f
+      _ ≤ B * t ^ (-(1 / 2 : ℝ)) * ‖f‖ :=
+        mul_le_mul_of_nonneg_right (hQ t ht).1 (norm_nonneg f)
+      _ ≤ _ := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hpow hB)
+        (norm_nonneg f)
+  have hpairs (x : E n) (hx : x ∈ closure Ω) (y : E n) (hy : y ∈ closure Ω)
+      (hxy : x ≠ y) :
+      ‖volterraQ D.R t f ⟨x, hx⟩ - volterraQ D.R t f ⟨y, hy⟩‖ ≤
+        ((K + J) * t ^ (-p) * ‖f‖) * ‖x - y‖ ^ θ := by
+    let d := ‖x - y‖ ^ θ
+    have hd : 0 ≤ d := Real.rpow_nonneg (norm_nonneg _) _
+    let L : (KFun Ω →L[ℝ] KFun Ω) →L[ℝ] ℝ :=
+      (pc_eval_difference ⟨x, hx⟩ ⟨y, hy⟩).comp
+        (ContinuousLinearMap.apply ℝ (KFun Ω) f)
+    change ‖L (volterraQ D.R t)‖ ≤ _
+    have hRpoint : ‖L (D.R t)‖ ≤ K * t ^ (-p) * ‖f‖ * d :=
+      pc_operator_pair (hRH t ht).1 (hRH t ht).2 f hx hy hxy
+    have hscale := singularBeta_scaling (p := p) (q := 1 / 2)
+      hp0 hp1 (by norm_num) (by norm_num) ht.1
+    have hmajor : IntegrableOn
+        (fun s : ℝ => (K * B * ‖f‖ * d) *
+          ((t - s) ^ (-p) * s ^ (-(1 / 2 : ℝ)))) (Ioo 0 t) :=
+      hscale.1.const_mul _
+    have hdom : ∀ᵐ s ∂volume.restrict (Ioo 0 t),
+        ‖L ((D.R (t - s)).comp (volterraQ D.R s))‖ ≤
+          (K * B * ‖f‖ * d) * ((t - s) ^ (-p) * s ^ (-(1 / 2 : ℝ))) := by
+      apply ae_restrict_of_forall_mem measurableSet_Ioo
+      intro s hs
+      have hs' : s ∈ Ioc 0 τ := ⟨hs.1, hs.2.le.trans ht.2⟩
+      have hrs : t - s ∈ Ioc 0 τ :=
+        ⟨sub_pos.mpr hs.2, by linarith only [ht.2, hs.1]⟩
+      have hQf : ‖volterraQ D.R s f‖ ≤
+          B * s ^ (-(1 / 2 : ℝ)) * ‖f‖ :=
+        ((volterraQ D.R s).le_opNorm f).trans
+          (mul_le_mul_of_nonneg_right (hQ s hs').1 (norm_nonneg f))
+      calc
+        _ ≤ K * (t - s) ^ (-p) * ‖volterraQ D.R s f‖ * d :=
+          pc_operator_pair (hRH _ hrs).1 (hRH _ hrs).2
+            (volterraQ D.R s f) hx hy hxy
+        _ ≤ K * (t - s) ^ (-p) * (B * s ^ (-(1 / 2 : ℝ)) * ‖f‖) * d :=
+          mul_le_mul_of_nonneg_right
+            (mul_le_mul_of_nonneg_left hQf
+              (mul_nonneg hK (Real.rpow_nonneg hrs.1.le _))) hd
+        _ = _ := by ring
+    have hconv : ‖L (opConvolution D.R (volterraQ D.R) t)‖ ≤
+        J * t ^ (-p) * ‖f‖ * d := by
+      unfold opConvolution
+      rw [← L.integral_comp_comm (hQ t ht).2.1]
+      calc
+        _ ≤ ∫ s in Ioo 0 t, (K * B * ‖f‖ * d) *
+            ((t - s) ^ (-p) * s ^ (-(1 / 2 : ℝ))) :=
+          norm_integral_le_of_norm_le hmajor hdom
+        _ = J * t ^ (1 - p - 1 / 2) * ‖f‖ * d := by
+          rw [integral_const_mul, hscale.2]
+          dsimp only [J]
+          ring
+        _ ≤ _ := mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hpow' hJ)
+            (norm_nonneg f)) hd
+    calc
+      ‖L (volterraQ D.R t)‖ =
+          ‖-L (D.R t) - L (opConvolution D.R (volterraQ D.R) t)‖ := by
+        rw [(hQ t ht).2.2, map_sub, map_neg]
+      _ ≤ ‖L (D.R t)‖ + ‖L (opConvolution D.R (volterraQ D.R) t)‖ := by
+        simpa only [norm_neg] using
+          norm_sub_le (-L (D.R t)) (L (opConvolution D.R (volterraQ D.R) t))
+      _ ≤ K * t ^ (-p) * ‖f‖ * d + J * t ^ (-p) * ‖f‖ * d :=
+        add_le_add hRpoint hconv
+      _ = _ := by
+        change _ = (K + J) * t ^ (-p) * ‖f‖ * d
+        ring
+  obtain ⟨hf, hnorm⟩ := pc_holder_from_pairs (volterraQ D.R t f)
+    (mul_nonneg (mul_nonneg (add_nonneg hK hJ) (Real.rpow_nonneg ht.1.le _))
+      (norm_nonneg f)) hpairs
+  refine ⟨hf, hnorm.trans ?_⟩
+  calc
+    _ ≤ B * t ^ (-p) * ‖f‖ + (K + J) * t ^ (-p) * ‖f‖ :=
+      add_le_add hval le_rfl
+    _ = _ := by ring
+
+/-- The Hölder norm of a finite Hölder Banach-space value is nonnegative. -/
+private lemma pc_holder_norm_nonneg {Ω : Set (E n)} {θ : ℝ} {f : KFun Ω}
+    (hf : HolderFinite Ω θ (ambient Ω f)) :
+    0 ≤ holderNorm Ω θ (ambient Ω f) := by
+  unfold holderNorm holderSeminorm
+  rw [(supNorm_ambient Ω f).2]
+  exact add_nonneg (norm_nonneg _) (le_csSup hf (Set.mem_insert 0 _))
 
 /-- P12: continuity is also valid in the Hölder operator norm. -/
 theorem volterraQ_holder_continuous {Ω : Set (E n)} {φ : E n → ℝ}
@@ -404,6 +875,130 @@ theorem volterraQ_holder_continuous {Ω : Set (E n)} {φ : E n → ℝ}
       Tendsto (fun s =>
         holderOperatorNorm Ω θ (volterraQ D.R s - volterraQ D.R t))
         (𝓝[Ioc 0 (correctionTime D.T D.CR)] t) (𝓝 0) := by
-  sorry
+  let τ := correctionTime D.T D.CR
+  obtain ⟨hτ, hτT, hsmall⟩ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
+  have hRc : ContinuousOn D.R (Ioc 0 τ) :=
+    D.bounds.R_continuous.mono (fun _ hs => hs.1)
+  have hRb (s : ℝ) (hs : s ∈ Ioc 0 τ) :
+      ‖D.R s‖ ≤ D.CR * s ^ (-(1 / 2 : ℝ)) :=
+    D.bounds.R_bound s ⟨hs.1, hs.2.trans hτT⟩
+  have hQc := (volterraQ_spec hτ D.bounds.CR_nonneg hRc hRb hsmall).1
+  let η : ℝ := (1 + θ) / 2
+  have hθη : θ < η := by dsimp only [η]; linarith only [hθ1]
+  have hη0 : 0 < η := hθ0.trans hθη
+  have hη1 : η < 1 := by dsimp only [η]; linarith only [hθ1]
+  obtain ⟨C, hC, hH⟩ := volterraQ_holder D hη0 hη1
+  obtain ⟨A, hA, hinterp⟩ := holder_interpolation (Ω := Ω) (V := ℝ) hθ0 hθη hη1
+  have hA0 : 0 ≤ A := zero_le_one.trans hA
+  have ha : 0 < 1 - θ / η := sub_pos.mpr ((div_lt_one hη0).mpr hθη)
+  have hb : 0 ≤ θ / η := div_nonneg hθ0.le hη0.le
+  intro t ht
+  let M := C * (t / 2) ^ (-(1 + η) / 2)
+  have hM : 0 ≤ M := mul_nonneg hC (Real.rpow_nonneg (by linarith only [ht.1]) _)
+  have hnear (s : ℝ) (hs : s ∈ Ioc 0 τ) (hsl : t / 2 ≤ s) :
+      holderOperatorNorm Ω η (volterraQ D.R s) ≤ M := by
+    exact (hH s hs).2.trans (mul_le_mul_of_nonneg_left
+      (Real.rpow_le_rpow_of_nonpos (by linarith only [ht.1]) hsl
+        (by linarith only [hη0])) hC)
+  let G : ℝ → ℝ := fun s =>
+    A * ‖volterraQ D.R s - volterraQ D.R t‖ ^ (1 - θ / η) *
+      (1 + 2 * M) ^ (θ / η)
+  have hG : ContinuousOn G (Ioc 0 τ) :=
+    (continuousOn_const.mul ((hQc.sub continuousOn_const).norm.rpow_const
+      (fun _ _ => Or.inr ha.le))).mul continuousOn_const
+  have hGt : G t = 0 := by
+    simp only [G, sub_self, norm_zero, Real.zero_rpow ha.ne', mul_zero, zero_mul]
+  have hGlim : Tendsto G (𝓝[Ioc 0 τ] t) (𝓝 0) := by
+    have hlim : Tendsto G (𝓝[Ioc 0 τ] t) (𝓝 (G t)) := hG t ht
+    simpa only [hGt] using hlim
+  have hNlim : Tendsto (fun s => ‖volterraQ D.R s - volterraQ D.R t‖)
+      (𝓝[Ioc 0 τ] t) (𝓝 0) := by
+    have hc : ContinuousOn (fun _ : ℝ => volterraQ D.R t) (Ioc 0 τ) :=
+      continuousOn_const
+    have hlim : Tendsto (fun s => ‖volterraQ D.R s - volterraQ D.R t‖)
+        (𝓝[Ioc 0 τ] t) (𝓝 (‖volterraQ D.R t - volterraQ D.R t‖)) :=
+      (hQc.sub hc).norm t ht
+    simpa only [sub_self, norm_zero] using hlim
+  apply Metric.tendsto_nhdsWithin_nhds.mpr
+  intro ε hε
+  obtain ⟨ρ, hρ, hρG⟩ := Metric.tendsto_nhdsWithin_nhds.mp hGlim ε hε
+  obtain ⟨r, hr, hrN⟩ := Metric.tendsto_nhdsWithin_nhds.mp hNlim 1 zero_lt_one
+  refine ⟨min (t / 2) (min ρ r), lt_min (by linarith only [ht.1]) (lt_min hρ hr), ?_⟩
+  intro s hs hst
+  have hs0 : dist s t < t / 2 := hst.trans_le (min_le_left _ _)
+  have hsρ : dist s t < ρ :=
+    hst.trans_le ((min_le_right _ _).trans (min_le_left _ _))
+  have hsr : dist s t < r :=
+    hst.trans_le ((min_le_right _ _).trans (min_le_right _ _))
+  have hsl : t / 2 ≤ s := by
+    have habs : |s - t| < t / 2 := by simpa only [Real.dist_eq] using hs0
+    have hh := (abs_lt.mp habs).1
+    linarith only [hh]
+  let W := volterraQ D.R s - volterraQ D.R t
+  have hW1 : ‖W‖ ≤ 1 := by
+    have hh := hrN hs hsr
+    have hh' : ‖W‖ < 1 := by
+      simpa only [Real.dist_eq, sub_zero, abs_of_nonneg (norm_nonneg _), W] using hh
+    exact hh'.le
+  have hWdata (f : KFun Ω) :
+      HolderFinite Ω η (ambient Ω (W f)) ∧
+        holderNorm Ω η (ambient Ω (W f)) ≤ ‖W f‖ + 2 * M * ‖f‖ := by
+    apply pc_holder_from_pairs (W f) (mul_nonneg (mul_nonneg (by norm_num) hM)
+      (norm_nonneg f))
+    intro x hx y hy hxy
+    have hsP := pc_operator_pair (hH s hs).1 (hnear s hs hsl) f hx hy hxy
+    have htP := pc_operator_pair (hH t ht).1
+      (hnear t ht (by linarith only [ht.1])) f hx hy hxy
+    change ‖(volterraQ D.R s f ⟨x, hx⟩ - volterraQ D.R t f ⟨x, hx⟩) -
+      (volterraQ D.R s f ⟨y, hy⟩ - volterraQ D.R t f ⟨y, hy⟩)‖ ≤ _
+    have he :
+        (volterraQ D.R s f ⟨x, hx⟩ - volterraQ D.R t f ⟨x, hx⟩) -
+          (volterraQ D.R s f ⟨y, hy⟩ - volterraQ D.R t f ⟨y, hy⟩) =
+        (volterraQ D.R s f ⟨x, hx⟩ - volterraQ D.R s f ⟨y, hy⟩) -
+          (volterraQ D.R t f ⟨x, hx⟩ - volterraQ D.R t f ⟨y, hy⟩) := by ring
+    rw [he]
+    calc
+      _ ≤ _ + _ := norm_sub_le _ _
+      _ ≤ M * ‖f‖ * ‖x - y‖ ^ η + M * ‖f‖ * ‖x - y‖ ^ η :=
+        add_le_add hsP htP
+      _ = _ := by ring
+  have hWreg (f : KFun Ω) : HolderRegular Ω η (ambient Ω (W f)) :=
+    ⟨pc_ambient_cont _, (supNorm_ambient Ω _).1, (hWdata f).1⟩
+  have hG0 : 0 ≤ G s := by
+    dsimp only [G]
+    positivity
+  have hWbound (f : KFun Ω) (hf : ‖f‖ ≤ 1) :
+      holderNorm Ω θ (ambient Ω (W f)) ≤ G s := by
+    have hv : ‖W f‖ ≤ ‖W‖ := by
+      simpa only [mul_one] using W.le_opNorm_of_le hf
+    have hv' : supNorm Ω (ambient Ω (W f)) ≤ ‖W‖ := by
+      rw [(supNorm_ambient Ω (W f)).2]
+      exact hv
+    have hhigh : holderNorm Ω η (ambient Ω (W f)) ≤ 1 + 2 * M := by
+      refine (hWdata f).2.trans (add_le_add (hv.trans hW1) ?_)
+      simpa only [mul_one] using mul_le_mul_of_nonneg_left hf (mul_nonneg (by norm_num) hM)
+    have hhigh0 := pc_holder_norm_nonneg (hWdata f).1
+    have hlow0 : 0 ≤ supNorm Ω (ambient Ω (W f)) := by
+      rw [(supNorm_ambient Ω (W f)).2]
+      exact norm_nonneg _
+    calc
+      _ ≤ A * (supNorm Ω (ambient Ω (W f))) ^ (1 - θ / η) *
+          (holderNorm Ω η (ambient Ω (W f))) ^ (θ / η) :=
+        (hinterp _ (hWreg f)).2
+      _ ≤ A * ‖W‖ ^ (1 - θ / η) * (1 + 2 * M) ^ (θ / η) :=
+        mul_le_mul
+          (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow hlow0 hv' ha.le) hA0)
+          (Real.rpow_le_rpow hhigh0 hhigh hb)
+          (Real.rpow_nonneg hhigh0 _)
+          (mul_nonneg hA0 (Real.rpow_nonneg (norm_nonneg _) _))
+      _ = G s := rfl
+  obtain ⟨hfin, hbound⟩ := pc_holder_op_of_unit hG0
+    (fun f => (hinterp _ (hWreg f)).1.2.2) hWbound
+  change dist (holderOperatorNorm Ω θ W) 0 < ε
+  rw [Real.dist_eq, sub_zero, abs_of_nonneg (pc_holder_op_nonneg hfin)]
+  have hGlt : G s < ε := by
+    have hh := hρG hs hsρ
+    simpa only [Real.dist_eq, sub_zero, abs_of_nonneg hG0] using hh
+  exact hbound.trans_lt hGlt
 
 end ShenWork.HigherDim.Existence
