@@ -27,7 +27,7 @@ def spliceAt (s r : ℝ) (U V : ℝ → KFun Ω) : ℝ → KFun Ω :=
 /-- Restriction to a shorter positive horizon preserves the strong mild class. -/
 theorem mild_mono (H : NeumannHeat Ω φ) (P : Parameters)
     {T S : ℝ} {f : KFun Ω} {U : ℝ → KFun Ω}
-    (hS : 0 < S) (hST : S ≤ T) (hU : IsMildSolution H P T f U) :
+    (_hS : 0 < S) (hST : S ≤ T) (hU : IsMildSolution H P T f U) :
     IsMildSolution H P S f U := by
   have hco : Ico (0 : ℝ) S ⊆ Ico 0 T :=
     fun _ ht => ⟨ht.1, ht.2.trans_le hST⟩
@@ -65,7 +65,7 @@ theorem mild_restart_identity
     (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
     (H : NeumannHeat Ω φ) (P : Parameters)
     {T s : ℝ} {f : KFun Ω} {U : ℝ → KFun Ω}
-    (hT : 0 < T) (hU : IsMildSolution H P T f U)
+    (_hT : 0 < T) (hU : IsMildSolution H P T f U)
     (hs : s ∈ Ico 0 T) :
     ∀ t ∈ Ico 0 (T - s),
       U (s + t) = H.op t (U s) +
@@ -230,7 +230,7 @@ private theorem mct_splice_forcing_data (hn : 0 < n)
     (hs : s ∈ Ico 0 T) (hsr : s < r) (hrT : r < T)
     (hleft : ∀ q, q < T → q < s + S → W q = U q)
     (hright : ∀ q, s ≤ q → q < s + S → W q = V (q - s))
-    (hrt : r < t) (htL : t < s + S) :
+    (_hrt : r < t) (htL : t < s + S) :
     ContinuousOn (fun q => nonlinearForcing H P (W q)) (Ioc 0 t) ∧
       ∃ A B : ℝ, 0 ≤ A ∧ 0 ≤ B ∧
         ∀ q ∈ Ioc 0 t,
@@ -405,7 +405,7 @@ theorem mild_splice
     (hU : IsMildSolution H P T f U)
     (hs : s ∈ Ico 0 T)
     (hV : IsMildSolution H P S (U s) V)
-    (hsr : s < r) (hrT : r < T) (hrS : r < s + S) :
+    (hsr : s < r) (hrT : r < T) (_hrS : r < s + S) :
     IsMildSolution H P (s + S) f (spliceAt s r U V) ∧
       ∀ t ∈ Ico 0 (min T (s + S)), spliceAt s r U V t = U t := by
   let W := spliceAt s r U V
@@ -608,7 +608,7 @@ theorem finiteReachableHorizon_approx
     (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
     (H : NeumannHeat Ω φ) (P : Parameters) (f : KFun Ω)
     (hf : ∃ δ : ℝ, 0 < δ ∧ ∀ x, δ ≤ f x)
-    (hb : BddAbove (reachableHorizons H P f)) :
+    (_hb : BddAbove (reachableHorizons H P f)) :
     ∀ s < finiteReachableHorizon H P f,
       ∃ T ∈ reachableHorizons H P f, s < T := by
   intro s hs

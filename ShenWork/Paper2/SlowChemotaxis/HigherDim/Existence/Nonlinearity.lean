@@ -395,7 +395,7 @@ theorem nonlinearForcing_apply (hn : 0 < n)
 
 /-- N01: every required real power has bounded derivatives on a compact positive band. -/
 theorem power_bounds_on_positive_band {δ M : ℝ}
-    (hδ : 0 < δ) (hδM : δ ≤ M) (q : ℝ) :
+    (hδ : 0 < δ) (_hδM : δ ≤ M) (q : ℝ) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ s ∈ Icc (δ / 2) (2 * M),
       ContDiffAt ℝ ∞ (fun r : ℝ => r ^ q) s ∧
       |s ^ q| + |deriv (fun r : ℝ => r ^ q) s| +
@@ -709,7 +709,7 @@ theorem exists_coefficient_bounds (hn : 0 < n)
     exact ⟨hBd.2, hCd.2⟩
 
 /-- N03: the flux expansion is the exact nonlinear forcing in the interior. -/
-theorem nonlinear_flux_expansion (hn : 0 < n)
+theorem nonlinear_flux_expansion (_hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ) (P : Parameters)
     {f : KFun Ω} (hf : PositiveC1Slice f)
     (hv : IsSignal Ω φ P (ambient Ω f) (ambient Ω (signalValue H P f)))

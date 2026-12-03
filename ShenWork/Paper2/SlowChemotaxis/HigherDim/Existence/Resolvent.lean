@@ -186,7 +186,7 @@ private lemma rv_evolution_one (H : NeumannHeat Ω φ) {μ : ℝ}
           ContinuousLinearMap.comp_apply, show -μ * (1 + s) = -μ + -μ * s by ring,
           Real.exp_add, map_smul, smul_smul]
       _ = _ := by
-        rw [integral_smul, (H.op 1).integral_comp_comm hi, map_smul] <;> rfl
+        (rw [integral_smul, (H.op 1).integral_comp_comm hi, map_smul]; rfl)
   have hprefix : duhamelFrom H 0 (fun s => Real.exp (μ * (s - 1)) • f) 1 =
       ∫ s in Ioo (0 : ℝ) 1, G s := by
     unfold duhamelFrom
@@ -216,7 +216,7 @@ private lemma rv_neumann_add (hΩ : IsSmoothBoundedDomain Ω φ) {u v : KFun Ω}
       (fun x => ambient Ω u x + ambient Ω v x) (closure Ω) := by
     intro x hx
     change ambient Ω (u + v) x = ambient Ω u x + ambient Ω v x
-    rw [ambient_apply (u + v) hx, ambient_apply u hx, ambient_apply v hx] <;> rfl
+    (rw [ambient_apply (u + v) hx, ambient_apply u hx, ambient_apply v hx]; rfl)
   intro x hx
   have hxc := frontier_subset_closure hx
   change dWithin Ω (ambient Ω (u + v)) x (gradient φ x) = 0
@@ -513,7 +513,7 @@ private lemma rv_evolution_scaled (H : NeumannHeat Ω φ) {μ : ℝ}
         rw [add_comm s t, H.spec.add t s ht.le (le_of_lt hs),
           ContinuousLinearMap.comp_apply, show -μ * (t + s) = -μ * t + -μ * s by ring,
           Real.exp_add, map_smul, smul_smul]
-      _ = _ := by rw [integral_smul, (H.op t).integral_comp_comm hi] <;> rfl
+      _ = _ := by (rw [integral_smul, (H.op t).integral_comp_comm hi]; rfl)
   have htail : k • (∫ s in Ioi t, G s) =
       H.op t (Real.exp (-μ) • resolventValue H μ f) := by
     rw [htail0, smul_smul, map_smul]
@@ -538,7 +538,7 @@ private lemma rv_evolution_scaled (H : NeumannHeat Ω φ) {μ : ℝ}
       _ = _ := by rw [integral_smul, hreflect]
   unfold evolutionFrom
   rw [sub_zero, hprefix, ← htail, ← smul_add,
-    add_comm (∫ s in Ioi t, G s) (∫ s in Ioo (0 : ℝ) t, G s), hsplit] <;> rfl
+    add_comm (∫ s in Ioi t, G s) (∫ s in Ioo (0 : ℝ) t, G s), hsplit]
 
 /-- Classical lifting of the exponential orbit at the interior time one. -/
 private lemma rv_classical_equation (hn : 0 < n)
@@ -1064,7 +1064,7 @@ theorem resolvent_value_lipschitz (hn : 0 < n)
     have hlim : Tendsto (fun t : ℝ => H.op t (f - g))
         (𝓝[>] (0 : ℝ)) (𝓝 (f - g)) := by
       have hzero : H.op 0 (f - g) = f - g := by
-        rw [H.spec.zero] <;> rfl
+        (rw [H.spec.zero]; rfl)
       have hc : Tendsto (fun t : ℝ => H.op t (f - g))
           (𝓝[Ici (0 : ℝ)] 0) (𝓝 (H.op 0 (f - g))) :=
         H.spec.continuous (f - g) 0 (by simp)

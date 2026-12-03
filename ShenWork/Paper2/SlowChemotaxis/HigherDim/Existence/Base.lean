@@ -223,7 +223,7 @@ theorem dWithin_eq_fderiv {n : ℕ} {Ω : Set (E n)} (hΩ : IsOpen Ω)
 /-- The within Laplacian agrees with the ordinary interior Laplacian. -/
 theorem lapWithin_eq_laplacian {n : ℕ} {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ) {f : Scalar n}
-    (hf : C2Regular Ω f) {x : E n} (hx : x ∈ Ω) :
+    (_hf : C2Regular Ω f) {x : E n} (hx : x ∈ Ω) :
     lapWithin Ω f x = Δ f x := by
   have hmem : closure Ω ∈ 𝓝 x :=
     mem_of_superset (hΩ.isOpen.mem_nhds hx) subset_closure
@@ -240,7 +240,7 @@ theorem lapWithin_eq_laplacian {n : ℕ} {Ω : Set (E n)} {φ : Scalar n}
 
 /-- Both within derivatives are independent of exterior values. -/
 theorem within_jets_congr {n : ℕ} {Ω : Set (E n)} {φ : Scalar n}
-    (hΩ : IsSmoothBoundedDomain Ω φ) {f g : Scalar n}
+    (_hΩ : IsSmoothBoundedDomain Ω φ) {f g : Scalar n}
     (hfg : EqOn f g (closure Ω)) :
     EqOn (dWithin Ω f) (dWithin Ω g) (closure Ω) ∧
       EqOn (d2Within Ω f) (d2Within Ω g) (closure Ω) := by

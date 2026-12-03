@@ -107,7 +107,7 @@ theorem finite_mild_escapes_bands
 /-- The band formulation implies the precise combined escape limit in the route. -/
 theorem escapeSize_tendsto_atTop
     (hΩ : IsSmoothBoundedDomain Ω φ)
-    {T : ℝ} (hT : 0 < T) (U : ℝ → KFun Ω)
+    {T : ℝ} (_hT : 0 < T) (U : ℝ → KFun Ω)
     (hpos : ∀ t ∈ Ico 0 T, ∀ x, 0 < U t x)
     (hescape : EscapesPositiveBands Ω T (fun t => ambient Ω (U t))) :
     Tendsto (fun t => escapeSize Ω (U t)) (𝓝[<] T) atTop := by
@@ -169,7 +169,7 @@ theorem finite_mild_escape_limit
 
 /-- Eventual escape from every positive band implies the requested endpoint disjunction. -/
 theorem endpointAlternative_of_band_escape
-    {T : ℝ} (hT : 0 < T) {u : ℝ → Scalar n}
+    {T : ℝ} (_hT : 0 < T) {u : ℝ → Scalar n}
     (hescape : EscapesPositiveBands Ω T u) :
     EndpointAlternative Ω T u := by
   classical
@@ -180,7 +180,7 @@ theorem endpointAlternative_of_band_escape
     by_contra hl
     unfold UnboundedNear at hu
     unfold ArbitrarilySmallNear at hl
-    push_neg at hu hl
+    push Not at hu hl
     obtain ⟨K, s, hs, hupper⟩ := hu
     obtain ⟨δ, hδ, r, hr, hlower⟩ := hl
     obtain ⟨q, hq, hescape'⟩ := hescape δ hδ K

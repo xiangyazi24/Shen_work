@@ -212,7 +212,7 @@ private lemma wp_eval_continuous (t : ℝ) :
 /-- A continuous C¹ trajectory with a finite weighted bound has a graph representative. -/
 private lemma wp_pack (hΩ : IsSmoothBoundedDomain Ω φ) (U : ℝ → KFun Ω)
     (hU : ContinuousOn U (Icc 0 τ))
-    (hreg : C1TimeContinuous Ω (Ioc 0 τ) U) {A : ℝ} (hA : 0 ≤ A)
+    (hreg : C1TimeContinuous Ω (Ioc 0 τ) U) {A : ℝ} (_hA : 0 ≤ A)
     (hbound : ∀ t ∈ Ioc 0 τ,
       Real.sqrt t * supNorm Ω (dWithin Ω (ambient Ω (U t))) ≤ A) :
     ∃ w : WeightedSpace Ω τ, ∀ t ∈ Icc 0 τ, weightedEval w t = U t := by
@@ -467,7 +467,7 @@ def IsHeatCenter (H : NeumannHeat Ω φ) (f : KFun Ω)
 /-- Heat orbits have actual representatives in the complete weighted space. -/
 theorem exists_heat_center (hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
-    (hτ : 0 < τ) (hτ1 : τ ≤ 1) (f : KFun Ω) :
+    (_hτ : 0 < τ) (hτ1 : τ ≤ 1) (f : KFun Ω) :
     ∃ c : WeightedSpace Ω τ, IsHeatCenter H f c := by
   have hU : ContinuousOn (fun t => H.op t f) (Icc 0 τ) :=
     (H.spec.continuous f).mono (fun _ ht => ht.1)
@@ -539,7 +539,7 @@ theorem positive_ball_nonempty (H : NeumannHeat Ω φ)
 theorem positive_ball_bounds
     (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
     {CH δ M : ℝ} (hCH : HeatGradientBound H CH)
-    (hδ : 0 < δ) (hδM : δ ≤ M) (hτ : 0 < τ) (hτ1 : τ ≤ 1)
+    (hδ : 0 < δ) (hδM : δ ≤ M) (_hτ : 0 < τ) (hτ1 : τ ≤ 1)
     {f : KFun Ω} (hf : InValueBand δ M f)
     {c : WeightedSpace Ω τ} (hc : IsHeatCenter H f c)
     (w : PositiveBall c f δ) :

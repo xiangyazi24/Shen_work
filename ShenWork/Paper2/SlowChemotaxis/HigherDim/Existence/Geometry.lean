@@ -188,7 +188,7 @@ theorem normalProjection_mem_box {R : ℝ} (hR : 0 < R)
 
 /-- A smaller closed coordinate box lies in a larger open coordinate box. -/
 theorem closedCoordBox_subset_coordBox {r R : ℝ}
-    (hr : 0 ≤ r) (hrR : r < R) :
+    (_hr : 0 ≤ r) (hrR : r < R) :
     closedCoordBox n r ⊆ coordBox n R := by
   intro z hz
   change ∀ j : Fin n, |z j| < R

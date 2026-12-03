@@ -951,7 +951,7 @@ end JetInterpolationAuxiliary
 /-- The Hölder norm gives a complete space on the compact closure. -/
 theorem holder_complete {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ) {θ : ℝ}
-    (hθ : 0 < θ) (hθ1 : θ < 1) {f : ℕ → KFun Ω}
+    (_hθ : 0 < θ) (_hθ1 : θ < 1) {f : ℕ → KFun Ω}
     (hf : ∀ j, HolderRegular Ω θ (ambient Ω (f j)))
     (hC : CauchyFor
       (fun u v => holderNorm Ω θ (ambient Ω (u - v))) f) :
@@ -1122,7 +1122,7 @@ theorem c2_complete {Ω : Set (E n)} {φ : Scalar n}
 /-- The first-derivative Hölder norm gives a complete space. -/
 theorem c1Holder_complete {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ) {θ : ℝ}
-    (hθ : 0 < θ) (hθ1 : θ < 1) {f : ℕ → KFun Ω}
+    (_hθ : 0 < θ) (_hθ1 : θ < 1) {f : ℕ → KFun Ω}
     (hf : ∀ j, C1HolderRegular Ω θ (ambient Ω (f j)))
     (hC : CauchyFor
       (fun u v => c1HolderNorm Ω θ (ambient Ω (u - v))) f) :
@@ -1211,7 +1211,7 @@ theorem c1Holder_complete {Ω : Set (E n)} {φ : Scalar n}
 
 /-- Forgetting second derivatives preserves regularity and decreases the norm. -/
 theorem c2_controls_c1 {Ω : Set (E n)} {φ f : Scalar n}
-    (hΩ : IsSmoothBoundedDomain Ω φ) (hf : C2Regular Ω f) :
+    (_hΩ : IsSmoothBoundedDomain Ω φ) (hf : C2Regular Ω f) :
     C1Regular Ω f ∧ c1Norm Ω f ≤ c2Norm Ω f := by
   refine ⟨⟨hf.1.of_le (by norm_num), hf.2.1, hf.2.2.1⟩, ?_⟩
   exact le_add_of_nonneg_right (je_sup_nonneg hf.2.2.2)
@@ -1510,7 +1510,6 @@ private lemma je_reflect_scaleJet2_cont {S T : Set (E n)} {f : Scalar n}
     h.comp L.continuous.continuousOn hm
   exact B.continuous.comp_continuousOn (A.continuous.comp_continuousOn hc)
 
-set_option maxHeartbeats 2000000 in
 -- The two gluing steps elaborate nested continuous-linear-map spaces and their pullback jets.
 /-- The order-two reflection has matching derivatives through the interface. -/
 theorem secondOrderReflection_contDiff {k : Fin n} {R : ℝ}
@@ -2088,7 +2087,7 @@ theorem c2_representative_congr {Ω : Set (E n)} {φ f g : Scalar n}
 
 /-- Scalar Hölder spaces are algebras under pointwise multiplication. -/
 theorem holder_mul {Ω : Set (E n)} {θ : ℝ}
-    (hθ : 0 < θ) (hθ1 : θ < 1) {f g : Scalar n}
+    (_hθ : 0 < θ) (_hθ1 : θ < 1) {f g : Scalar n}
     (hf : HolderRegular Ω θ f) (hg : HolderRegular Ω θ g) :
     HolderRegular Ω θ (fun x => f x * g x) ∧
       holderNorm Ω θ (fun x => f x * g x) ≤
@@ -2103,7 +2102,7 @@ theorem holder_mul {Ω : Set (E n)} {θ : ℝ}
 
 /-- Inner products of Hölder vector fields obey the product estimate. -/
 theorem holder_inner {Ω : Set (E n)} {θ : ℝ}
-    (hθ : 0 < θ) (hθ1 : θ < 1) {F G : E n → E n}
+    (_hθ : 0 < θ) (_hθ1 : θ < 1) {F G : E n → E n}
     (hF : HolderRegular Ω θ F) (hG : HolderRegular Ω θ G) :
     HolderRegular Ω θ (fun x => inner ℝ (F x) (G x)) ∧
       holderNorm Ω θ (fun x => inner ℝ (F x) (G x)) ≤
@@ -2122,7 +2121,7 @@ theorem holder_inner {Ω : Set (E n)} {θ : ℝ}
 
 /-- A scalar derivative bound gives a sup norm composition difference bound. -/
 theorem composition_sup_difference {Ω : Set (E n)}
-    {p : ℝ → ℝ} {l r L : ℝ} (hlr : l ≤ r) (hL : 0 ≤ L)
+    {p : ℝ → ℝ} {l r L : ℝ} (_hlr : l ≤ r) (hL : 0 ≤ L)
     (hp : ∀ y ∈ Icc l r, DifferentiableAt ℝ p y)
     (hp' : ∀ y ∈ Icc l r, |deriv p y| ≤ L)
     {f g : Scalar n}
@@ -2143,8 +2142,8 @@ theorem composition_sup_difference {Ω : Set (E n)}
 
 /-- A scalar derivative bound controls composition in the spatial Hölder norm. -/
 theorem composition_holder {Ω : Set (E n)} {θ : ℝ}
-    (hθ : 0 < θ) (hθ1 : θ < 1)
-    {p : ℝ → ℝ} {l r A L : ℝ} (hlr : l ≤ r)
+    (_hθ : 0 < θ) (_hθ1 : θ < 1)
+    {p : ℝ → ℝ} {l r A L : ℝ} (_hlr : l ≤ r)
     (hA : 0 ≤ A) (hL : 0 ≤ L)
     (hp : ∀ y ∈ Icc l r, DifferentiableAt ℝ p y)
     (hp0 : ∀ y ∈ Icc l r, |p y| ≤ A)
@@ -2170,7 +2169,7 @@ theorem composition_holder {Ω : Set (E n)} {θ : ℝ}
 /-- Smooth scalar composition is Lipschitz on bounded positive-order sets. -/
 theorem composition_c1_difference {Ω : Set (E n)} {φ : Scalar n}
     (hΩ : IsSmoothBoundedDomain Ω φ)
-    {p : ℝ → ℝ} {l r R : ℝ} (hlr : l < r) (hR : 0 ≤ R)
+    {p : ℝ → ℝ} {l r R : ℝ} (_hlr : l < r) (hR : 0 ≤ R)
     (hp : ∀ y ∈ Icc l r, ContDiffAt ℝ 2 p y) :
     ∃ C : ℝ, 0 ≤ C ∧
       ∀ f g : Scalar n, C1Regular Ω f → C1Regular Ω g →
@@ -2273,7 +2272,7 @@ theorem composition_c1_difference {Ω : Set (E n)} {φ : Scalar n}
 theorem holder_interpolation {V : Type*}
     [NormedAddCommGroup V] [NormedSpace ℝ V]
     {Ω : Set (E n)} {η θ : ℝ}
-    (hη : 0 < η) (hηθ : η < θ) (hθ1 : θ < 1) :
+    (hη : 0 < η) (hηθ : η < θ) (_hθ1 : θ < 1) :
     ∃ C : ℝ, 1 ≤ C ∧
       ∀ f : E n → V, HolderRegular Ω θ f →
         HolderRegular Ω η f ∧
@@ -2383,7 +2382,7 @@ theorem c1Holder_interpolation {Ω : Set (E n)} {φ : Scalar n}
 /-- Uniform Hölder bounds and sup norm continuity imply weaker Hölder continuity. -/
 theorem lower_holder_continuity {X : Type*} [TopologicalSpace X]
     {Ω : Set (E n)} {φ : Scalar n}
-    (hΩ : IsSmoothBoundedDomain Ω φ)
+    (_hΩ : IsSmoothBoundedDomain Ω φ)
     {η θ B : ℝ} (hη : 0 < η) (hηθ : η < θ) (hθ1 : θ < 1)
     {A : Set X} {x₀ : X} (hx₀ : x₀ ∈ A) {F : X → KFun Ω}
     (hF : ContinuousWithinAt F A x₀)

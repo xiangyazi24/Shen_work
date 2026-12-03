@@ -767,8 +767,6 @@ theorem volterraQ_holder {Ω : Set (E n)} {φ : E n → ℝ}
   have hJ : 0 ≤ J := mul_nonneg (mul_nonneg hK hB) (pc_beta_nonneg _ _)
   refine ⟨B + (K + J), add_nonneg hB (add_nonneg hK hJ), ?_⟩
   intro t ht
-  change HolderOperatorFinite Ω θ (volterraQ D.R t) ∧
-    holderOperatorNorm Ω θ (volterraQ D.R t) ≤ (B + (K + J)) * t ^ (-(1 + θ) / 2)
   rw [← hpneg]
   have ht1 : t ≤ 1 := ht.2.trans hτ1
   have hpow : t ^ (-(1 / 2 : ℝ)) ≤ t ^ (-p) :=

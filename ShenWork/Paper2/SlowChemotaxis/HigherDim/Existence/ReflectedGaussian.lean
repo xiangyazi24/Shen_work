@@ -59,7 +59,7 @@ private theorem rg_reflect_apply {n : ℕ} (k i : Fin n) (x : E n) :
     coordinateReflection k x i = if i = k then -x i else x i := by
   by_cases hi : i = k
   · subst i
-    simp [coordinateReflection, PiLp.sub_apply, PiLp.smul_apply, smul_eq_mul] <;> ring
+    (simp [coordinateReflection, PiLp.sub_apply, PiLp.smul_apply, smul_eq_mul]; ring)
   · simp [coordinateReflection, PiLp.sub_apply, PiLp.smul_apply, hi, smul_eq_mul]
 
 /-- Reflection applied twice is the identity. -/
@@ -78,7 +78,7 @@ private def rgReflection {n : ℕ} (k : Fin n) : E n ≃ₗᵢ[ℝ] E n where
   map_add' x y := by
     apply PiLp.ext
     intro i
-    by_cases hi : i = k <;> simp [rg_reflect_apply, hi] <;> ring
+    (by_cases hi : i = k <;> simp [rg_reflect_apply, hi]; ring)
   map_smul' r x := by
     apply PiLp.ext
     intro i
@@ -104,7 +104,7 @@ private theorem rg_plane_null {n : ℕ} (k : Fin n) :
     rw [h]
     exact Submodule.mem_top
   change (EuclideanSpace.single k (1 : ℝ)) k = 0 at he
-  simp [EuclideanSpace.single_apply] at he
+  simp at he
 
 /-- The nonnegative coordinate half-space is measurable. -/
 private theorem rg_half_measurable {n : ℕ} (k : Fin n) :
@@ -201,7 +201,7 @@ private theorem rg_quad_reflect {n : ℕ} (k : Fin n) {A : KernelMatrix n}
   · subst i
     by_cases hjk : j = k
     · subst j
-      simp [rg_reflect_apply] <;> ring
+      simp [rg_reflect_apply]
     · simp [rg_reflect_apply, hjk, (rg_inverse_normal k hdet hblock j hjk).1]
   · by_cases hjk : j = k
     · subst j
@@ -294,8 +294,8 @@ private theorem rg_model_jet {n : ℕ} (hn : 0 < n)
     have hs2 : ContDiff ℝ p (fun z : E n => f (z - a)) :=
       hfp.comp (contDiff_id.sub contDiff_const)
     unfold modelMixedJet
-    rw [he, iteratedFDeriv_add_apply hs1.contDiffAt hs2.contDiffAt,
-      iteratedFDeriv_comp_sub p η ξ, iteratedFDeriv_comp_sub p a ξ] <;> rfl
+    (rw [he, iteratedFDeriv_add_apply hs1.contDiffAt hs2.contDiffAt,
+      iteratedFDeriv_comp_sub p η ξ, iteratedFDeriv_comp_sub p a ξ]; rfl)
 
 /-- P02: reflection increases the source distance when both points lie in the
 closed model half-space. -/
@@ -311,8 +311,8 @@ theorem distance_le_reflected_distance {n : ℕ} (k : Fin n)
   intro i hi
   by_cases hik : i = k
   · subst i
-    simp [PiLp.sub_apply, rg_reflect_apply] <;>
-      nlinarith only [mul_nonneg hξ hη]
+    (simp [PiLp.sub_apply, rg_reflect_apply];
+      nlinarith only [mul_nonneg hξ hη])
   · simp [rg_reflect_apply, hik]
 
 /-- P02: a frozen model kernel has unit mass. -/
@@ -357,7 +357,7 @@ theorem modelGaussian_mass {n : ℕ} (hn : 0 < n)
 
 /-- P02: the reflected kernel satisfies the homogeneous coordinate Neumann
 condition at every boundary evaluation point. -/
-theorem reflectedGaussian_neumann {n : ℕ} (hn : 0 < n)
+theorem reflectedGaussian_neumann {n : ℕ} (_hn : 0 < n)
     (k : Fin n) {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ)
     {A : KernelMatrix n} (hA : MatrixElliptic lam Λ A)
     (hblock : NormalMatrixBlock k A)
@@ -387,7 +387,7 @@ theorem reflectedGaussian_neumann {n : ℕ} (hn : 0 < n)
     intro i
     change coordinateReflection k e i = (-e) i
     by_cases hi : i = k <;>
-      simp [rg_reflect_apply, hi, e, EuclideanSpace.single_apply]
+      simp [rg_reflect_apply, hi, e]
   have hsym : f ∘ L = f := by
     funext z
     change matrixGaussian A t (R z - η) +
@@ -501,7 +501,7 @@ theorem modelGaussian_moments {n : ℕ} (hn : 0 < n)
   cases boundary
   · have he : (fun η => ‖modelMixedJet k false p q A t ξ η‖ * ‖ξ - η‖ ^ ρ) = F := by
       funext η
-      rw [rg_model_jet hn k false hlam hlamΛ hA ht p q hq ξ η] <;> rfl
+      (rw [rg_model_jet hn k false hlam hlamΛ hA ht p q hq ξ η]; rfl)
     rw [he]
     change IntegrableOn F univ ∧ (∫ η in univ, F η) ≤
       (2 * C) * t ^ ((ρ - (p : ℝ) - 2 * (q : ℝ)) / 2)
@@ -551,7 +551,7 @@ theorem modelGaussian_moments {n : ℕ} (hn : 0 < n)
       exact hWs η hη
     have he : (fun η => ‖modelMixedJet k true p q A t ξ η‖ * ‖ξ - η‖ ^ ρ) = W := by
       funext η
-      rw [rg_model_jet hn k true hlam hlamΛ hA ht p q hq ξ η] <;> rfl
+      (rw [rg_model_jet hn k true hlam hlamΛ hA ht p q hq ξ η]; rfl)
     rw [he]
     change IntegrableOn W S ∧ (∫ η in S, W η) ≤
       (2 * C) * t ^ ((ρ - (p : ℝ) - 2 * (q : ℝ)) / 2)
@@ -649,7 +649,7 @@ private theorem rg_model_time_hasDerivAt {n : ℕ} (k : Fin n) (boundary : Bool)
 
 /-- Continuity of a translated Gaussian jet with a Lipschitz source matrix. -/
 private theorem rg_source_term_cont {n : ℕ} (hn : 0 < n)
-    {lam Λ L : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) (hL : 0 ≤ L)
+    {lam Λ L : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) (_hL : 0 ≤ L)
     (A : E n → KernelMatrix n) (hA : ∀ z, MatrixElliptic lam Λ (A z))
     (hLip : ∀ x y, ‖A x - A y‖ ≤ L * ‖x - y‖)
     (p q : ℕ) (hpq : p + 2 * q ≤ 3) {t : ℝ} (ht : 0 < t)
@@ -705,7 +705,7 @@ private theorem rg_source_term_cont {n : ℕ} (hn : 0 < n)
       _ = _ := by dsimp only [K]; ring
   calc
     ‖J η - J y‖ = ‖(J η - g η) + (g η - g y)‖ := by
-      rw [sub_add_sub_cancel] <;> rfl
+      rw [sub_add_sub_cancel]
     _ ≤ ‖J η - g η‖ + ‖g η - g y‖ := norm_add_le _ _
     _ ≤ _ := add_le_add hb le_rfl
 
@@ -723,7 +723,7 @@ private theorem rg_source_jet_cont {n : ℕ} (hn : 0 < n)
   · have he : (fun η => modelMixedJet k false p q (A η) t x η) =
         fun η => gaussianMixedJet p q (A η) t (x - η) :=
       funext fun η => by
-        rw [rg_model_jet hn k false hlam hlamΛ (hA η) ht p q hq x η] <;> rfl
+        (rw [rg_model_jet hn k false hlam hlamΛ (hA η) ht p q hq x η]; rfl)
     rw [he]
     exact h1
   · have h2 := rg_source_term_cont hn hlam hlamΛ hL A hA hLip p q hpq ht x
@@ -732,7 +732,7 @@ private theorem rg_source_jet_cont {n : ℕ} (hn : 0 < n)
         fun η => gaussianMixedJet p q (A η) t (x - η) +
           gaussianMixedJet p q (A η) t (x - rgReflection k η) :=
       funext fun η => by
-        rw [rg_model_jet hn k true hlam hlamΛ (hA η) ht p q hq x η] <;> rfl
+        (rw [rg_model_jet hn k true hlam hlamΛ (hA η) ht p q hq x η]; rfl)
     rw [he]
     exact h1.add h2
 
@@ -823,7 +823,7 @@ private theorem rg_source_local_bound {n : ℕ} (hn : 0 < n)
     exact (hterm η).trans (by
       rw [mul_add]
       exact le_add_of_nonneg_right (mul_nonneg hK (Real.exp_pos _).le))
-  · simp only [if_pos rfl]
+  · simp only
     change ‖gaussianMixedJet p q (A η) s (z - η) +
       gaussianMixedJet p q (A η) s (z - R η)‖ ≤ _
     rw [mul_add]
@@ -886,7 +886,7 @@ private theorem rg_integral_spatial {n : ℕ} (μ : Measure (E n))
     apply Q.injective
     calc
       _ = fderiv ℝ (iteratedFDeriv ℝ j (fun y => ∫ η, F y η ∂μ)) x := by
-        rw [fderiv_iteratedFDeriv] <;> rfl
+        (rw [fderiv_iteratedFDeriv]; rfl)
       _ = _ := by rw [he, hDer.fderiv, hDint]
 
 /-- P07: differentiating the source-frozen mass is justified by Gaussian
@@ -896,7 +896,7 @@ theorem sourceFrozenMass_derivative_formula {n : ℕ} (hn : 0 < n)
     {lam Λ L : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) (hL : 0 ≤ L)
     (A : E n → KernelMatrix n)
     (hA : ∀ z, MatrixElliptic lam Λ (A z))
-    (hblock : boundary = true → ∀ z, NormalMatrixBlock k (A z))
+    (_hblock : boundary = true → ∀ z, NormalMatrixBlock k (A z))
     (hLip : ∀ x y, ‖A x - A y‖ ≤ L * ‖x - y‖)
     {p q : ℕ} (hpq : p + 2 * q ≤ 3) {t : ℝ} (ht : 0 < t) (ξ : E n) :
     IntegrableOn (fun η => modelMixedJet k boundary p q (A η) t ξ η)
@@ -1144,7 +1144,7 @@ private theorem rg_cancel_weight_mass {n : ℕ} {c : ℝ} (hc : 0 < c) :
     rw [norm_smul, Real.norm_eq_abs, abs_of_pos hs]
     have he : -c * (s * ‖y‖) ^ 2 / t = -c * ‖y‖ ^ 2 := by
       rw [mul_pow, hs2]
-      field_simp [ht.ne'] <;> ring
+      field_simp [ht.ne']
     rw [he]
     ring
   have hgi : Integrable (fun y : E n => f (s • y)) := by

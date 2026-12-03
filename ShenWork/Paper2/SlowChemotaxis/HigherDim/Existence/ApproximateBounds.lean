@@ -126,7 +126,7 @@ private lemma ab_sup_norm_congr {Y Z : Type*} [NormedAddCommGroup Y]
 /-- The supremum depends only on the restriction to the closure. -/
 private lemma ab_sup_congr {Y : Type*} [NormedAddCommGroup Y] {f g : E n → Y}
     (h : EqOn f g (closure Ω)) : supNorm Ω f = supNorm Ω g :=
-  ab_sup_norm_congr (fun x hx => congrArg norm (h hx))
+  ab_sup_norm_congr (fun _x hx => congrArg norm (h hx))
 
 /-- A nonnegative pointwise bound controls the concrete supremum. -/
 private lemma ab_sup_le {Y : Type*} [NormedAddCommGroup Y] {g : E n → Y}
@@ -352,15 +352,14 @@ private lemma ab_residual_box_open (r : ℝ) : IsOpen (coordBox n r) := by
   exact isOpen_iInter_of_finite fun j =>
     isOpen_lt (PiLp.continuous_apply 2 (fun _ : Fin n => ℝ) j).abs continuous_const
 
-set_option maxHeartbeats 3000000 in
 -- The residual identity combines local jets and finite sums.
 /-- P09: exact residual identity, including both cutoff commutators. -/
 theorem errorOp_expansion (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (_hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
     (a : ∀ i : Fin A.count,
       ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
     {t : ℝ} (ht : 0 < t) {f : Scalar n}
-    (hf : ContinuousOn f (closure Ω)) {x : E n} (hx : x ∈ Ω) :
+    (hf : ContinuousOn f (closure Ω)) {x : E n} (_hx : x ∈ Ω) :
     errorOp A a t f x =
       ∑ i : Fin A.count,
         ((A.cutoff i x *
@@ -1070,7 +1069,6 @@ private lemma ab_res_first_ordinary (hn : 0 < n)
     hb i t ht f hf x (subset_closure hx)
   have he : errorOp A a t f =ᶠ[𝓝 x] (fun z => ∑ i, R i z) := by
     filter_upwards [hΩ.isOpen.mem_nhds hx] with y hy
-    change errorOp A a t f y = ∑ i, R i y
     rw [errorOp_expansion hn hΩ A a ht.1 hf hy]
     apply Finset.sum_congr rfl
     intro i _
@@ -1306,7 +1304,7 @@ private lemma ab_local_value_modulus (hn : 0 < n) (hΩ : IsSmoothBoundedDomain �
     _ ≤ _ := hfinal
 
 /-- Local bounded differences propagate an operator bound throughout positive time. -/
-private lemma ab_propagate_bound (hΩ : IsSmoothBoundedDomain Ω φ)
+private lemma ab_propagate_bound (_hΩ : IsSmoothBoundedDomain Ω φ)
     (F : ℝ → Scalar n → Scalar n)
     (hbase : ∃ C : ℝ, 0 ≤ C ∧ ∀ f : Scalar n, ContinuousOn f (closure Ω) →
       ∀ x ∈ closure Ω, ‖F 1 f x‖ ≤ C * supNorm Ω f)
@@ -1603,7 +1601,6 @@ private lemma ab_positive_realizations (hn : 0 < n) (hΩ : IsSmoothBoundedDomain
     hB (fun f x hx => by rw [← hnorm f]; exact (hbound f x hx).2.2)
   exact ⟨Z, Zd, R, hZ, hZd, hR⟩
 
-set_option maxHeartbeats 2000000 in
 -- The nested operator norms and differentiation of the trace are costly to elaborate.
 /-- Differentiating the coordinate trace bounds the Laplacian's derivative
 by the third ordinary derivative, without choosing a matrix norm. -/
@@ -1654,7 +1651,6 @@ private lemma ab_lap_fderiv_bound {g : Scalar n} (hg : ContDiff ℝ ∞ g)
             (norm_nonneg _)
         _ = _ := by ring
 
-set_option maxHeartbeats 2000000 in
 -- The third jet and mixed jet estimates feed the interpolation argument.
 /-- P10: positive-time continuity in the operator norm from continuous inputs
 to Hölder outputs, expressed without requiring a separate Hölder-space instance. -/
@@ -1685,7 +1681,7 @@ theorem errorOp_holder_time_continuity (hn : 0 < n)
     field_simp [hK1.ne']
   have hbeq : I * (2 * b) = ε := by
     dsimp only [b]
-    field_simp [hI0.ne'] <;> ring
+    field_simp [hI0.ne']
   obtain ⟨ρ₀, hρ₀, hlow⟩ := ab_local_value_modulus hn hΩ A a ht hb
   obtain ⟨ρ₁, hρ₁, hhigh⟩ := approxOp_high_jet_time_continuity hΩ A a ht hδ
   refine ⟨min ρ₀ ρ₁, lt_min hρ₀ hρ₁, ?_⟩

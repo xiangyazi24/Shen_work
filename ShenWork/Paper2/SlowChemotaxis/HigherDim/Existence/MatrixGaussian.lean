@@ -59,7 +59,7 @@ def gaussianMixedJet {n : ℕ} (k j : ℕ) (A : KernelMatrix n)
 
 /-- P01: positive ellipticity implies a positive determinant. -/
 theorem matrixElliptic_det_pos {n : ℕ} {lam Λ : ℝ}
-    (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) {A : KernelMatrix n}
+    (hlam : 0 < lam) (_hlamΛ : lam ≤ Λ) {A : KernelMatrix n}
     (hA : MatrixElliptic lam Λ A) :
     0 < Matrix.det A := by
   have hpA : A.PosDef := by
@@ -201,7 +201,7 @@ private theorem mg_quadratic_eigenbasis {n : ℕ} {B : KernelMatrix n}
       rw [matrixQuadratic, PiLp.inner_apply]
       apply Finset.sum_congr rfl
       intro i hi
-      simp only [Real.inner_apply, L, Matrix.toEuclideanLin_apply, PiLp.toLp_apply,
+      simp only [Real.inner_apply, L, Matrix.toLpLin_apply, PiLp.toLp_apply,
         Matrix.mulVec, dotProduct, Finset.mul_sum]
       apply Finset.sum_congr rfl
       intro j hj
@@ -215,7 +215,7 @@ private theorem mg_quadratic_eigenbasis {n : ℕ} {B : KernelMatrix n}
       ring
 
 /-- P01: normalization of the matrix Gaussian with respect to Euclidean volume. -/
-theorem matrixGaussian_mass {n : ℕ} (hn : 0 < n)
+theorem matrixGaussian_mass {n : ℕ} (_hn : 0 < n)
     {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ)
     {A : KernelMatrix n} (hA : MatrixElliptic lam Λ A)
     {t : ℝ} (ht : 0 < t) :
@@ -268,7 +268,6 @@ theorem matrixGaussian_mass {n : ℕ} (hn : 0 < n)
   have hratio (i : Fin n) : Real.pi / (d i / (4 * t)) = D / d i := by
     dsimp [D]
     field_simp [(hd i).ne', ht.ne']
-    <;> ring
   have hint' :
       (∫ z : E n, Real.exp (-matrixQuadratic B z / (4 * t))) =
         D ^ ((n : ℝ) / 2) * (Matrix.det A) ^ (1 / 2 : ℝ) := by
@@ -292,7 +291,7 @@ theorem matrixGaussian_mass {n : ℕ} (hn : 0 < n)
   exact ⟨Integrable.of_integral_ne_zero (by rw [hmass]; norm_num), hmass⟩
 
 /-- P01: the Gaussian solves the frozen constant-coefficient heat equation. -/
-theorem matrixGaussian_heat_equation {n : ℕ} (hn : 0 < n)
+theorem matrixGaussian_heat_equation {n : ℕ} (_hn : 0 < n)
     {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ)
     {A : KernelMatrix n} (hA : MatrixElliptic lam Λ A)
     {t : ℝ} (ht : 0 < t) (z : E n) :
@@ -342,7 +341,7 @@ theorem matrixGaussian_heat_equation {n : ℕ} (hn : 0 < n)
       intro j hj
       rw [hsym j i, mul_comm]
     rw [hleft]
-    simp [mul_ite] <;> ring
+    (simp [mul_ite]; ring)
   have hgform : g = fun y => K * Real.exp (a * matrixQuadratic B y) := by
     funext y
     change K * Real.exp (-matrixQuadratic B y / (4 * t)) =
@@ -359,7 +358,7 @@ theorem matrixGaussian_heat_equation {n : ℕ} (hn : 0 < n)
     exact (((hq y).const_mul a).exp).const_mul K
   have hca : 2 * a = c := by
     dsimp [a, c]
-    field_simp [ht0] <;> ring
+    (field_simp [ht0]; ring)
   have hg1 (y : E n) (i : Fin n) : fderiv ℝ g y (e i) = c * R i y * g y := by
     rw [(hgD y).fderiv]
     simp only [ContinuousLinearMap.smul_apply, smul_eq_mul, hqe]
@@ -451,7 +450,7 @@ theorem matrixGaussian_heat_equation {n : ℕ} (hn : 0 < n)
     ∑ i, ∑ j, A i j * fderiv ℝ (fderiv ℝ g) z (e i) (e j)
   rw [hsp, htime, Real.rpow_sub_one hbase.ne']
   dsimp [g, c, p, D, matrixGaussian, B]
-  field_simp [ht0, Real.pi_ne_zero] <;> ring
+  (field_simp [ht0, Real.pi_ne_zero]; ring)
 
 section GaussianMajorants
 
@@ -598,7 +597,7 @@ private theorem mg_elliptic_compact {n : ℕ} {lam Λ : ℝ}
   apply (Matrix.norm_le_iff (by positivity : 0 ≤ 2 * Λ)).2
   let e : Fin n → E n := fun i => EuclideanSpace.single i (1 : ℝ)
   have hen (i : Fin n) : ‖e i‖ = 1 := by
-    simp [e, EuclideanSpace.norm_single]
+    simp [e]
   have hdiag (i : Fin n) : matrixQuadratic A (e i) = A i i := by
     simp [matrixQuadratic, e, PiLp.single_apply, ite_mul, mul_ite]
   have hd (i : Fin n) : 0 ≤ A i i ∧ A i i ≤ Λ := by
@@ -609,7 +608,7 @@ private theorem mg_elliptic_compact {n : ℕ} {lam Λ : ℝ}
   intro i j
   have hsum : matrixQuadratic A (e i + e j) = A i i + A i j + A j i + A j j := by
     simp only [matrixQuadratic, PiLp.add_apply, add_mul, mul_add, Finset.sum_add_distrib]
-    simp [e, PiLp.single_apply, ite_mul, mul_ite] <;> ring
+    (simp [e, PiLp.single_apply, ite_mul, mul_ite]; ring)
   have hsym : A j i = A i j := congrArg (fun M : KernelMatrix n => M i j) hA.1
   have hn : ‖e i + e j‖ ≤ 2 := by
     have h := norm_add_le (e i) (e j)
@@ -782,7 +781,7 @@ private theorem mg_eventual_linear_jet_bound {X Y : Type*}
 
 /-- A fixed polynomial of degree eight is absorbed by a Gaussian with
 half of the original decay rate. -/
-private theorem mg_poly_envelope {d R : ℝ} (hd : 0 < d) (hR : 0 ≤ R) :
+private theorem mg_poly_envelope {d R : ℝ} (hd : 0 < d) (_hR : 0 ≤ R) :
     (2 + R ^ 2) ^ 4 * Real.exp (-d * R ^ 2) ≤
       (2 + (d / 8)⁻¹) ^ 4 * Real.exp (-(d / 2) * R ^ 2) := by
   let e := d / 8
@@ -959,7 +958,7 @@ private theorem mg_joint_unit_bound {n : ℕ} {lam Λ : ℝ}
       change R ^ 2 * (-matrixQuadratic x.1⁻¹ (R⁻¹ • x.2.2) / (4 * x.2.1)) =
         -matrixQuadratic x.1⁻¹ x.2.2 / (4 * x.2.1)
       rw [mg_quad_smul, inv_pow]
-      field_simp [hRp.ne', hx.2.ne'] <;> ring
+      field_simp [hRp.ne', hx.2.ne']
     change mgLogZero x + R ^ 2 * mgLogPart (L x) = _
     rw [he]
   have heq : mgJoint =ᶠ[𝓝 p] ((Real.exp ∘ H) ∘ L) := by
@@ -1268,11 +1267,11 @@ private theorem mg_parabolic_scale {n : ℕ} (A : KernelMatrix n) {t s : ℝ}
     matrixGaussian A s z = t ^ (-(n : ℝ) / 2) *
       matrixGaussian A (t⁻¹ * s) ((Real.sqrt t)⁻¹ • z) := by
   have hb : 4 * Real.pi * s = t * (4 * Real.pi * (t⁻¹ * s)) := by
-    field_simp [ht.ne'] <;> ring
+    field_simp [ht.ne']
   have he : -matrixQuadratic A⁻¹ z / (4 * s) =
       -matrixQuadratic A⁻¹ ((Real.sqrt t)⁻¹ • z) / (4 * (t⁻¹ * s)) := by
     rw [mg_quad_smul, inv_pow, Real.sq_sqrt ht.le]
-    field_simp [ht.ne', hs.ne'] <;> ring
+    field_simp [ht.ne', hs.ne']
   unfold matrixGaussian
   rw [hb, Real.mul_rpow ht.le (by positivity), he]
   ring
@@ -1358,7 +1357,7 @@ end GaussianMajorants
 
 /-- P01: uniform Gaussian majorants for the required derivatives and their first
 derivatives with respect to the matrix parameter. -/
-theorem gaussian_mixed_majorants {n : ℕ} (hn : 0 < n)
+theorem gaussian_mixed_majorants {n : ℕ} (_hn : 0 < n)
     {lam Λ : ℝ} (hlam : 0 < lam) (hlamΛ : lam ≤ Λ) :
     ∃ C c : ℝ, 0 < C ∧ 0 < c ∧
       ∀ A : KernelMatrix n, MatrixElliptic lam Λ A →
@@ -1659,7 +1658,7 @@ theorem gaussian_mixed_moments {n : ℕ} (hn : 0 < n)
       have hs2 : s ^ 2 = t := Real.sq_sqrt ht.le
       rw [hs2]
       dsimp only [d]
-      field_simp [ht.ne'] <;> ring
+      field_simp [ht.ne']
     have hweight : ‖s • y‖ ^ ρ = s ^ ρ * ‖y‖ ^ ρ := by
       rw [hnorm, Real.mul_rpow hs.le (norm_nonneg y)]
     have hj : ‖gaussianMixedJet k j A t (s • y)‖ ≤

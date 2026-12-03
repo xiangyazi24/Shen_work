@@ -366,7 +366,7 @@ private lemma pc_eval (w : WeightedSpace Ω τ) {t : ℝ} (ht : t ∈ Icc 0 τ) 
 has a representative in the concrete compatible Banach product. -/
 private lemma pc_pack (hΩ : IsSmoothBoundedDomain Ω φ) (U : ℝ → KFun Ω)
     (hU : ContinuousOn U (Icc 0 τ))
-    (hreg : C1TimeContinuous Ω (Ioc 0 τ) U) {A : ℝ} (hA : 0 ≤ A)
+    (hreg : C1TimeContinuous Ω (Ioc 0 τ) U) {A : ℝ} (_hA : 0 ≤ A)
     (hbound : ∀ t ∈ Ioc 0 τ,
       Real.sqrt t * supNorm Ω (dWithin Ω (ambient Ω (U t))) ≤ A) :
     ∃ w : WeightedSpace Ω τ, ∀ t ∈ Icc 0 τ, weightedEval w t = U t := by
@@ -898,7 +898,7 @@ theorem mild_agree_short_prefix (hn : 0 < n)
     rw [hu t ht, hw t ht]
     rcases eq_or_lt_of_le ht.1 with hz | hp
     · subst t
-      rw [hU.initial, hW.initial, sub_self] <;> simp [duhamelFrom]
+      (rw [hU.initial, hW.initial, sub_self]; simp [duhamelFrom])
     · have ht' : t ∈ Ioc 0 q := ⟨hp, ht.2⟩
       have hUeq : U t = H.op t f + duhamelFrom H 0 Fu t := hU.mild t (hccT ht)
       have hWeq : W t = H.op t f + duhamelFrom H 0 Fw t := hW.mild t (hccS ht)

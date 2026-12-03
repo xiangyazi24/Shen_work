@@ -164,8 +164,8 @@ theorem mild_first_holder (hn : 0 < n)
       simpa only [evolutionFrom, sub_zero, duhamelFrom, F] using hU.mild t htT
     have haEq : U a₀ = evolutionFrom H 0 f F a₀ := by
       simpa only [evolutionFrom, sub_zero, duhamelFrom, F] using hU.mild a₀ ha₀T
-    rw [htEq, evolution_restart H hb hA hD hFc hbound ha₀.le
-      (ha₀a.trans_le ht.1) ht.2 f, ← haEq] <;> rfl
+    (rw [htEq, evolution_restart H hb hA hD hFc hbound ha₀.le
+      (ha₀a.trans_le ht.1) ht.2 f, ← haEq]; rfl)
   obtain ⟨δ, M, hδ, hδM, hband⟩ :=
     mild_prefix_band hΩ H P hU hb.le hbT
   obtain ⟨R, hR, hres⟩ :=
@@ -218,7 +218,7 @@ private lemma ms_half_increment {Y : Type*} [NormedAddCommGroup Y] {g : E n → 
     ‖g x - g y‖ ≤ R * ‖x - y‖ ^ (1 / 2 : ℝ) := by
   by_cases he : x = y
   · subst y
-    simp [Real.zero_rpow (by norm_num : (1 / 2 : ℝ) ≠ 0)]
+    simp
   · have hp : 0 < ‖x - y‖ ^ (1 / 2 : ℝ) :=
       Real.rpow_pos_of_pos (norm_pos_iff.mpr (sub_ne_zero.mpr he)) _
     have hmem : ‖g x - g y‖ / ‖x - y‖ ^ (1 / 2 : ℝ) ∈
@@ -904,7 +904,7 @@ private theorem ms_ambient_hasDerivAt {U : ℝ → KFun Ω} {t : ℝ}
 theorem mild_to_isSolution (hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ) (P : Parameters)
     {T : ℝ} {f : KFun Ω} {U : ℝ → KFun Ω}
-    (hT : 0 < T) (hU : IsMildSolution H P T f U) :
+    (_hT : 0 < T) (hU : IsMildSolution H P T f U) :
     IsSolution Ω φ P T (ambient Ω f)
       (fun t => ambient Ω (U t))
       (fun t => ambient Ω (signalValue H P (U t))) := by
@@ -930,7 +930,6 @@ theorem mild_to_isSolution (hn : 0 < n)
     intro q hq
     exact (ms_ambient_hasDerivAt (h.differentiable q.1 hq.1) hq.2).deriv
   · intro t ht x hx
-    change deriv (fun s => ambient Ω (U s) x) t = _
     rw [(ms_ambient_hasDerivAt (h.differentiable t ht) (subset_closure hx)).deriv,
       h.equation t ht x (subset_closure hx),
       lapWithin_eq_laplacian hΩ (h.spatial.1 t ht) hx]

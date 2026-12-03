@@ -399,9 +399,7 @@ private lemma dh_firstGraph_dist (hΩ : IsSmoothBoundedDomain Ω φ)
   · exact max_le (le_add_of_nonneg_right (norm_nonneg _))
       (le_add_of_nonneg_left (norm_nonneg _))
 
-set_option maxHeartbeats 1000000 in
 -- The explicit metric argument uses several instances on the product jet space.
-set_option synthInstance.maxHeartbeats 200000 in
 -- Allow synthesis of the nested bounded-continuous-function metric structures.
 /-- Completeness of the first-jet norm and closure of the boundary condition
 make the graph a closed subset of the product Banach space. -/
@@ -468,7 +466,7 @@ private lemma dh_heatPair_fst (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHe
   rfl
 
 /-- On the graph equality of the values implies equality of both components. -/
-private lemma dh_firstGraph_eq (hΩ : IsSmoothBoundedDomain Ω φ)
+private lemma dh_firstGraph_eq (_hΩ : IsSmoothBoundedDomain Ω φ)
     {p q : dh_FirstPair Ω} (hp : p ∈ dh_firstGraph Ω φ)
     (hq : q ∈ dh_firstGraph Ω φ) (he : p.1 = q.1) : p = q := by
   apply Prod.ext he
@@ -588,9 +586,7 @@ private lemma dh_first_scale {t s : ℝ} (ht : 0 < t) (hs : s ∈ Ioo (0 : ℝ) 
       have hh : -(1 / 2 : ℝ) + -(1 / 2 : ℝ) = -1 := by norm_num
       rw [hh, Real.rpow_neg_one, mul_inv_cancel₀ ht.ne', one_mul]
 
-set_option maxHeartbeats 4000000 in
 -- Dominated integration in the product of value and derivative spaces is expensive to elaborate.
-set_option synthInstance.maxHeartbeats 400000 in
 -- The derivative trace involves nested normed-space and completeness instances.
 /-- H04: weighted continuous forcing gives an actual integral, continuity
 at zero, and spatial C¹ regularity at positive times. -/
@@ -598,7 +594,7 @@ theorem duhamel_weighted_regular
     (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
     (H : NeumannHeat Ω φ)
     {F : ℝ → KFun Ω} {τ A B : ℝ}
-    (hτ : 0 < τ) (hτ1 : τ ≤ 1) (hA : 0 ≤ A) (hB : 0 ≤ B)
+    (_hτ : 0 < τ) (hτ1 : τ ≤ 1) (_hA : 0 ≤ A) (hB : 0 ≤ B)
     (hFc : ContinuousOn F (Ioc 0 τ))
     (hF : ∀ s ∈ Ioc 0 τ, ‖F s‖ ≤ A * s ^ (-(1 / 2 : ℝ)) + B) :
     (∀ t ∈ Ioc 0 τ,
@@ -890,9 +886,7 @@ private lemma dh_jet_holder_from {Y : Type*} [NormedAddCommGroup Y]
         (norm_pos_iff.mpr (sub_ne_zero.mpr hxy)) _)).mpr (h x hx y hy hxy)
   exact ⟨⟨M, hb⟩, csSup_le ⟨0, Set.mem_insert 0 _⟩ hb⟩
 
-set_option maxHeartbeats 4000000 in
 -- Integration in the first-jet graph requires a larger finite elaboration budget.
-set_option synthInstance.maxHeartbeats 400000 in
 -- The nested trace space requires additional instance synthesis.
 /-- H05: bounded continuous forcing gives uniform C¹,θ bounds after
 a positive waiting time; the constant is chosen before the data. -/
@@ -1135,9 +1129,6 @@ theorem evolution_first_upgrade
       have hpoint (u : ℝ) (hu : u ∈ S) : ‖L (G t u)‖ ≤ q * (B * M u) := by
         dsimp only [G]
         rw [map_smul, norm_smul, Real.norm_of_nonneg (htpos t ht).le, hL]
-        change (t - a) *
-          ‖(dh_heatPair hΩ H (t - (a + (t - a) * u)) (F (a + (t - a) * u))).2 x -
-            (dh_heatPair hΩ H (t - (a + (t - a) * u)) (F (a + (t - a) * u))).2 y‖ ≤ _
         calc
           _ ≤ (t - a) * ((W u * B) * q) :=
             mul_le_mul_of_nonneg_left ((hcontrol t ht u hu).2 x y hxy) (htpos t ht).le
@@ -1808,8 +1799,8 @@ private def dh_trace (n : ℕ) :
 /-- The trace functional is the concrete within Laplacian. -/
 private lemma dh_trace_apply (f : Scalar n) (x : E n) :
     dh_trace n (d2Within Ω f x) = heatLaplacian Ω f x := by
-  simp only [dh_trace, heatLaplacian, ContinuousLinearMap.sum_apply,
-    ContinuousLinearMap.comp_apply] <;> rfl
+  (simp only [dh_trace, heatLaplacian, ContinuousLinearMap.sum_apply,
+    ContinuousLinearMap.comp_apply]; rfl)
 
 /-- The ambient representative is continuous on the closure. -/
 private lemma dh_ambient_cont (f : KFun Ω) : ContinuousOn (ambient Ω f) (closure Ω) := by
@@ -1940,7 +1931,7 @@ private lemma dh_secondGraph_dist (hΩ : IsSmoothBoundedDomain Ω φ)
   have hpoint (x : ↥(closure Ω)) :
       (p.2 - q.2) x = d2Within Ω (ambient Ω (p.1.1 - q.1.1)) x := by
     change p.2 x - q.2 x = _
-    rw [hp.2.2 x, hq.2.2 x, hd x.property] <;> rfl
+    (rw [hp.2.2 x, hq.2.2 x, hd x.property]; rfl)
   have hsup : supNorm Ω (d2Within Ω (ambient Ω (p.1.1 - q.1.1))) = ‖p.2 - q.2‖ := by
     apply le_antisymm
     · apply dh_sup_le (norm_nonneg _)
@@ -1963,7 +1954,6 @@ private lemma dh_secondGraph_dist (hΩ : IsSmoothBoundedDomain Ω φ)
   linarith only [h1, le_max_left ‖p.1 - q.1‖ ‖p.2 - q.2‖,
     le_max_right ‖p.1 - q.1‖ ‖p.2 - q.2‖]
 
-set_option maxHeartbeats 1500000 in
 -- The sequential closedness proof elaborates distances in the nested jet product.
 /-- Completeness of the C² norm and closure of the Neumann condition
 make the second-jet graph closed in the product of Banach spaces. -/
@@ -2065,9 +2055,7 @@ private lemma dh_secondHeat_lip (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
       _ = L * dist f g := by rw [dist_eq_norm]
   exact hLip.continuous
 
-set_option maxHeartbeats 1000000 in
 -- The component norm bounds elaborate in a nested jet product.
-set_option synthInstance.maxHeartbeats 200000 in
 -- The second trace takes values in a space of continuous linear maps into continuous linear maps.
 /-- The norm of the heat lift is bounded by the concrete C² norm. -/
 private lemma dh_secondHeat_norm (hΩ : IsSmoothBoundedDomain Ω φ)
@@ -2232,13 +2220,512 @@ private lemma dh_secondHeat_cont {X : Type*} [TopologicalSpace X]
           ContinuousLinearMap.comp_apply]
   exact (hloc x hVx).mono_of_mem_nhdsWithin hV
 
-set_option maxHeartbeats 2500000 in
-set_option synthInstance.maxHeartbeats 300000 in
+/-- The affine source time in the unit-interval parametrization. -/
+private def dh_window_source (a t u : ℝ) : ℝ :=
+  a + (t - a) * u
+
+/-- The heat lag associated with the affine source time. -/
+private def dh_window_lag (a t u : ℝ) : ℝ :=
+  t - dh_window_source a t u
+
+/-- Every interior point of the rescaled interval has a positive heat lag
+and a source time in the original forcing interval. -/
+private lemma dh_window_source_lag {a t b u : ℝ} (hat : a < t)
+    (htb : t ≤ b) (hu : u ∈ Ioo (0 : ℝ) 1) :
+    dh_window_source a t u ∈ Icc a b ∧ 0 < dh_window_lag a t u := by
+  have ht0 : 0 < t - a := sub_pos.mpr hat
+  have hlt : (t - a) * u < t - a := by
+    simpa only [mul_one] using mul_lt_mul_of_pos_left hu.2 ht0
+  dsimp only [dh_window_source, dh_window_lag]
+  exact ⟨⟨by linarith only [mul_pos ht0 hu.1], by linarith only [hlt, htb]⟩,
+    by linarith only [hlt]⟩
+
+/-- The rescaled scalar majorant on a closed positive-lag window. -/
+private def dh_window_majorant (a a' b p C B : ℝ) (u : ℝ) : ℝ :=
+  (b - a) * (C * (1 + (a' - a) ^ (-p) * (1 - u) ^ (-p)) * B)
+
+/-- The common majorant is integrable because its endpoint exponent is below one. -/
+private lemma dh_window_majorant_integrable {a a' b p C B : ℝ}
+    (hp0 : 0 ≤ p) (hp1 : p < 1) :
+    IntegrableOn (dh_window_majorant a a' b p C B) (Ioo (0 : ℝ) 1) := by
+  have hpw : IntegrableOn (fun u : ℝ => (1 - u) ^ (-p)) (Ioo 0 1) volume := by
+    have hβ := singularBeta_scaling (p := p) (q := 0) hp0 hp1
+      (by norm_num) (by norm_num) zero_lt_one
+    simpa only [neg_zero, Real.rpow_zero, mul_one] using hβ.1
+  have hc : IntegrableOn (fun _ : ℝ => (1 : ℝ)) (Ioo 0 1) volume :=
+    (intervalIntegrable_iff_integrableOn_Ioo_of_le zero_le_one).mp
+      intervalIntegrable_const
+  exact (((hc.add (hpw.const_mul ((a' - a) ^ (-p)))).const_mul C).mul_const B
+    |>.const_mul (b - a))
+
+/-- The affine Jacobian times the original lag majorant is bounded by the
+common unit-interval majorant, uniformly on the closed window. -/
+private lemma dh_window_majorant_le {a a' b p C B t u : ℝ}
+    (haa' : a < a') (hp0 : 0 ≤ p) (hC : 0 ≤ C) (hB : 0 ≤ B)
+    (ht : t ∈ Icc a' b) (hu : u ∈ Ioo (0 : ℝ) 1) :
+    (t - a) * (C * (1 + (dh_window_lag a t u) ^ (-p)) * B) ≤
+      dh_window_majorant a a' b p C B u := by
+  have hd : 0 < a' - a := sub_pos.mpr haa'
+  have ht0 : 0 < t - a := sub_pos.mpr (haa'.trans_le ht.1)
+  have he : dh_window_lag a t u = (t - a) * (1 - u) := by
+    unfold dh_window_lag dh_window_source
+    ring
+  have hrd : (a' - a) * (1 - u) ≤ dh_window_lag a t u := by
+    rw [he]
+    exact mul_le_mul_of_nonneg_right (sub_le_sub_right ht.1 a)
+      (sub_nonneg.mpr hu.2.le)
+  have hpow : (dh_window_lag a t u) ^ (-p) ≤
+      (a' - a) ^ (-p) * (1 - u) ^ (-p) := by
+    rw [← Real.mul_rpow hd.le (sub_nonneg.mpr hu.2.le)]
+    exact Real.rpow_le_rpow_of_nonpos (mul_pos hd (sub_pos.mpr hu.2))
+      hrd (neg_nonpos.mpr hp0)
+  let W : ℝ := C * (1 + (a' - a) ^ (-p) * (1 - u) ^ (-p))
+  have hW : 0 ≤ W :=
+    mul_nonneg hC (add_nonneg zero_le_one
+      (mul_nonneg (Real.rpow_nonneg hd.le _)
+        (Real.rpow_nonneg (sub_nonneg.mpr hu.2.le) _)))
+  have hb : C * (1 + (dh_window_lag a t u) ^ (-p)) * B ≤ W * B :=
+    mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left (add_le_add (le_refl (1 : ℝ)) hpow) hC) hB
+  change (t - a) * (C * (1 + (dh_window_lag a t u) ^ (-p)) * B) ≤
+    (b - a) * (W * B)
+  exact (mul_le_mul_of_nonneg_left hb ht0.le).trans
+    (mul_le_mul_of_nonneg_right (sub_le_sub_right ht.2 a) (mul_nonneg hW hB))
+
+/-- The unit-interval integrand for a two-time kernel, including the
+Jacobian of the affine change of variables. -/
+private def dh_window_scaled {Y : Type*} [SMul ℝ Y]
+    (a : ℝ) (K : ℝ → ℝ → Y) (t u : ℝ) : Y :=
+  (t - a) • K (dh_window_lag a t u) (dh_window_source a t u)
+
+/-- For a fixed outer time the rescaled kernel is continuous in source time.
+The scalar multiplication is elaborated in an abstract normed space. -/
+private lemma dh_window_scaled_cont_source {Y : Type*}
+    [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    {a b t : ℝ} (hat : a < t) (htb : t ≤ b) (K : ℝ → ℝ → Y)
+    (hK : ContinuousOn (fun z : ℝ × ℝ => K z.1 z.2)
+      (Ioi (0 : ℝ) ×ˢ Icc a b)) :
+    ContinuousOn (dh_window_scaled a K t) (Ioo (0 : ℝ) 1) := by
+  have hm : Continuous (fun u : ℝ =>
+      (dh_window_lag a t u, dh_window_source a t u)) := by
+    unfold dh_window_lag dh_window_source
+    fun_prop
+  have hA : ContinuousOn
+      (fun u : ℝ => K (dh_window_lag a t u) (dh_window_source a t u))
+      (Ioo 0 1) :=
+    hK.comp' hm.continuousOn (fun u hu =>
+      ⟨(dh_window_source_lag hat htb hu).2, (dh_window_source_lag hat htb hu).1⟩)
+  have hc : ContinuousOn (fun _ : ℝ => t - a) (Ioo (0 : ℝ) 1) :=
+    continuousOn_const
+  exact hc.smul hA
+
+/-- At an interior rescaled source coordinate the kernel is continuous
+in the outer time throughout the positive-lag window. -/
+private lemma dh_window_scaled_cont_time {Y : Type*}
+    [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    {a a' b u : ℝ} (haa' : a < a') (hu : u ∈ Ioo (0 : ℝ) 1)
+    (K : ℝ → ℝ → Y)
+    (hK : ContinuousOn (fun z : ℝ × ℝ => K z.1 z.2)
+      (Ioi (0 : ℝ) ×ˢ Icc a b)) :
+    ContinuousOn (fun t => dh_window_scaled a K t u) (Icc a' b) := by
+  have hm : Continuous (fun t : ℝ =>
+      (dh_window_lag a t u, dh_window_source a t u)) := by
+    unfold dh_window_lag dh_window_source
+    fun_prop
+  have hA : ContinuousOn
+      (fun t : ℝ => K (dh_window_lag a t u) (dh_window_source a t u))
+      (Icc a' b) := by
+    apply hK.comp' hm.continuousOn
+    intro t ht
+    have hv := dh_window_source_lag (haa'.trans_le ht.1) ht.2 hu
+    exact ⟨hv.2, hv.1⟩
+  have hc : ContinuousOn (fun t : ℝ => t - a) (Icc a' b) :=
+    (continuous_id.sub continuous_const).continuousOn
+  exact hc.smul hA
+
+/-- A bound on a two-time kernel implies the integrable uniform bound on
+its rescaled integrand. -/
+private lemma dh_window_scaled_norm_le {Y : Type*}
+    [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    {a a' b p C B : ℝ} (haa' : a < a') (hp0 : 0 ≤ p)
+    (hC : 0 ≤ C) (hB : 0 ≤ B) (K : ℝ → ℝ → Y)
+    (hK : ∀ r : ℝ, 0 < r → ∀ s ∈ Icc a b,
+      ‖K r s‖ ≤ C * (1 + r ^ (-p)) * B)
+    {t u : ℝ} (ht : t ∈ Icc a' b) (hu : u ∈ Ioo (0 : ℝ) 1) :
+    ‖dh_window_scaled a K t u‖ ≤ dh_window_majorant a a' b p C B u := by
+  have hat : a < t := haa'.trans_le ht.1
+  obtain ⟨hv, hr⟩ := dh_window_source_lag hat ht.2 hu
+  unfold dh_window_scaled
+  rw [norm_smul, Real.norm_of_nonneg (sub_pos.mpr hat).le]
+  exact (mul_le_mul_of_nonneg_left
+    (hK (dh_window_lag a t u) hr (dh_window_source a t u) hv)
+    (sub_pos.mpr hat).le).trans (dh_window_majorant_le haa' hp0 hC hB ht hu)
+
+/-- Dominated convergence for the rescaled Bochner integral in an abstract
+Banach space. The individual integrals are also absolutely integrable. -/
+private lemma dh_window_integral_data {Y : Type*}
+    [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
+    {a a' b p C B : ℝ} (haa' : a < a') (hp0 : 0 ≤ p) (hp1 : p < 1)
+    (hC : 0 ≤ C) (hB : 0 ≤ B) (K : ℝ → ℝ → Y)
+    (hKc : ContinuousOn (fun z : ℝ × ℝ => K z.1 z.2)
+      (Ioi (0 : ℝ) ×ˢ Icc a b))
+    (hKb : ∀ r : ℝ, 0 < r → ∀ s ∈ Icc a b,
+      ‖K r s‖ ≤ C * (1 + r ^ (-p)) * B) :
+    (∀ t ∈ Icc a' b, IntegrableOn (dh_window_scaled a K t) (Ioo 0 1)) ∧
+      ContinuousOn (fun t => (∫ u in Ioo (0 : ℝ) 1, dh_window_scaled a K t u : Y))
+        (Icc a' b) := by
+  letI : SecondCountableTopologyEither ℝ Y :=
+    ⟨Or.inl (inferInstance : SecondCountableTopology ℝ)⟩
+  let S : Set ℝ := Ioo 0 1
+  let I : Set ℝ := Icc a' b
+  let G : ℝ → ℝ → Y := dh_window_scaled a K
+  let M : ℝ → ℝ := dh_window_majorant a a' b p C B
+  have hMi : IntegrableOn M S volume := dh_window_majorant_integrable hp0 hp1
+  have hGc (t : ℝ) (ht : t ∈ I) : ContinuousOn (G t) S :=
+    dh_window_scaled_cont_source (haa'.trans_le ht.1) ht.2 K hKc
+  have hGtc (u : ℝ) (hu : u ∈ S) : ContinuousOn (fun t => G t u) I :=
+    dh_window_scaled_cont_time haa' hu K hKc
+  have hcontrol (t : ℝ) (ht : t ∈ I) (u : ℝ) (hu : u ∈ S) :
+      ‖G t u‖ ≤ M u :=
+    dh_window_scaled_norm_le haa' hp0 hC hB K hKb ht hu
+  have hmeas (t : ℝ) (ht : t ∈ I) :
+      AEStronglyMeasurable (G t) (volume.restrict S) :=
+    (hGc t ht).aestronglyMeasurable measurableSet_Ioo
+  have hdom (t : ℝ) (ht : t ∈ I) :
+      ∀ᵐ u ∂(volume.restrict S), ‖G t u‖ ≤ M u :=
+    ae_restrict_of_forall_mem measurableSet_Ioo (hcontrol t ht)
+  change (∀ t ∈ I, IntegrableOn (G t) S) ∧
+    ContinuousOn (fun t => (∫ u in S, G t u : Y)) I
+  refine ⟨fun t ht => hMi.mono' (hmeas t ht) (hdom t ht), ?_⟩
+  exact continuousOn_of_dominated hmeas hdom hMi
+    (ae_restrict_of_forall_mem measurableSet_Ioo hGtc)
+
+/-- Undoing the affine rescaling recovers the moving-endpoint integral. -/
+private lemma dh_window_scaled_integral_eq {Y : Type*}
+    [NormedAddCommGroup Y] [NormedSpace ℝ Y] [CompleteSpace Y]
+    (K : ℝ → ℝ → Y) {a t : ℝ} (hat : a < t) :
+    ((∫ u in Ioo (0 : ℝ) 1, dh_window_scaled a K t u) : Y) =
+      ∫ s in Ioo a t, K (t - s) s := by
+  unfold dh_window_scaled dh_window_lag dh_window_source
+  rw [integral_smul]
+  exact (dh_affine_rescale (fun s => K (t - s) s) hat).symm
+
+/-- Continuity of addition follows from the abstract seminormed-group structure. -/
+private lemma dh_window_normed_continuousAdd {Y : Type*} [SeminormedAddCommGroup Y] :
+    ContinuousAdd Y :=
+  inferInstance
+
+/-- Continuity of scalar multiplication follows from the abstract normed-space
+structure, without searching through the concrete second-jet type. -/
+private lemma dh_window_normed_continuousSMul {Y : Type*} [SeminormedAddCommGroup Y]
+    [NormedSpace ℝ Y] : ContinuousSMul ℝ Y :=
+  inferInstance
+
+section
+
+/-- Use the canonical product normed-group structure for the first two traces. -/
+local instance (priority := 2000) dh_window_firstNormedGroup (Ω : Set (E n)) :
+    NormedAddCommGroup (dh_FirstPair Ω) :=
+  Prod.normedAddCommGroup
+
+/-- Cache the canonical seminormed product structure for the first two traces. -/
+local instance (priority := 2000) dh_window_firstSeminormedGroup (Ω : Set (E n)) :
+    SeminormedAddCommGroup (dh_FirstPair Ω) :=
+  Prod.seminormedAddCommGroup
+
+/-- Use the canonical real normed-space structure for the first two traces. -/
+local instance (priority := 2000) dh_window_firstNormedSpace (Ω : Set (E n)) :
+    NormedSpace ℝ (dh_FirstPair Ω) :=
+  Prod.normedSpace
+
+/-- Use the canonical product normed-group structure for all three traces. -/
+local instance (priority := 2000) dh_window_secondNormedGroup (Ω : Set (E n)) :
+    NormedAddCommGroup (dh_SecondPair Ω) :=
+  Prod.normedAddCommGroup
+
+/-- Cache the seminormed product structure for all three traces. -/
+local instance (priority := 2000) dh_window_secondSeminormedGroup (Ω : Set (E n)) :
+    SeminormedAddCommGroup (dh_SecondPair Ω) :=
+  Prod.seminormedAddCommGroup
+
+/-- Use the canonical real normed-space structure on the second-jet product. -/
+local instance (priority := 2000) dh_window_secondNormedSpace (Ω : Set (E n)) :
+    NormedSpace ℝ (dh_SecondPair Ω) :=
+  Prod.normedSpace
+
+/-- Supply continuity of addition on the second-jet product directly. -/
+local instance (priority := 2000) dh_window_secondContinuousAdd (Ω : Set (E n)) :
+    ContinuousAdd (dh_SecondPair Ω) :=
+  @dh_window_normed_continuousAdd (dh_SecondPair Ω) (dh_window_secondSeminormedGroup Ω)
+
+/-- Supply continuity of scalar multiplication on the second-jet product directly. -/
+local instance (priority := 2000) dh_window_secondContinuousSMul (Ω : Set (E n)) :
+    ContinuousSMul ℝ (dh_SecondPair Ω) :=
+  @dh_window_normed_continuousSMul (dh_SecondPair Ω) (dh_window_secondSeminormedGroup Ω)
+    (dh_window_secondNormedSpace Ω)
+
+/-- The bounded first derivative trace is complete. -/
+local instance (priority := 2000) dh_window_firstTraceComplete (Ω : Set (E n)) :
+    CompleteSpace (BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ)) :=
+  BoundedContinuousFunction.instCompleteSpace
+
+/-- The bounded second derivative trace is complete. -/
+local instance (priority := 2000) dh_window_secondTraceComplete (Ω : Set (E n)) :
+    CompleteSpace (dh_SecondTrace Ω) :=
+  BoundedContinuousFunction.instCompleteSpace
+
+/-- Completeness of the value and first derivative product. -/
+local instance (priority := 2000) dh_window_firstPairComplete (Ω : Set (E n)) :
+    CompleteSpace (dh_FirstPair Ω) :=
+  inferInstanceAs (CompleteSpace
+    (KFun Ω × BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ)))
+
+/-- Completeness of the product with the second derivative appended. -/
+local instance (priority := 2000) dh_window_secondPairComplete (Ω : Set (E n)) :
+    CompleteSpace (dh_SecondPair Ω) :=
+  inferInstanceAs (CompleteSpace (dh_FirstPair Ω × dh_SecondTrace Ω))
+
+/-- The concrete second-order supremum norm is nonnegative. -/
+private lemma dh_window_c2_nonneg (g : Scalar n) : 0 ≤ c2Norm Ω g := by
+  unfold c2Norm c1Norm
+  exact add_nonneg (add_nonneg (dh_sup_nonneg _) (dh_sup_nonneg _)) (dh_sup_nonneg _)
+
+/-- Uniform Hölder bounds on the forcing yield a common pointwise estimate
+for the spatial heat lift and the time derivative. -/
+private lemma dh_window_forcing_bounds
+    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {a b θ : ℝ} (hθ0 : 0 < θ) (hθ1 : θ < 1)
+    {F : ℝ → KFun Ω} (hFθ : HolderTimeContinuous Ω θ (Icc a b) F) :
+    ∃ C B : ℝ, 0 ≤ C ∧ 0 ≤ B ∧
+      ∀ r : ℝ, 0 < r → ∀ s ∈ Icc a b,
+        ‖dh_secondHeat hΩ H r (F s)‖ ≤ C * (1 + r ^ (-(1 - θ / 2))) * B ∧
+        ‖H.dt r (F s)‖ ≤ C * (1 + r ^ (-(1 - θ / 2))) * B := by
+  obtain ⟨C, hC, hheat⟩ := dh_second_holder_all hn hΩ H hθ0 hθ1
+  obtain ⟨B, hB, hFb⟩ := dh_holder_uniform hFθ
+  refine ⟨C, B, hC.le, hB, ?_⟩
+  intro r hr s hs
+  have hb : c2Norm Ω (ambient Ω (H.op r (F s))) + ‖H.dt r (F s)‖ ≤
+      C * (1 + r ^ (-(1 - θ / 2))) * B :=
+    (hheat r hr (F s) (hFθ.1 s hs)).trans
+      (mul_le_mul_of_nonneg_left (hFb s hs)
+        (mul_nonneg hC.le (add_nonneg zero_le_one (Real.rpow_nonneg hr.le _))))
+  have hnon : 0 ≤ c2Norm Ω (ambient Ω (H.op r (F s))) := dh_window_c2_nonneg _
+  exact ⟨(dh_secondHeat_norm hΩ H hr (F s)).trans
+      ((le_add_of_nonneg_right (norm_nonneg _)).trans hb),
+    (le_add_of_nonneg_left hnon).trans hb⟩
+
+/-- The time derivative kernel is integrable on the original moving interval. -/
+private lemma dh_window_dt_integrable (H : NeumannHeat Ω φ)
+    {a b p C B t : ℝ} (hat : a < t) (htb : t ≤ b) (hp1 : p < 1)
+    (F : ℝ → KFun Ω) (hFc : ContinuousOn F (Icc a b))
+    (hpoint : ∀ r : ℝ, 0 < r → ∀ s ∈ Icc a b,
+      ‖H.dt r (F s)‖ ≤ C * (1 + r ^ (-p)) * B) :
+    IntegrableOn (fun s => H.dt (t - s) (F s)) (Ioo a t) := by
+  have hpow : IntervalIntegrable (fun s : ℝ => (t - s) ^ (-p)) volume a t := by
+    have h : IntervalIntegrable (fun u : ℝ => u ^ (-p)) volume (t - t) (t - a) :=
+      ShenWork.PDE.rpow_neg_intervalIntegrable hp1
+    simpa only [sub_sub_cancel] using (h.comp_sub_left t).symm
+  have hc : IntervalIntegrable (fun _ : ℝ => (1 : ℝ)) volume a t :=
+    intervalIntegrable_const
+  have hMi : IntegrableOn (fun s : ℝ => C * (1 + (t - s) ^ (-p)) * B)
+      (Ioo a t) volume :=
+    (intervalIntegrable_iff_integrableOn_Ioo_of_le hat.le).mp
+      (((hc.add hpow).const_mul C).mul_const B)
+  have hDc : ContinuousOn (fun s => (H.dt (t - s) (F s) : KFun Ω)) (Ioo a t) :=
+    (H.spec.dt_continuous.comp' (continuous_const.sub continuous_id).continuousOn
+      (fun _ hs => sub_pos.mpr hs.2)).clm_apply
+        (hFc.mono (fun _ hs => ⟨hs.1.le, hs.2.le.trans htb⟩))
+  exact hMi.mono' (hDc.aestronglyMeasurable measurableSet_Ioo)
+    (ae_restrict_of_forall_mem measurableSet_Ioo fun s hs =>
+      hpoint (t - s) (sub_pos.mpr hs.2) s ⟨hs.1.le, hs.2.le.trans htb⟩)
+
+/-- The spatial heat-jet kernel after affine rescaling, with its target
+type fixed before introducing the Bochner integral. -/
+private def dh_window_secondIntegrand
+    (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    (a : ℝ) (F : ℝ → KFun Ω) (t u : ℝ) : dh_SecondPair Ω :=
+  dh_window_scaled (Y := dh_SecondPair Ω) a
+    (fun r s => dh_secondHeat hΩ H r (F s)) t u
+
+/-- The integrated spatial heat-jet trace on the unit interval. -/
+private def dh_window_secondIntegral
+    (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    (a : ℝ) (F : ℝ → KFun Ω) (t : ℝ) : dh_SecondPair Ω :=
+  ∫ u in Ioo (0 : ℝ) 1, dh_window_secondIntegrand hΩ H a F t u
+
+/-- The spatial heat-jet integral has an integrable integrand and depends
+continuously on outer time. -/
+private lemma dh_window_second_data
+    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {a a' b p C B : ℝ} (haa' : a < a') (hp0 : 0 ≤ p) (hp1 : p < 1)
+    (hC : 0 ≤ C) (hB : 0 ≤ B) (F : ℝ → KFun Ω)
+    (hFc : ContinuousOn F (Icc a b))
+    (hpoint : ∀ r : ℝ, 0 < r → ∀ s ∈ Icc a b,
+      ‖dh_secondHeat hΩ H r (F s)‖ ≤ C * (1 + r ^ (-p)) * B) :
+    (∀ t ∈ Icc a' b,
+      IntegrableOn (dh_window_secondIntegrand hΩ H a F t) (Ioo 0 1)) ∧
+      ContinuousOn (dh_window_secondIntegral hΩ H a F) (Icc a' b) := by
+  let K : ℝ → ℝ → dh_SecondPair Ω := fun r s => dh_secondHeat hΩ H r (F s)
+  have hKc : ContinuousOn (fun z : ℝ × ℝ => K z.1 z.2)
+      (Ioi (0 : ℝ) ×ˢ Icc a b) :=
+    dh_secondHeat_cont hn hΩ H continuous_fst.continuousOn
+      (hFc.comp' continuous_snd.continuousOn (fun _ hz => hz.2))
+      (fun _ hz => hz.1)
+  change (∀ t ∈ Icc a' b,
+    IntegrableOn (dh_window_scaled a K t) (Ioo 0 1)) ∧
+      ContinuousOn
+        (fun t => (∫ u in Ioo (0 : ℝ) 1, dh_window_scaled a K t u : dh_SecondPair Ω))
+        (Icc a' b)
+  exact dh_window_integral_data (Y := dh_SecondPair Ω)
+    haa' hp0 hp1 hC hB K hKc hpoint
+
+/-- The integral of the compatible spatial jet remains in the closed
+convex Neumann graph. -/
+private lemma dh_window_second_mem
+    (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {a t : ℝ} (hat : a < t) (F : ℝ → KFun Ω)
+    (hi : IntegrableOn (dh_window_secondIntegrand hΩ H a F t) (Ioo 0 1)) :
+    dh_window_secondIntegral hΩ H a F t ∈ dh_secondGraph Ω φ := by
+  let S : Set ℝ := Ioo 0 1
+  let G : ℝ → dh_SecondPair Ω := dh_window_secondIntegrand hΩ H a F t
+  letI : IsProbabilityMeasure (volume.restrict S) := ⟨by
+    rw [Measure.restrict_apply_univ]
+    simp [S, Real.volume_Ioo]⟩
+  have hae : ∀ᵐ u ∂(volume.restrict S), G u ∈ dh_secondGraph Ω φ := by
+    refine ae_restrict_of_forall_mem measurableSet_Ioo ?_
+    intro u hu
+    have hr : 0 < dh_window_lag a t u :=
+      (dh_window_source_lag hat (le_refl t) hu).2
+    change (t - a) • dh_secondHeat hΩ H (dh_window_lag a t u)
+      (F (dh_window_source a t u)) ∈ dh_secondGraph Ω φ
+    exact dh_secondGraph_smul hΩ (t - a) (dh_secondHeat_mem hΩ H hr _)
+  change ((∫ u in S, G u) : dh_SecondPair Ω) ∈ dh_secondGraph Ω φ
+  exact (dh_secondGraph_convex hΩ).integral_mem (dh_secondGraph_closed hΩ) hae hi
+
+/-- Projecting the integrated compatible jet onto its value gives the
+original Duhamel integral. -/
+private lemma dh_window_second_value
+    (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {a t : ℝ} (hat : a < t) (F : ℝ → KFun Ω)
+    (hi : IntegrableOn (dh_window_secondIntegrand hΩ H a F t) (Ioo 0 1)) :
+    (dh_window_secondIntegral hΩ H a F t).1.1 = duhamelFrom H a F t := by
+  let S : Set ℝ := Ioo 0 1
+  let G : ℝ → dh_SecondPair Ω := dh_window_secondIntegrand hΩ H a F t
+  let L : dh_SecondPair Ω →L[ℝ] KFun Ω :=
+    (ContinuousLinearMap.fst ℝ (KFun Ω)
+      (BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ))).comp
+        (ContinuousLinearMap.fst ℝ (dh_FirstPair Ω) (dh_SecondTrace Ω))
+  change L ((∫ u in S, G u) : dh_SecondPair Ω) = _
+  have hGi : IntegrableOn G S := hi
+  calc
+    _ = ∫ u in S, L (G u) := (L.integral_comp_comm hGi).symm
+    _ = ∫ u in S, (t - a) •
+        H.op (dh_window_lag a t u) (F (dh_window_source a t u)) := by
+      apply setIntegral_congr_fun measurableSet_Ioo
+      intro u hu
+      have hr : 0 < dh_window_lag a t u :=
+        (dh_window_source_lag hat (le_refl t) hu).2
+      change (t - a) • (dh_secondHeat hΩ H (dh_window_lag a t u)
+        (F (dh_window_source a t u))).1.1 = _
+      rw [dh_secondHeat_fst hΩ H hr]
+    _ = _ := dh_window_scaled_integral_eq (Y := KFun Ω)
+      (fun r s => H.op r (F s)) hat
+
+/-- A continuous path in the compatible second-jet graph gives a
+classical Neumann path in the concrete second-order norm. -/
+private lemma dh_window_graph_regular (hΩ : IsSmoothBoundedDomain Ω φ)
+    {I : Set ℝ} (P : ℝ → dh_SecondPair Ω) (U : ℝ → KFun Ω)
+    (hPc : ContinuousOn P I)
+    (hPmem : ∀ t ∈ I, P t ∈ dh_secondGraph Ω φ)
+    (hPval : ∀ t ∈ I, (P t).1.1 = U t) :
+    C2TimeContinuous Ω I U ∧ ∀ t ∈ I, NeumannBC Ω φ (ambient Ω (U t)) := by
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · intro t ht
+    rw [← hPval t ht]
+    exact (hPmem t ht).2.1
+  · intro t ht
+    have hl : Tendsto (fun s => ‖P s - P t‖) (𝓝[I] t) (𝓝 0) :=
+      tendsto_iff_norm_sub_tendsto_zero.mp (hPc t ht)
+    have hlim : Tendsto (fun s => 3 * ‖P s - P t‖) (𝓝[I] t) (𝓝 0) := by
+      simpa only [mul_zero] using tendsto_const_nhds.mul hl
+    apply squeeze_zero' (Eventually.of_forall fun s => dh_window_c2_nonneg
+      (ambient Ω (U s - U t))) ?_ hlim
+    filter_upwards [self_mem_nhdsWithin] with s hs
+    have hb := (dh_secondGraph_dist hΩ (hPmem s hs) (hPmem t ht)).1
+    rw [hPval s hs, hPval t ht, dist_eq_norm] at hb
+    exact hb
+  · intro t ht
+    rw [← hPval t ht]
+    exact (hPmem t ht).1.2.1
+
+/-- Adding the homogeneous heat lift to the integrated forcing gives the
+classical Neumann evolution on the window. -/
+private lemma dh_window_spatial_regular
+    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
+    {a a' b p C B : ℝ} (haa' : a < a') (hp0 : 0 ≤ p) (hp1 : p < 1)
+    (hC : 0 ≤ C) (hB : 0 ≤ B) (h : KFun Ω) (F : ℝ → KFun Ω)
+    (hFc : ContinuousOn F (Icc a b))
+    (hpoint : ∀ r : ℝ, 0 < r → ∀ s ∈ Icc a b,
+      ‖dh_secondHeat hΩ H r (F s)‖ ≤ C * (1 + r ^ (-p)) * B) :
+    C2TimeContinuous Ω (Icc a' b) (evolutionFrom H a h F) ∧
+      ∀ t ∈ Icc a' b, NeumannBC Ω φ (ambient Ω (evolutionFrom H a h F t)) := by
+  let Q : ℝ → dh_SecondPair Ω := dh_window_secondIntegral hΩ H a F
+  let P : ℝ → dh_SecondPair Ω := fun t => dh_secondHeat hΩ H (t - a) h + Q t
+  let I : Set ℝ := Icc a' b
+  obtain ⟨hGi, hQc⟩ := dh_window_second_data hn hΩ H haa' hp0 hp1 hC hB F hFc hpoint
+  have htpos (t : ℝ) (ht : t ∈ I) : 0 < t - a := sub_pos.mpr (haa'.trans_le ht.1)
+  have hPc : ContinuousOn P I :=
+    (dh_secondHeat_cont hn hΩ H (continuous_id.sub continuous_const).continuousOn
+      continuousOn_const htpos).add hQc
+  have hPmem (t : ℝ) (ht : t ∈ I) : P t ∈ dh_secondGraph Ω φ :=
+    dh_secondGraph_add hΩ (dh_secondHeat_mem hΩ H (htpos t ht) h)
+      (dh_window_second_mem hΩ H (haa'.trans_le ht.1) F (hGi t ht))
+  have hPval (t : ℝ) (ht : t ∈ I) : (P t).1.1 = evolutionFrom H a h F t := by
+    have hQval : (Q t).1.1 = duhamelFrom H a F t :=
+      dh_window_second_value hΩ H (haa'.trans_le ht.1) F (hGi t ht)
+    change (dh_secondHeat hΩ H (t - a) h).1.1 + (Q t).1.1 = _
+    rw [dh_secondHeat_fst hΩ H (htpos t ht), hQval]
+    rfl
+  exact dh_window_graph_regular hΩ P (evolutionFrom H a h F) hPc hPmem hPval
+
+/-- The time derivative integral is continuous by the same scalar majorant
+as the spatial jet integral, with the scalar-function Banach target. -/
+private lemma dh_window_derivative_continuous
+    (H : NeumannHeat Ω φ)
+    {a a' b p C B : ℝ} (haa' : a < a') (hp0 : 0 ≤ p) (hp1 : p < 1)
+    (hC : 0 ≤ C) (hB : 0 ≤ B) (h : KFun Ω) (F : ℝ → KFun Ω)
+    (hFc : ContinuousOn F (Icc a b))
+    (hpoint : ∀ r : ℝ, 0 < r → ∀ s ∈ Icc a b,
+      ‖H.dt r (F s)‖ ≤ C * (1 + r ^ (-p)) * B) :
+    ContinuousOn (evolutionDerivative H a h F) (Icc a' b) := by
+  let K : ℝ → ℝ → KFun Ω := fun r s => H.dt r (F s)
+  let I : Set ℝ := Icc a' b
+  let R : ℝ → KFun Ω := fun t => ∫ u in Ioo (0 : ℝ) 1, dh_window_scaled a K t u
+  have hKc : ContinuousOn (fun z : ℝ × ℝ => K z.1 z.2)
+      (Ioi (0 : ℝ) ×ˢ Icc a b) :=
+    (H.spec.dt_continuous.comp' continuous_fst.continuousOn
+      (fun _ hz => hz.1)).clm_apply
+      (hFc.comp' continuous_snd.continuousOn (fun _ hz => hz.2))
+  obtain ⟨_, hRc⟩ := dh_window_integral_data (Y := KFun Ω)
+    haa' hp0 hp1 hC hB K hKc hpoint
+  have hRc' : ContinuousOn R I := hRc
+  have htpos (t : ℝ) (ht : t ∈ I) : 0 < t - a := sub_pos.mpr (haa'.trans_le ht.1)
+  have hRval (t : ℝ) (ht : t ∈ I) :
+      R t = ∫ s in Ioo a t, H.dt (t - s) (F s) :=
+    dh_window_scaled_integral_eq (Y := KFun Ω) K (haa'.trans_le ht.1)
+  have hc : ContinuousOn (fun t => H.dt (t - a) h) I :=
+    (H.spec.dt_continuous.comp' (continuous_id.sub continuous_const).continuousOn
+      htpos).clm_apply continuousOn_const
+  apply ((hc.add (hFc.mono (fun _ ht => ⟨haa'.le.trans ht.1, ht.2⟩))).add hRc').congr
+  intro t ht
+  change evolutionDerivative H a h F t = H.dt (t - a) h + F t + R t
+  rw [hRval t ht, evolutionDerivative]
+
 /-- On every closed positive-time window the spatial and time jet integrals
 are continuous, using the same integrable majorant on the rescaled interval. -/
 private lemma dh_classical_window
     (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ) (H : NeumannHeat Ω φ)
-    {a a' b θ : ℝ} (haa' : a < a') (ha'b : a' < b)
+    {a a' b θ : ℝ} (haa' : a < a') (_ha'b : a' < b)
     (hθ0 : 0 < θ) (hθ1 : θ < 1)
     (h : KFun Ω) (F : ℝ → KFun Ω)
     (hFc : ContinuousOn F (Icc a b))
@@ -2247,215 +2734,23 @@ private lemma dh_classical_window
       C2TimeContinuous Ω (Icc a' b) (evolutionFrom H a h F) ∧
       ContinuousOn (evolutionDerivative H a h F) (Icc a' b) ∧
       ∀ t ∈ Icc a' b, NeumannBC Ω φ (ambient Ω (evolutionFrom H a h F t)) := by
-  letI : SecondCountableTopologyEither ℝ (dh_SecondPair Ω) :=
-    ⟨Or.inl (inferInstance : SecondCountableTopology ℝ)⟩
-  letI : CompleteSpace (BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ)) :=
-    BoundedContinuousFunction.instCompleteSpace
-  letI : CompleteSpace (dh_SecondTrace Ω) := BoundedContinuousFunction.instCompleteSpace
-  letI : CompleteSpace (dh_SecondPair Ω) := inferInstance
-  obtain ⟨C, hC, hheat⟩ := dh_second_holder_all hn hΩ H hθ0 hθ1
-  obtain ⟨B, hB, hFb⟩ := dh_holder_uniform hFθ
+  obtain ⟨C, B, hC, hB, hpoint⟩ := dh_window_forcing_bounds hn hΩ H hθ0 hθ1 hFθ
   let p : ℝ := 1 - θ / 2
-  let d := a' - a
-  let T := b - a
-  let S := Ioo (0 : ℝ) 1
-  let I := Icc a' b
-  have hd : 0 < d := sub_pos.mpr haa'
-  have hT : 0 < T := sub_pos.mpr (haa'.trans ha'b)
   have hp0 : 0 ≤ p := by dsimp only [p]; linarith only [hθ1]
   have hp1 : p < 1 := by dsimp only [p]; linarith only [hθ0]
-  have hdt (t : ℝ) (ht : t ∈ I) : d ≤ t - a ∧ t - a ≤ T :=
-    ⟨sub_le_sub_right ht.1 _, sub_le_sub_right ht.2 _⟩
-  have htpos (t : ℝ) (ht : t ∈ I) : 0 < t - a := hd.trans_le (hdt t ht).1
-  have hpoint (r : ℝ) (hr : 0 < r) (s : ℝ) (hs : s ∈ Icc a b) :
-      ‖dh_secondHeat hΩ H r (F s)‖ ≤ C * (1 + r ^ (-p)) * B ∧
-      ‖H.dt r (F s)‖ ≤ C * (1 + r ^ (-p)) * B := by
-    have hb := (hheat r hr (F s) (hFθ.1 s hs)).trans
-      (mul_le_mul_of_nonneg_left (hFb s hs)
-        (mul_nonneg hC.le (add_nonneg zero_le_one (Real.rpow_nonneg hr.le _))))
-    have hnon : 0 ≤ c2Norm Ω (ambient Ω (H.op r (F s))) := by
-      unfold c2Norm c1Norm
-      exact add_nonneg (add_nonneg (dh_sup_nonneg _) (dh_sup_nonneg _)) (dh_sup_nonneg _)
-    exact ⟨(dh_secondHeat_norm hΩ H hr (F s)).trans
-      ((le_add_of_nonneg_right (norm_nonneg _)).trans hb),
-      (le_add_of_nonneg_left hnon).trans hb⟩
-  have hi (t : ℝ) (ht : t ∈ I) :
-      IntegrableOn (fun s => H.dt (t - s) (F s)) (Ioo a t) := by
-    have hat := sub_pos.mp (htpos t ht)
-    have hpow : IntervalIntegrable (fun s : ℝ => (t - s) ^ (-p)) volume a t := by
-      have h : IntervalIntegrable (fun u : ℝ => u ^ (-p)) volume (t - t) (t - a) :=
-        ShenWork.PDE.rpow_neg_intervalIntegrable hp1
-      simpa only [sub_sub_cancel] using (h.comp_sub_left t).symm
-    have hc : IntervalIntegrable (fun _ : ℝ => (1 : ℝ)) volume a t :=
-      intervalIntegrable_const
-    have hMi : IntegrableOn (fun s : ℝ => C * (1 + (t - s) ^ (-p)) * B)
-        (Ioo a t) volume :=
-      (intervalIntegrable_iff_integrableOn_Ioo_of_le hat.le).mp
-        (((hc.add hpow).const_mul C).mul_const B)
-    have hDc : ContinuousOn (fun s : ℝ => H.dt (t - s) (F s)) (Ioo a t) :=
-      (H.spec.dt_continuous.comp' (continuous_const.sub continuous_id).continuousOn
-        (fun _ hs => sub_pos.mpr hs.2)).clm_apply
-          (hFc.mono (fun _ hs => ⟨hs.1.le, hs.2.le.trans ht.2⟩))
-    exact hMi.mono' (hDc.aestronglyMeasurable measurableSet_Ioo)
-      (ae_restrict_of_forall_mem measurableSet_Ioo fun s hs =>
-        (hpoint (t - s) (sub_pos.mpr hs.2) s ⟨hs.1.le, hs.2.le.trans ht.2⟩).2)
-  let v (t u : ℝ) := a + (t - a) * u
-  let r (t u : ℝ) := t - v t u
-  have hsrc (t : ℝ) (ht : t ∈ I) (u : ℝ) (hu : u ∈ S) :
-      v t u ∈ Icc a b ∧ 0 < r t u := by
-    have ht0 := htpos t ht
-    have hlt : (t - a) * u < t - a := by
-      simpa only [mul_one] using mul_lt_mul_of_pos_left hu.2 ht0
-    dsimp only [v, r]
-    exact ⟨⟨by linarith only [mul_pos ht0 hu.1], by linarith only [hlt, ht.2]⟩,
-      by linarith only [hlt]⟩
-  let W (u : ℝ) := C * (1 + d ^ (-p) * (1 - u) ^ (-p))
-  let M (u : ℝ) := T * (W u * B)
-  have hW (u : ℝ) (hu : u ∈ S) : 0 ≤ W u :=
-    mul_nonneg hC.le (add_nonneg zero_le_one (mul_nonneg
-      (Real.rpow_nonneg hd.le _) (Real.rpow_nonneg (sub_nonneg.mpr hu.2.le) _)))
-  have hMi : IntegrableOn M S volume := by
-    have hpw : IntegrableOn (fun u : ℝ => (1 - u) ^ (-p)) S volume := by
-      have hβ := singularBeta_scaling (p := p) (q := 0) hp0 hp1
-        (by norm_num) (by norm_num) zero_lt_one
-      simpa only [neg_zero, Real.rpow_zero, mul_one] using hβ.1
-    have hc : IntegrableOn (fun _ : ℝ => (1 : ℝ)) S volume :=
-      (intervalIntegrable_iff_integrableOn_Ioo_of_le zero_le_one).mp intervalIntegrable_const
-    exact ((((hc.add (hpw.const_mul (d ^ (-p)))).const_mul C).mul_const B).const_mul T)
-  let G (t u : ℝ) := (t - a) • dh_secondHeat hΩ H (r t u) (F (v t u))
-  let D (t u : ℝ) := (t - a) • H.dt (r t u) (F (v t u))
-  have hcontrol (t : ℝ) (ht : t ∈ I) (u : ℝ) (hu : u ∈ S) :
-      ‖G t u‖ ≤ M u ∧ ‖D t u‖ ≤ M u := by
-    obtain ⟨hv, hr⟩ := hsrc t ht u hu
-    have hrd : d * (1 - u) ≤ r t u := by
-      have he : r t u = (t - a) * (1 - u) := by dsimp only [r, v]; ring
-      rw [he]
-      exact mul_le_mul_of_nonneg_right (hdt t ht).1 (sub_nonneg.mpr hu.2.le)
-    have hpow : (r t u) ^ (-p) ≤ d ^ (-p) * (1 - u) ^ (-p) := by
-      rw [← Real.mul_rpow hd.le (sub_nonneg.mpr hu.2.le)]
-      exact Real.rpow_le_rpow_of_nonpos (mul_pos hd (sub_pos.mpr hu.2))
-        hrd (neg_nonpos.mpr hp0)
-    have hbound : C * (1 + (r t u) ^ (-p)) * B ≤ W u * B :=
-      mul_le_mul_of_nonneg_right
-        (mul_le_mul_of_nonneg_left (add_le_add (le_refl (1 : ℝ)) hpow) hC.le) hB
-    have hscale : (t - a) * (W u * B) ≤ M u :=
-      mul_le_mul_of_nonneg_right (hdt t ht).2 (mul_nonneg (hW u hu) hB)
-    obtain ⟨hg, hD⟩ := hpoint (r t u) hr (v t u) hv
-    dsimp only [G, D]
-    simp only [norm_smul, Real.norm_of_nonneg (htpos t ht).le]
-    exact ⟨(mul_le_mul_of_nonneg_left (hg.trans hbound) (htpos t ht).le).trans hscale,
-      (mul_le_mul_of_nonneg_left (hD.trans hbound) (htpos t ht).le).trans hscale⟩
-  have hGc (t : ℝ) (ht : t ∈ I) : ContinuousOn (G t) S := by
-    apply continuousOn_const.smul
-    apply dh_secondHeat_cont hn hΩ H
-    · dsimp only [r, v]
-      fun_prop
-    · exact hFc.comp' (by dsimp only [v]; fun_prop)
-        (fun u hu => (hsrc t ht u hu).1)
-    · exact fun u hu => (hsrc t ht u hu).2
-  have hGtc (u : ℝ) (hu : u ∈ S) : ContinuousOn (fun t => G t u) I := by
-    apply (continuous_id.sub continuous_const).continuousOn.smul
-    apply dh_secondHeat_cont hn hΩ H
-    · dsimp only [r, v]
-      fun_prop
-    · exact hFc.comp' (by dsimp only [v]; fun_prop)
-        (fun t ht => (hsrc t ht u hu).1)
-    · exact fun t ht => (hsrc t ht u hu).2
-  have hDc (t : ℝ) (ht : t ∈ I) : ContinuousOn (D t) S := by
-    apply continuousOn_const.smul
-    exact (H.spec.dt_continuous.comp' (by dsimp only [r, v]; fun_prop)
-      (fun u hu => (hsrc t ht u hu).2)).clm_apply
-        (hFc.comp' (by dsimp only [v]; fun_prop) (fun u hu => (hsrc t ht u hu).1))
-  have hDtc (u : ℝ) (hu : u ∈ S) : ContinuousOn (fun t => D t u) I := by
-    apply (continuous_id.sub continuous_const).continuousOn.smul
-    exact (H.spec.dt_continuous.comp' (by dsimp only [r, v]; fun_prop)
-      (fun t ht => (hsrc t ht u hu).2)).clm_apply
-        (hFc.comp' (by dsimp only [v]; fun_prop) (fun t ht => (hsrc t ht u hu).1))
-  let Q (t : ℝ) : dh_SecondPair Ω := ∫ u in S, G t u
-  let R (t : ℝ) : KFun Ω := ∫ u in S, D t u
-  have hGi (t : ℝ) (ht : t ∈ I) : IntegrableOn (G t) S volume :=
-    hMi.mono' ((hGc t ht).aestronglyMeasurable measurableSet_Ioo)
-      (ae_restrict_of_forall_mem measurableSet_Ioo fun u hu => (hcontrol t ht u hu).1)
-  have hQc : ContinuousOn Q I :=
-    continuousOn_of_dominated
-      (fun t ht => (hGc t ht).aestronglyMeasurable measurableSet_Ioo)
-      (fun t ht => ae_restrict_of_forall_mem measurableSet_Ioo
-        (fun u hu => (hcontrol t ht u hu).1))
-      hMi (ae_restrict_of_forall_mem measurableSet_Ioo hGtc)
-  have hRc : ContinuousOn R I :=
-    continuousOn_of_dominated
-      (fun t ht => (hDc t ht).aestronglyMeasurable measurableSet_Ioo)
-      (fun t ht => ae_restrict_of_forall_mem measurableSet_Ioo
-        (fun u hu => (hcontrol t ht u hu).2))
-      hMi (ae_restrict_of_forall_mem measurableSet_Ioo hDtc)
-  have hQmem (t : ℝ) (ht : t ∈ I) : Q t ∈ dh_secondGraph Ω φ := by
-    letI : IsProbabilityMeasure (volume.restrict S) := ⟨by
-      rw [Measure.restrict_apply_univ]
-      simp [S, Real.volume_Ioo]⟩
-    have hae : ∀ᵐ u ∂(volume.restrict S), G t u ∈ dh_secondGraph Ω φ := by
-      refine ae_restrict_of_forall_mem measurableSet_Ioo ?_
-      intro u hu
-      exact dh_secondGraph_smul hΩ (t - a)
-        (dh_secondHeat_mem hΩ H (hsrc t ht u hu).2 (F (v t u)))
-    exact (dh_secondGraph_convex hΩ).integral_mem (dh_secondGraph_closed hΩ) hae (hGi t ht)
-  let L : dh_SecondPair Ω →L[ℝ] KFun Ω :=
-    (ContinuousLinearMap.fst ℝ (KFun Ω)
-      (BoundedContinuousFunction (↥(closure Ω)) (E n →L[ℝ] ℝ))).comp
-        (ContinuousLinearMap.fst ℝ (dh_FirstPair Ω) (dh_SecondTrace Ω))
-  have hQval (t : ℝ) (ht : t ∈ I) : (Q t).1.1 = duhamelFrom H a F t := by
-    change L (∫ u in S, G t u) = _
-    calc
-      _ = ∫ u in S, L (G t u) := (L.integral_comp_comm (hGi t ht)).symm
-      _ = ∫ u in S, (t - a) • H.op (r t u) (F (v t u)) := by
-        apply setIntegral_congr_fun measurableSet_Ioo
-        intro u hu
-        change (t - a) • (dh_secondHeat hΩ H (r t u) (F (v t u))).1.1 = _
-        rw [dh_secondHeat_fst hΩ H (hsrc t ht u hu).2]
-      _ = (t - a) • (∫ u in S, H.op (r t u) (F (v t u))) := integral_smul _ _
-      _ = _ := (dh_affine_rescale (fun s => H.op (t - s) (F s))
-        (sub_pos.mp (htpos t ht))).symm
-  have hRval (t : ℝ) (ht : t ∈ I) :
-      R t = ∫ s in Ioo a t, H.dt (t - s) (F s) := by
-    dsimp only [R, D]
-    rw [integral_smul]
-    exact (dh_affine_rescale (fun s => H.dt (t - s) (F s))
-      (sub_pos.mp (htpos t ht))).symm
-  let P (t : ℝ) := dh_secondHeat hΩ H (t - a) h + Q t
-  have hPc : ContinuousOn P I :=
-    (dh_secondHeat_cont hn hΩ H (continuous_id.sub continuous_const).continuousOn
-      continuousOn_const htpos).add hQc
-  have hPmem (t : ℝ) (ht : t ∈ I) : P t ∈ dh_secondGraph Ω φ :=
-    dh_secondGraph_add hΩ (dh_secondHeat_mem hΩ H (htpos t ht) h) (hQmem t ht)
-  have hPval (t : ℝ) (ht : t ∈ I) : (P t).1.1 = evolutionFrom H a h F t := by
-    change (dh_secondHeat hΩ H (t - a) h).1.1 + (Q t).1.1 = _
-    rw [dh_secondHeat_fst hΩ H (htpos t ht), hQval t ht]
-    rfl
-  refine ⟨hi, ⟨?_, ?_⟩, ?_, ?_⟩
-  · intro t ht
-    rw [← hPval t ht]
-    exact (hPmem t ht).2.1
-  · intro t ht
-    have hl := tendsto_iff_norm_sub_tendsto_zero.mp (hPc t ht)
-    have hlim : Tendsto (fun s => 3 * ‖P s - P t‖) (𝓝[I] t) (𝓝 0) := by
-      simpa only [mul_zero] using tendsto_const_nhds.mul hl
-    apply squeeze_zero' (Eventually.of_forall fun s =>
-      add_nonneg (add_nonneg (dh_sup_nonneg _) (dh_sup_nonneg _)) (dh_sup_nonneg _)) ?_ hlim
-    filter_upwards [self_mem_nhdsWithin] with s hs
-    have hb := (dh_secondGraph_dist hΩ (hPmem s hs) (hPmem t ht)).1
-    rw [hPval s hs, hPval t ht, dist_eq_norm] at hb
-    exact hb
-  · have hc : ContinuousOn (fun t => H.dt (t - a) h) I :=
-      (H.spec.dt_continuous.comp' (continuous_id.sub continuous_const).continuousOn
-        htpos).clm_apply continuousOn_const
-    apply ((hc.add (hFc.mono (fun _ ht => ⟨haa'.le.trans ht.1, ht.2⟩))).add hRc).congr
-    intro t ht
-    change evolutionDerivative H a h F t = H.dt (t - a) h + F t + R t
-    rw [hRval t ht, evolutionDerivative]
-  · intro t ht
-    rw [← hPval t ht]
-    exact (hPmem t ht).1.2.1
+  have hsp (r : ℝ) (hr : 0 < r) (s : ℝ) (hs : s ∈ Icc a b) :
+      ‖dh_secondHeat hΩ H r (F s)‖ ≤ C * (1 + r ^ (-p)) * B :=
+    (hpoint r hr s hs).1
+  have hdt (r : ℝ) (hr : 0 < r) (s : ℝ) (hs : s ∈ Icc a b) :
+      ‖H.dt r (F s)‖ ≤ C * (1 + r ^ (-p)) * B :=
+    (hpoint r hr s hs).2
+  obtain ⟨hC2, hbc⟩ :=
+    dh_window_spatial_regular hn hΩ H haa' hp0 hp1 hC hB h F hFc hsp
+  exact ⟨fun t ht => dh_window_dt_integrable H (haa'.trans_le ht.1) ht.2 hp1 F hFc hdt,
+    hC2, dh_window_derivative_continuous H haa' hp0 hp1 hC hB h F hFc hdt, hbc⟩
 
-set_option maxHeartbeats 1500000 in
+end
+
 -- Passing from compact windows to the full time interval uses the second-jet estimates.
 /-- H06: spatial Hölder continuity makes the derivative integral genuinely
 Bochner integrable and gives continuous second spatial derivatives. -/
@@ -2502,7 +2797,7 @@ interpretation at the terminal endpoint. -/
 theorem evolution_hasDerivWithinAt
     (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
     (H : NeumannHeat Ω φ)
-    {a b θ : ℝ} (hab : a < b) (hθ0 : 0 < θ) (hθ1 : θ < 1)
+    {a b θ : ℝ} (_hab : a < b) (hθ0 : 0 < θ) (hθ1 : θ < 1)
     (h : KFun Ω) (F : ℝ → KFun Ω)
     (hFc : ContinuousOn F (Icc a b))
     (hFθ : HolderTimeContinuous Ω θ (Icc a b) F) :
@@ -2716,7 +3011,7 @@ This identity precedes, and does not require, classical lifting. -/
 theorem evolution_restart
     (H : NeumannHeat Ω φ)
     {F : ℝ → KFun Ω} {τ A B a t : ℝ}
-    (hτ : 0 < τ) (hA : 0 ≤ A) (hB : 0 ≤ B)
+    (_hτ : 0 < τ) (_hA : 0 ≤ A) (_hB : 0 ≤ B)
     (hFc : ContinuousOn F (Ioc 0 τ))
     (hF : ∀ s ∈ Ioc 0 τ, ‖F s‖ ≤ A * s ^ (-(1 / 2 : ℝ)) + B)
     (ha : 0 ≤ a) (hat : a < t) (htτ : t ≤ τ) (h : KFun Ω) :

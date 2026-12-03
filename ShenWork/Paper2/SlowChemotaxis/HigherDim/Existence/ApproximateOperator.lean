@@ -122,8 +122,8 @@ theorem chartApprox_integrable (hn : 0 < n)
 
 /-- P05: the approximate operator depends only on the values on the closed
 domain, regardless of exterior representatives. -/
-theorem approxOp_congr (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+theorem approxOp_congr (_hn : 0 < n)
+    (_hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
     (a : ∀ i : Fin A.count,
       ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
     {f g : Scalar n} (hfg : EqOn f g (closure Ω))
@@ -178,12 +178,12 @@ theorem approxOp_add (hn : 0 < n)
   rw [he, integral_add hfint hgint, mul_add]
 
 /-- P05: homogeneity of the approximate operator. -/
-theorem approxOp_smul (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+theorem approxOp_smul (_hn : 0 < n)
+    (_hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
     (a : ∀ i : Fin A.count,
       ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
-    {t : ℝ} (ht : 0 < t) {f : Scalar n}
-    (hf : ContinuousOn f (closure Ω)) (r : ℝ) :
+    {t : ℝ} (_ht : 0 < t) {f : Scalar n}
+    (_hf : ContinuousOn f (closure Ω)) (r : ℝ) :
     approxOp A a t (fun x => r * f x) =
       fun x => r * approxOp A a t f x := by
   classical
@@ -337,7 +337,6 @@ private lemma ao_partial_smooth {X V : Type} [NormedAddCommGroup X] [NormedSpace
       (ContinuousLinearMap.inl ℝ X (E n))
   exact L.contDiff.comp_contDiffOn hd
 
-set_option maxHeartbeats 1000000 in
 /-- Compact source and local compact parameter sets justify differentiation
 under the weighted integral, without differentiating the source weight. -/
 private lemma ao_compact_integral_deriv {X V : Type}
@@ -584,8 +583,8 @@ private lemma ao_cutoff_zero_near {χ : Scalar n} {x : E n}
 
 /-- P05: the cutoff construction is smooth in the ambient variables at positive
 times, including on both sides of the physical boundary. -/
-theorem approxOp_joint_contDiff (hn : 0 < n)
-    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+theorem approxOp_joint_contDiff (_hn : 0 < n)
+    (_hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
     (a : ∀ i : Fin A.count,
       ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
     {f : Scalar n} (hf : ContinuousOn f (closure Ω)) :
@@ -625,7 +624,6 @@ theorem approxOp_joint_contDiff (hn : 0 < n)
         (continuous_snd.tendsto q)
       filter_upwards [hnear] with p hp
       change χ p.2 = 0 at hp
-      change χ p.2 * J p = 0
       rw [hp, zero_mul]
     exact (contDiffAt_const.congr_of_eventuallyEq he).contDiffWithinAt
 
@@ -908,7 +906,7 @@ private lemma ao_initial_moment {d : ℝ} (m : ℕ)
       rw [mul_pow]
       have hs2 : s ^ 2 = t := Real.sq_sqrt ht.le
       rw [hs2]
-      field_simp [ht.ne'] <;> ring
+      field_simp [ht.ne']
     simp only [f, g, a, ao_initialEnvelope, hnrm]
     rw [hexp, mul_pow]
     ring
@@ -1861,8 +1859,199 @@ private lemma ao_weighted_sum_time_modulus {V : Type}
     exact mul_le_mul_of_nonneg_right hδcount hval
   exact (ao_sum_diff_le (fun i => hs i f hf x hx)).trans hb
 
-set_option maxHeartbeats 4000000 in
--- Third-order continuous-linear-map jets require extra elaboration work.
+
+/-- Differentiating a represented finite sum of weighted kernel integrals
+gives the sum of the integrals of the spatial partials. The target space is
+abstract so that the proof does not elaborate nested scalar derivatives. -/
+private lemma ao_weighted_sum_space_fderiv {V : Type}
+    [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V]
+    (A : NormalAtlas Ω φ k) {f : Scalar n}
+    (hf : ContinuousOn f (closure Ω))
+    (J : Fin A.count → (ℝ × E n) × E n → V)
+    (hJ : ∀ i, ContDiffOn ℝ ∞ (J i)
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    (g : E n → V) {u : ℝ} (hu : 0 < u)
+    (hg : ∀ y : E n, g y =
+      ∑ i : Fin A.count, ao_jetIntegral (ao_workSet A i)
+        (chartCoordinateInput (A.chart i) (A.cutoff i) f) (J i) u y)
+    (x : E n) :
+    (fderiv ℝ g x : E n →L[ℝ] V) =
+      ∑ i : Fin A.count, ao_jetIntegral (ao_workSet A i)
+        (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+        (ao_spacePartial (V := V) (J i)) u x := by
+  classical
+  rw [funext hg]
+  exact (HasFDerivAt.fun_sum fun i _ =>
+    ao_jetIntegral_space_deriv (V := V) (ao_workSet_compact A i)
+      (ao_workInput_cont A i hf) (hJ i) hu x).fderiv
+
+/-- A positive-time family represented by smooth weighted kernels has a
+spatial derivative with a time modulus uniform over continuous inputs.
+The differentiation and comparison are performed in an abstract target
+space, including when that space is itself a space of linear maps. -/
+private lemma ao_weighted_sum_space_time_modulus {V : Type}
+    [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V]
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (J : Fin A.count → (ℝ × E n) × E n → V)
+    (hJ : ∀ i, ContDiffOn ℝ ∞ (J i)
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ))
+    (G : ℝ → Scalar n → E n → V)
+    (hrep : ∀ u : ℝ, 0 < u →
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ y : E n,
+        G u f y = ∑ i : Fin A.count, ao_jetIntegral (ao_workSet A i)
+          (chartCoordinateInput (A.chart i) (A.cutoff i) f) (J i) u y)
+    {t ε : ℝ} (ht : 0 < t) (hε : 0 < ε) :
+    ∃ ρ : ℝ, 0 < ρ ∧
+      ∀ s : ℝ, 0 < s → |s - t| < ρ →
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ x ∈ closure Ω,
+        ‖(fderiv ℝ (G s f) x : E n →L[ℝ] V) -
+          (fderiv ℝ (G t f) x : E n →L[ℝ] V)‖ ≤
+          ε * supNorm Ω f := by
+  classical
+  let J' : Fin A.count → (ℝ × E n) × E n → (E n →L[ℝ] V) :=
+    fun i => ao_spacePartial (V := V) (J i)
+  have hJ' (i : Fin A.count) :
+      ContDiffOn ℝ ∞ (J' i)
+        ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) :=
+    ao_spacePartial_smooth (V := V) (hJ i)
+  obtain ⟨ρ, hρ, hb⟩ := Metric.mem_nhds_iff.mp
+    (ao_weighted_sum_time_modulus (V := E n →L[ℝ] V) hΩ A J' hJ' ht hε)
+  refine ⟨ρ, hρ, ?_⟩
+  intro s hs hst f hf x hx
+  have hsball : s ∈ Metric.ball t ρ := by
+    rw [Metric.mem_ball, Real.dist_eq]
+    exact hst
+  have he (u : ℝ) (hu : 0 < u) :
+      (fderiv ℝ (G u f) x : E n →L[ℝ] V) =
+        ∑ i : Fin A.count, ao_jetIntegral (ao_workSet A i)
+          (chartCoordinateInput (A.chart i) (A.cutoff i) f) (J' i) u x :=
+    ao_weighted_sum_space_fderiv (V := V) A hf J hJ (G u f) hu
+      (hrep u hu f hf) x
+  rw [he s hs, he t ht]
+  exact hb hsball f hf x hx
+
+/-- The spatial Hessian kernel, with the two nested linear-map target spaces
+specified explicitly. -/
+private def ao_patched_hessian_kernel (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    (ℝ × E n) × E n → (E n →L[ℝ] (E n →L[ℝ] ℝ)) :=
+  ao_spacePartial (V := E n →L[ℝ] ℝ)
+    (ao_spacePartial (V := ℝ) (ao_patched_kernel A a i))
+
+/-- The spatial Hessian kernel is smooth jointly at positive times. -/
+private lemma ao_patched_hessian_kernel_smooth (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ContDiffOn ℝ ∞ (ao_patched_hessian_kernel A a i)
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) := by
+  have h₁ : ContDiffOn ℝ ∞
+      (ao_spacePartial (V := ℝ) (ao_patched_kernel A a i))
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) :=
+    ao_spacePartial_smooth (V := ℝ) (ao_patched_kernel_smooth A a i)
+  unfold ao_patched_hessian_kernel
+  exact ao_spacePartial_smooth (V := E n →L[ℝ] ℝ) h₁
+
+/-- The scalar time-partial kernel of the patched approximate operator. -/
+private def ao_patched_time_kernel (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) : (ℝ × E n) × E n → ℝ :=
+  ao_timePartial (ao_patched_kernel A a i)
+
+/-- The scalar time-partial kernel is smooth jointly at positive times. -/
+private lemma ao_patched_time_kernel_smooth (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (i : Fin A.count) :
+    ContDiffOn ℝ ∞ (ao_patched_time_kernel A a i)
+      ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) := by
+  unfold ao_patched_time_kernel
+  exact ao_timePartial_smooth (ao_patched_kernel_smooth A a i)
+
+/-- The ordinary spatial Hessian slice, with the types of the scalar slice
+and its first derivative fixed before taking the second derivative. -/
+private def ao_approxOp_hessian_slice (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (u : ℝ) (f : Scalar n) :
+    E n → (E n →L[ℝ] (E n →L[ℝ] ℝ)) :=
+  fderiv ℝ
+    (fderiv ℝ (approxOp A a u f : E n → ℝ) :
+      E n → (E n →L[ℝ] ℝ))
+
+/-- The ordinary spatial Hessian slice has the weighted Hessian-kernel
+representation at every positive time. -/
+private lemma ao_approxOp_hessian_integral (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (u : ℝ) (hu : 0 < u) (f : Scalar n)
+    (hf : ContinuousOn f (closure Ω)) (x : E n) :
+    ao_approxOp_hessian_slice A a u f x =
+      ∑ i : Fin A.count,
+        ao_jetIntegral (V := E n →L[ℝ] (E n →L[ℝ] ℝ))
+          (ao_workSet A i)
+          (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+          (ao_patched_hessian_kernel A a i) u x := by
+  obtain ⟨_, _, h₂, _⟩ := ao_jet_representations A a hf
+  unfold ao_approxOp_hessian_slice ao_patched_hessian_kernel
+  exact h₂ u hu x
+
+/-- The ordinary time derivative has the weighted time-partial-kernel
+representation at every positive time. -/
+private lemma ao_timeApproxOp_integral (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    (u : ℝ) (hu : 0 < u) (f : Scalar n)
+    (hf : ContinuousOn f (closure Ω)) (x : E n) :
+    timeApproxOp A a u f x =
+      ∑ i : Fin A.count, ao_jetIntegral (V := ℝ) (ao_workSet A i)
+        (chartCoordinateInput (A.chart i) (A.cutoff i) f)
+        (ao_patched_time_kernel A a i) u x := by
+  obtain ⟨_, _, _, ht⟩ := ao_jet_representations A a hf
+  unfold ao_patched_time_kernel
+  exact ht u hu x
+
+/-- At positive time the spatial derivative of the ordinary Hessian has a
+time modulus uniform over continuous inputs. Its kernel is the third spatial
+partial of the patched kernel. -/
+private lemma ao_third_spatial_jet_time_modulus
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t ε : ℝ} (ht : 0 < t) (hε : 0 < ε) :
+    ∃ ρ : ℝ, 0 < ρ ∧
+      ∀ s : ℝ, 0 < s → |s - t| < ρ →
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ x ∈ closure Ω,
+        ‖(fderiv ℝ (ao_approxOp_hessian_slice A a s f) x :
+            E n →L[ℝ] (E n →L[ℝ] (E n →L[ℝ] ℝ))) -
+          (fderiv ℝ (ao_approxOp_hessian_slice A a t f) x :
+            E n →L[ℝ] (E n →L[ℝ] (E n →L[ℝ] ℝ)))‖ ≤
+          ε * supNorm Ω f := by
+  exact ao_weighted_sum_space_time_modulus
+    (V := E n →L[ℝ] (E n →L[ℝ] ℝ)) hΩ A
+    (ao_patched_hessian_kernel A a) (ao_patched_hessian_kernel_smooth A a)
+    (ao_approxOp_hessian_slice A a) (ao_approxOp_hessian_integral A a)
+    ht hε
+
+/-- At positive time the spatial derivative of the time derivative has a
+time modulus uniform over continuous inputs. -/
+private lemma ao_space_time_jet_time_modulus
+    (hΩ : IsSmoothBoundedDomain Ω φ) (A : NormalAtlas Ω φ k)
+    (a : ∀ i : Fin A.count,
+      ExtendedPrincipalCoefficients (A.chart i) (A.workRadius i))
+    {t ε : ℝ} (ht : 0 < t) (hε : 0 < ε) :
+    ∃ ρ : ℝ, 0 < ρ ∧
+      ∀ s : ℝ, 0 < s → |s - t| < ρ →
+      ∀ f : Scalar n, ContinuousOn f (closure Ω) → ∀ x ∈ closure Ω,
+        ‖fderiv ℝ (timeApproxOp A a s f) x -
+          fderiv ℝ (timeApproxOp A a t f) x‖ ≤ ε * supNorm Ω f := by
+  exact ao_weighted_sum_space_time_modulus (V := ℝ) hΩ A
+    (ao_patched_time_kernel A a) (ao_patched_time_kernel_smooth A a)
+    (timeApproxOp A a) (ao_timeApproxOp_integral A a) ht hε
+
 /-- At any positive time, the third spatial derivative and the spatial derivative
 of the time derivative have time moduli uniform over continuous inputs. -/
 theorem approxOp_high_jet_time_continuity
@@ -1878,51 +2067,13 @@ theorem approxOp_high_jet_time_continuity
           ε * supNorm Ω f ∧
         ‖fderiv ℝ (timeApproxOp A a s f) x -
           fderiv ℝ (timeApproxOp A a t f) x‖ ≤ ε * supNorm Ω f := by
-  classical
-  let F := ao_patched_kernel A a
-  let J₃ := fun i => ao_spacePartial (ao_spacePartial (ao_spacePartial (F i)))
-  let Jt := fun i => ao_spacePartial (ao_timePartial (F i))
-  have hF (i : Fin A.count) := ao_patched_kernel_smooth A a i
-  have h₃ (i : Fin A.count) :
-      ContDiffOn ℝ ∞ (J₃ i)
-        ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) :=
-    ao_spacePartial_smooth (ao_spacePartial_smooth (ao_spacePartial_smooth (hF i)))
-  have hT (i : Fin A.count) :
-      ContDiffOn ℝ ∞ (Jt i)
-        ((Ioi (0 : ℝ) ×ˢ (univ : Set (E n))) ×ˢ univ) :=
-    ao_spacePartial_smooth (ao_timePartial_smooth (hF i))
-  obtain ⟨ρ₃, hρ₃, hb₃⟩ := Metric.mem_nhds_iff.mp
-    (ao_weighted_sum_time_modulus hΩ A J₃ h₃ ht hε)
-  obtain ⟨ρt, hρt, hbt⟩ := Metric.mem_nhds_iff.mp
-    (ao_weighted_sum_time_modulus hΩ A Jt hT ht hε)
+  obtain ⟨ρ₃, hρ₃, hb₃⟩ := ao_third_spatial_jet_time_modulus hΩ A a ht hε
+  obtain ⟨ρt, hρt, hbt⟩ := ao_space_time_jet_time_modulus hΩ A a ht hε
   refine ⟨min ρ₃ ρt, lt_min hρ₃ hρt, ?_⟩
   intro s hs hst f hf x hx
-  have hs₃ : s ∈ Metric.ball t ρ₃ := by
-    rw [Metric.mem_ball, Real.dist_eq]
-    exact hst.trans_le (min_le_left _ _)
-  have hst' : s ∈ Metric.ball t ρt := by
-    rw [Metric.mem_ball, Real.dist_eq]
-    exact hst.trans_le (min_le_right _ _)
-  obtain ⟨_, _, h2, htime⟩ := ao_jet_representations A a hf
-  let K := ao_workSet A
-  let w := fun i => chartCoordinateInput (A.chart i) (A.cutoff i) f
-  have he₃ (u : ℝ) (hu : 0 < u) (y : E n) :
-      fderiv ℝ (fderiv ℝ (fderiv ℝ (approxOp A a u f))) y =
-        ∑ i, ao_jetIntegral (K i) (w i) (J₃ i) u y := by
-    rw [funext (h2 u hu)]
-    exact (HasFDerivAt.fun_sum fun i _ =>
-      ao_jetIntegral_space_deriv (ao_workSet_compact A i)
-        (ao_workInput_cont A i hf)
-        (ao_spacePartial_smooth (ao_spacePartial_smooth (hF i))) hu y).fderiv
-  have het (u : ℝ) (hu : 0 < u) (y : E n) :
-      fderiv ℝ (timeApproxOp A a u f) y =
-        ∑ i, ao_jetIntegral (K i) (w i) (Jt i) u y := by
-    rw [funext (htime u hu)]
-    exact (HasFDerivAt.fun_sum fun i _ =>
-      ao_jetIntegral_space_deriv (ao_workSet_compact A i)
-        (ao_workInput_cont A i hf) (ao_timePartial_smooth (hF i)) hu y).fderiv
-  rw [he₃ s hs x, he₃ t ht x, het s hs x, het t ht x]
-  exact ⟨hb₃ hs₃ f hf x hx, hbt hst' f hf x hx⟩
+  constructor
+  · exact hb₃ s hs (hst.trans_le (min_le_left ρ₃ ρt)) f hf x hx
+  · exact hbt s hs (hst.trans_le (min_le_right ρ₃ ρt)) f hf x hx
 
 
 /-- The joint time partial is the ordinary time derivative with fixed source
@@ -2017,7 +2168,7 @@ private lemma ao_time_model_majorants (hn : 0 < n) (k : Fin n) (b : Bool)
     have hp : t ^ (-(n : ℝ) / 2 - 1) =
         t ^ (-(1 : ℝ)) * t ^ (-(n : ℝ) / 2) := by
       rw [← Real.rpow_add ht]
-      congr 1 <;> ring
+      (congr 1; ring)
     exact hb.trans_eq (by rw [hp]; unfold ao_initialEnvelope; ring)
   have hg1 (z : E n) : ‖fderiv ℝ g z‖ ≤
       C * t ^ (-(3 : ℝ) / 2) * ao_initialEnvelope d t z := by
@@ -2031,7 +2182,7 @@ private lemma ao_time_model_majorants (hn : 0 < n) (k : Fin n) (b : Bool)
     have hp : t ^ (-(n : ℝ) / 2 - 1 / 2 - 1) =
         t ^ (-(3 : ℝ) / 2) * t ^ (-(n : ℝ) / 2) := by
       rw [← Real.rpow_add ht]
-      congr 1 <;> ring
+      (congr 1; ring)
     exact hb.trans_eq (by rw [hp]; unfold ao_initialEnvelope; ring)
   have hshift (v : E n) :
       HasFDerivAt (fun z : E n => g (z - v)) (fderiv ℝ g (ξ - v)) ξ := by
@@ -2101,7 +2252,6 @@ private lemma ao_patched_time_formula (A : NormalAtlas Ω φ k)
   have hd := h'.differentiableAt.hasDerivAt.const_mul (A.cutoff i x)
   exact h.deriv.symm.trans hd.deriv
 
-set_option maxHeartbeats 2000000 in
 /-- Uniform time-jet envelopes after multiplying by the output cutoff and
 pulling back by the chart. The spatial derivative vanishes off the support. -/
 private lemma ao_patched_time_majorants (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
@@ -2402,7 +2552,7 @@ private lemma ao_spatial_model_majorants (hn : 0 < n) (k : Fin n) (b : Bool)
         T * t ^ (-(n : ℝ) / 2) := by
       dsimp only [T]
       rw [← Real.rpow_add ht]
-      congr 1 <;> ring
+      (congr 1; ring)
     exact hbound.trans_eq (by rw [he]; unfold ao_initialEnvelope; ring)
   have hshift (v : E n) : ContDiff ℝ ∞ (fun z => g (z - v)) :=
     hg.comp (contDiff_id.sub contDiff_const)
@@ -3028,7 +3178,7 @@ private lemma ao_initial_rpow_moment {d : ℝ} (m : ℝ)
       rw [mul_pow]
       have hs2 : s ^ 2 = t := Real.sq_sqrt ht.le
       rw [hs2]
-      field_simp [ht.ne'] <;> ring
+      field_simp [ht.ne']
     simp only [f, g, a, ao_initialEnvelope, hnrm]
     rw [hexp, Real.mul_rpow hs.le (norm_nonneg z)]
     ring
@@ -3077,7 +3227,6 @@ private lemma ao_initial_holder_moment {d η : ℝ} (hd : 0 < d)
     rw [hmul]
   exact ⟨h.1, by rw [h.2, he]; exact mul_comm _ _⟩
 
-set_option maxHeartbeats 2000000 in
 -- The scalar estimates involve several source-frozen kernel and integral rewrites.
 /-- Quantitative local initial convergence for Hölder inputs. The matrix
 difference contributes a first moment and the weight difference a fractional moment. -/
@@ -3179,7 +3328,6 @@ private lemma ao_initial_holder_chart_error (hn : 0 < n)
         (mul_le_mul_of_nonneg_left hsqrt hM₁) hQ) _
     _ = _ := by dsimp only [P, Q, K]; ring
 
-set_option maxHeartbeats 2000000 in
 -- Summation of the local estimates requires the square partition identity.
 /-- Quantitative initial trace of the patched operator, with a constant
 independent of the Hölder input and of the positive time below one. -/
@@ -3289,7 +3437,6 @@ private lemma ao_residual_map_integral {V : Type}
       intro y _
       exact map_smul L (w y) (F ((t, x), y))
 
-set_option maxHeartbeats 4000000 in
 -- Nested kernel jets and continuous-linear-map integrals require elaboration work.
 /-- The coordinate residual follows by differentiating the compact weighted
 integral and applying the frozen heat equation at each source. -/
@@ -3594,7 +3741,7 @@ theorem chartApprox_residual_support_bounds (hn : 0 < n)
   have hscale : T₂ * Real.sqrt t = T := by
     dsimp only [T₂, T]
     rw [Real.sqrt_eq_rpow, ← Real.rpow_add ht.1]
-    congr 1 <;> ring
+    (congr 1; ring)
   have hres : ‖∫ y in D, R y * w y‖ ≤ R₀ * T * N := by
     calc
       _ ≤ ∫ y in D, A₀ * V y + B₀ * U y :=
@@ -4797,7 +4944,7 @@ private lemma ao_res_coordinate_gradient_bound (hn : 0 < n)
   have hscale : S * Real.sqrt t = T := by
     dsimp only [S, T]
     rw [Real.sqrt_eq_rpow, ← Real.rpow_add ht.1]
-    congr 1 <;> ring
+    (congr 1; ring)
   calc
     _ ≤ ∫ y in K, b₁ * V y + b₀ * U y :=
       norm_integral_le_of_norm_le hMi.integrableOn

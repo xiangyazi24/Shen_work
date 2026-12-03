@@ -202,11 +202,9 @@ theorem exists_interior_chart {Ω : Set (E n)} {φ : Scalar n}
         exact hz
       left_inv := by
         intro z _
-        change x + z - x = z
         abel
       right_inv := by
         intro y _
-        change x + (y - x) = y
         abel
       boundary_domain := by simp
       boundary_frontier := by simp
@@ -496,7 +494,7 @@ theorem chart_ellipticity {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
       intro j
       simpa using hr.le
     · change coordBasis n k ∈ Metric.sphere (0 : E n) 1
-      simp [Metric.mem_sphere, dist_eq_norm, coordBasis]
+      simp [coordBasis]
   have hA := (chart_coefficients_smooth c).1
   have hAc (i j : Fin n) : ContDiffOn ℝ ∞
       (fun p : E n × E n => chartA c p.1 i j) (K ×ˢ U) :=
@@ -843,7 +841,7 @@ theorem interior_chart_coefficients {Ω : Set (E n)} {φ : Scalar n}
     intro i j
     unfold chartA
     rw [hDto _ (c.maps_of hz)]
-    simp only [ContinuousLinearMap.id_apply, coordBasis, EuclideanSpace.single_apply]
+    simp only [ContinuousLinearMap.id_apply, coordBasis, PiLp.single_apply]
     rw [Finset.sum_eq_single i]
     · simp [Matrix.one_apply, eq_comm]
     · intro l _ hli
@@ -857,7 +855,7 @@ theorem interior_chart_coefficients {Ω : Set (E n)} {φ : Scalar n}
         (coordBasis n j)) i) = (1 : Matrix (Fin n) (Fin n) ℝ) := by
       apply Matrix.ext
       intro i j
-      simp [coordBasis, EuclideanSpace.single_apply, Matrix.one_apply]
+      simp [coordBasis, Matrix.one_apply]
     rw [he, Matrix.det_one, abs_one]
 
 /-- The ordinary Laplacian transforms to the stated second-order operator. -/
@@ -961,7 +959,7 @@ theorem chart_laplacian_formula {Ω : Set (E n)} {φ : Scalar n}
 
 /-- On the boundary, the outward normal derivative is minus the normal coordinate derivative. -/
 theorem chart_normal_derivative_formula {Ω : Set (E n)} {φ : Scalar n}
-    (hΩ : IsSmoothBoundedDomain Ω φ) {k : Fin n}
+    (_hΩ : IsSmoothBoundedDomain Ω φ) {k : Fin n}
     (c : NormalChart Ω φ k) (hc : c.boundary = true)
     {f : Scalar n} (hf : ContDiffOn ℝ 1 f c.target)
     {z : E n} (hz : z ∈ coordBox n c.radius) (hzk : z k = 0) :
@@ -1123,7 +1121,7 @@ private lemma na_level_coordinates {Ω : Set (E n)} {φ : Scalar n}
     intro u w huw
     have h0 : D (u - w) = 0 := by rw [map_sub, huw, sub_self]
     have hd0 : fderiv ℝ φ x (u - w) = 0 := by
-      rw [← hDk, h0] <;> rfl
+      (rw [← hDk, h0]; rfl)
     have hp0 := h0
     change P (u - w) + fderiv ℝ φ x (u - w) • e = 0 at hp0
     rw [hd0, zero_smul, add_zero] at hp0
@@ -1456,7 +1454,6 @@ theorem exists_boundary_normal_chart {Ω : Set (E n)} {φ : Scalar n}
           change G (normalProjection k (normalProjection k z)) -
             normalProjection k z k • N (normalProjection k z) = _
           rw [na_projection_idem, na_projection_apply, if_pos rfl, zero_smul, sub_zero]
-          <;> rfl
         change p z = p (normalProjection k z) -
           z k • outwardNormal φ (p (normalProjection k z))
         rw [hproj]
@@ -1898,7 +1895,7 @@ theorem normal_atlas_covers {Ω : Set (E n)} {φ : Scalar n} {k : Fin n}
   classical
   intro x hx
   by_contra h
-  push_neg at h
+  push Not at h
   have hz (i : Fin A.count) : A.cutoff i x = 0 := by
     by_contra hi
     have hm : x ∈ Function.support (A.cutoff i) := hi

@@ -209,7 +209,7 @@ private lemma cc_global_derivative_bounds {M : E n → KernelMatrix n} {K : Set 
 
 /-- P03: cut off the chart coefficients before the chart edge and interpolate
 with the identity matrix. Ellipticity is preserved by convexity. -/
-theorem extended_principal_nonempty (hn : 0 < n)
+theorem extended_principal_nonempty (_hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (c : NormalChart Ω φ k)
     {R : ℝ} (hR : 0 < R) (hRc : R < c.radius) :
     Nonempty (ExtendedPrincipalCoefficients c R) := by
@@ -400,7 +400,7 @@ private lemma cc_model_measurable (k : Fin n) (b : Bool) :
 /-- P04: the exact volume change of variables. The difference between the open
 and closed model half-space is a null hyperplane. -/
 theorem chart_integral_change_of_variables
-    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (_hn : 0 < n) (_hΩ : IsSmoothBoundedDomain Ω φ)
     (c : NormalChart Ω φ k) {f : Scalar n}
     (hf : IntegrableOn f (c.target ∩ Ω)) :
     IntegrableOn

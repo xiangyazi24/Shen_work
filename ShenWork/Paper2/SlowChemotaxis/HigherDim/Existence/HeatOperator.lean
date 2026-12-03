@@ -336,191 +336,396 @@ private lemma ho_mixed_continuous (D : ParametrixData Ω φ) :
   have hpow : -(1 / 2 : ℝ) + 3 / 2 = 1 := by norm_num
   rw [hpow, Real.rpow_one]
 
-set_option maxHeartbeats 2000000 in
--- The two nested integrals involve operator-valued functions on a causal triangle.
+/-- The open time triangle for the moving-endpoint convolution. -/
+private def ho_timeTriangle (t : ℝ) : Set (ℝ × ℝ) :=
+  {p | p.1 ∈ Ioo 0 t ∧ p.2 ∈ Ioo 0 p.1}
+
+/-- The time triangle is open in the product topology. -/
+private lemma ho_timeTriangle_isOpen (t : ℝ) : IsOpen (ho_timeTriangle t) := by
+  change IsOpen ({p : ℝ × ℝ | p.1 ∈ Ioo 0 t} ∩
+    ({p : ℝ × ℝ | 0 < p.2} ∩ {p : ℝ × ℝ | p.2 < p.1}))
+  exact (isOpen_Ioo.preimage continuous_fst).inter
+    ((isOpen_lt continuous_const continuous_snd).inter
+      (isOpen_lt continuous_snd continuous_fst))
+
+/-- Extension of an integrand by zero outside the open time triangle. -/
+private def ho_triangleIntegrand {V : Type*} [Zero V]
+    (t : ℝ) (F : ℝ × ℝ → V) : ℝ × ℝ → V :=
+  (ho_timeTriangle t).indicator F
+
+/-- A section at a time inside the outer interval is an initial-interval indicator. -/
+private lemma ho_triangle_row {V : Type*} [Zero V]
+    (F : ℝ × ℝ → V) {t v : ℝ} (hv : v ∈ Ioo 0 t) :
+    (fun s => ho_triangleIntegrand t F (v, s)) =
+      (Ioo 0 v).indicator (fun s => F (v, s)) := by
+  funext s
+  have he : (v, s) ∈ ho_timeTriangle t ↔ s ∈ Ioo 0 v :=
+    ⟨fun h => h.2, fun h => ⟨hv, h⟩⟩
+  change (ho_timeTriangle t).indicator F (v, s) = _
+  by_cases hs : s ∈ Ioo 0 v
+  · rw [indicator_of_mem (he.mpr hs), indicator_of_mem hs]
+  · rw [indicator_of_notMem (fun h => hs (he.mp h)), indicator_of_notMem hs]
+
+/-- A section at a time outside the outer interval vanishes. -/
+private lemma ho_triangle_row_zero {V : Type*} [Zero V]
+    (F : ℝ × ℝ → V) {t v : ℝ} (hv : v ∉ Ioo 0 t) :
+    (fun s => ho_triangleIntegrand t F (v, s)) = fun _ => 0 := by
+  funext s
+  exact indicator_of_notMem
+    (fun h : (v, s) ∈ ho_timeTriangle t => hv h.1) F
+
+/-- At a source time inside the interval, the other section is supported
+between the source time and the outer endpoint. -/
+private lemma ho_triangle_column {V : Type*} [Zero V]
+    (F : ℝ × ℝ → V) {t s : ℝ} (hs : s ∈ Ioo 0 t) :
+    (fun v => ho_triangleIntegrand t F (v, s)) =
+      (Ioo s t).indicator (fun v => F (v, s)) := by
+  funext v
+  have he : (v, s) ∈ ho_timeTriangle t ↔ v ∈ Ioo s t := by
+    constructor
+    · intro h
+      exact ⟨h.2.2, h.1.2⟩
+    · intro h
+      exact ⟨⟨hs.1.trans h.1, h.2⟩, ⟨hs.1, h.1⟩⟩
+  change (ho_timeTriangle t).indicator F (v, s) = _
+  by_cases hv : v ∈ Ioo s t
+  · rw [indicator_of_mem (he.mpr hv), indicator_of_mem hv]
+  · rw [indicator_of_notMem (fun h => hv (he.mp h)), indicator_of_notMem hv]
+
+/-- No source time outside the outer interval contributes to the triangle. -/
+private lemma ho_triangle_column_zero {V : Type*} [Zero V]
+    (F : ℝ × ℝ → V) {t s : ℝ} (hs : s ∉ Ioo 0 t) :
+    (fun v => ho_triangleIntegrand t F (v, s)) = fun _ => 0 := by
+  funext v
+  exact indicator_of_notMem
+    (fun h : (v, s) ∈ ho_timeTriangle t => hs ⟨h.2.1, h.2.2.trans h.1.2⟩) F
+
+/-- Taking the norm of a section commutes with its zero extension. -/
+private lemma ho_triangle_row_norm {V : Type*} [NormedAddCommGroup V]
+    (F : ℝ × ℝ → V) {t v : ℝ} (hv : v ∈ Ioo 0 t) :
+    (fun s => ‖ho_triangleIntegrand t F (v, s)‖) =
+      (Ioo 0 v).indicator (fun s => ‖F (v, s)‖) := by
+  funext s
+  have hh := congrFun (ho_triangle_row F hv) s
+  rw [hh]
+  by_cases hs : s ∈ Ioo 0 v
+  · rw [indicator_of_mem hs, indicator_of_mem hs]
+  · rw [indicator_of_notMem hs, indicator_of_notMem hs, norm_zero]
+
+/-- A continuous integrand on the open triangle has a strongly measurable
+zero extension, even when its target is not second countable. -/
+private lemma ho_triangle_aestronglyMeasurable {V : Type*} [NormedAddCommGroup V]
+    {t : ℝ} (F : ℝ × ℝ → V) (hF : ContinuousOn F (ho_timeTriangle t)) :
+    AEStronglyMeasurable (ho_triangleIntegrand t F)
+      ((volume : Measure ℝ).prod (volume : Measure ℝ)) := by
+  letI : SecondCountableTopologyEither (ℝ × ℝ) V :=
+    ⟨Or.inl (inferInstance : SecondCountableTopology (ℝ × ℝ))⟩
+  have hU : MeasurableSet (ho_timeTriangle t) := (ho_timeTriangle_isOpen t).measurableSet
+  change AEStronglyMeasurable ((ho_timeTriangle t).indicator F)
+    ((volume : Measure ℝ).prod (volume : Measure ℝ))
+  exact (aestronglyMeasurable_indicator_iff hU).2 (hF.aestronglyMeasurable hU)
+
+/-- Row integrability and an integrable bound on the row norm integrals
+give Bochner integrability on the entire time triangle. -/
+private lemma ho_triangle_integrable {V : Type*}
+    [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V]
+    {t : ℝ} (F : ℝ × ℝ → V) (g : ℝ → ℝ)
+    (hF : ContinuousOn F (ho_timeTriangle t))
+    (hg : IntegrableOn g (Ioo 0 t))
+    (hrows : ∀ v ∈ Ioo 0 t,
+      IntegrableOn (fun s => F (v, s)) (Ioo 0 v) ∧
+      (∫ s in Ioo 0 v, ‖F (v, s)‖) ≤ g v) :
+    Integrable (ho_triangleIntegrand t F)
+      ((volume : Measure ℝ).prod (volume : Measure ℝ)) := by
+  classical
+  let μ : Measure ℝ := volume
+  let J : ℝ × ℝ → V := ho_triangleIntegrand t F
+  have hJm : AEStronglyMeasurable J (μ.prod μ) :=
+    ho_triangle_aestronglyMeasurable F hF
+  have hdomi : Integrable ((Ioo 0 t).indicator g) μ :=
+    (integrable_indicator_iff measurableSet_Ioo).2 hg
+  change Integrable J (μ.prod μ)
+  apply (integrable_prod_iff hJm).2
+  refine ⟨Eventually.of_forall ?_, ?_⟩
+  · intro v
+    change Integrable (fun s => ho_triangleIntegrand t F (v, s)) μ
+    by_cases hv : v ∈ Ioo 0 t
+    · rw [ho_triangle_row F hv]
+      exact (integrable_indicator_iff measurableSet_Ioo).2 (hrows v hv).1
+    · rw [ho_triangle_row_zero F hv]
+      exact integrable_zero _ _ _
+  · apply hdomi.mono' hJm.norm.integral_prod_right'
+    apply Eventually.of_forall
+    intro v
+    change ‖(∫ s, ‖ho_triangleIntegrand t F (v, s)‖ ∂μ)‖ ≤
+      (Ioo 0 t).indicator g v
+    rw [Real.norm_of_nonneg (integral_nonneg fun _ => norm_nonneg _)]
+    by_cases hv : v ∈ Ioo 0 t
+    · rw [indicator_of_mem hv, ho_triangle_row_norm F hv,
+        integral_indicator measurableSet_Ioo]
+      exact (hrows v hv).2
+    · rw [indicator_of_notMem hv]
+      have he : (fun s => ‖ho_triangleIntegrand t F (v, s)‖) =
+          fun _ => (0 : ℝ) := by
+        funext s
+        rw [congrFun (ho_triangle_row_zero F hv) s, norm_zero]
+      rw [he, integral_zero]
+
+/-- Fubini on a Bochner-integrable time triangle, with the column integral
+specified whenever that column is integrable. No pointwise integrability
+of all columns is required. -/
+private lemma ho_triangle_fubini {V : Type*}
+    [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V]
+    {t : ℝ} (F : ℝ × ℝ → V) (H : ℝ → V)
+    (hJi : Integrable (ho_triangleIntegrand t F)
+      ((volume : Measure ℝ).prod (volume : Measure ℝ)))
+    (hcolumn : ∀ s ∈ Ioo 0 t,
+      IntegrableOn (fun v => F (v, s)) (Ioo s t) →
+      ((∫ v in Ioo s t, F (v, s)) : V) = H s) :
+    ((∫ v in Ioo 0 t, (∫ s in Ioo 0 v, F (v, s) : V)) : V) =
+      ∫ s in Ioo 0 t, H s := by
+  classical
+  let μ : Measure ℝ := volume
+  let J : ℝ × ℝ → V := ho_triangleIntegrand t F
+  have hJ : Integrable J (μ.prod μ) := hJi
+  have houter : (fun v => ((∫ s, J (v, s) ∂μ : V))) =
+      (Ioo 0 t).indicator (fun v => ((∫ s in Ioo 0 v, F (v, s) : V))) := by
+    funext v
+    change (∫ s, ho_triangleIntegrand t F (v, s) ∂μ) = _
+    by_cases hv : v ∈ Ioo 0 t
+    · rw [ho_triangle_row F hv, integral_indicator measurableSet_Ioo, indicator_of_mem hv]
+    · rw [ho_triangle_row_zero F hv, integral_zero, indicator_of_notMem hv]
+  have hinner : (fun s => ((∫ v, J (v, s) ∂μ : V))) =ᵐ[μ]
+      (Ioo 0 t).indicator H := by
+    filter_upwards [hJ.prod_left_ae] with s hsi
+    change Integrable (fun v => ho_triangleIntegrand t F (v, s)) μ at hsi
+    change (∫ v, ho_triangleIntegrand t F (v, s) ∂μ) = _
+    by_cases hs : s ∈ Ioo 0 t
+    · rw [ho_triangle_column F hs] at hsi
+      have hi : IntegrableOn (fun v => F (v, s)) (Ioo s t) :=
+        (integrable_indicator_iff measurableSet_Ioo).1 hsi
+      rw [ho_triangle_column F hs, integral_indicator measurableSet_Ioo, indicator_of_mem hs]
+      exact hcolumn s hs hi
+    · rw [ho_triangle_column_zero F hs, integral_zero, indicator_of_notMem hs]
+  have hswap : ((∫ v, (∫ s, J (v, s) ∂μ) ∂μ) : V) =
+      ∫ s, (∫ v, J (v, s) ∂μ) ∂μ :=
+    (integral_prod J hJ).symm.trans (integral_prod_symm J hJ)
+  rw [houter, integral_indicator measurableSet_Ioo, integral_congr_ae hinner,
+    integral_indicator measurableSet_Ioo] at hswap
+  exact hswap
+
+/-- The inverse-square-root time singularity is integrable at zero. -/
+private lemma ho_halfPower_integrable {t : ℝ} (ht : 0 < t) :
+    IntegrableOn (fun v : ℝ => v ^ (-(1 / 2 : ℝ))) (Ioo 0 t) := by
+  apply (intervalIntegrable_iff_integrableOn_Ioo_of_le ht.le).1
+  exact ShenWork.PDE.rpow_neg_intervalIntegrable (by norm_num)
+
+/-- The mixed kernel on the two independent time coordinates. -/
+private def ho_correctionKernel (D : ParametrixData Ω φ) :
+    ℝ × ℝ → (KFun Ω →L[ℝ] KFun Ω) :=
+  fun p => (D.Zd (p.1 - p.2)).comp (volterraQ D.R p.2)
+
+/-- Both time arguments of the mixed kernel lie in their continuity domains
+on the open triangle. -/
+private lemma ho_correctionKernel_continuous (D : ParametrixData Ω φ) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    ContinuousOn (ho_correctionKernel D) (ho_timeTriangle t) := by
+  obtain ⟨_, _, hQc, _⟩ := ho_Q_data D
+  have h1 : ContinuousOn
+      (fun p : ℝ × ℝ => (D.Zd (p.1 - p.2) : KFun Ω →L[ℝ] KFun Ω))
+      (ho_timeTriangle t) :=
+    D.bounds.Zd_continuous.comp' (continuous_fst.sub continuous_snd).continuousOn
+      (fun p hp => sub_pos.mpr hp.2.2)
+  have h2 : ContinuousOn
+      (fun p : ℝ × ℝ => (volterraQ D.R p.2 : KFun Ω →L[ℝ] KFun Ω))
+      (ho_timeTriangle t) :=
+    hQc.comp' continuous_snd.continuousOn
+      (fun p hp => ⟨hp.2.1, hp.2.2.le.trans (hp.1.2.le.trans ht.2)⟩)
+  unfold ho_correctionKernel
+  exact h1.clm_comp h2
+
+/-- The mixed kernel is Bochner integrable on the time triangle by its
+inverse-square-root outer majorant. -/
+private lemma ho_correctionKernel_integrable (D : ParametrixData Ω φ) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    Integrable (ho_triangleIntegrand t (ho_correctionKernel D))
+      ((volume : Measure ℝ).prod (volume : Measure ℝ)) := by
+  obtain ⟨M, _, hm⟩ := ho_mixed_integral_bound D
+  apply ho_triangle_integrable (V := KFun Ω →L[ℝ] KFun Ω)
+    (ho_correctionKernel D) (fun v => M * v ^ (-(1 / 2 : ℝ)))
+    (ho_correctionKernel_continuous D ht) ((ho_halfPower_integrable ht.1).const_mul M)
+  intro v hv
+  exact hm v ⟨hv.1, hv.2.le.trans ht.2⟩
+
+/-- Subtracting the left endpoint takes the right-hand filter to the
+right-hand filter at zero. -/
+private lemma ho_sub_tendsto_right (s : ℝ) :
+    Tendsto (fun v : ℝ => v - s) (𝓝[>] s) (𝓝[>] 0) := by
+  apply tendsto_nhdsWithin_iff.mpr
+  refine ⟨?_, ?_⟩
+  · have hc : ContinuousAt (fun v : ℝ => v - s) s :=
+      continuous_id.continuousAt.sub continuousAt_const
+    have hlim : Tendsto (fun v : ℝ => v - s) (𝓝[>] s) (𝓝 (s - s)) :=
+      hc.continuousWithinAt
+    simpa only [sub_self] using hlim
+  · filter_upwards [self_mem_nhdsWithin] with v hv
+    change s < v at hv
+    change 0 < v - s
+    exact sub_pos.mpr hv
+
+/-- The derivative of an operator family translated in time and composed
+on the right with a time-independent operator. -/
+private lemma ho_comp_time_hasDerivAt {X : Type*}
+    [NormedAddCommGroup X] [NormedSpace ℝ X]
+    (Z : ℝ → (X →L[ℝ] X)) (A B : X →L[ℝ] X) {s v : ℝ}
+    (hZ : HasDerivAt Z B (v - s)) :
+    HasDerivAt (fun u : ℝ => ((Z (u - s)).comp A : X →L[ℝ] X))
+      (B.comp A) v := by
+  let L : (X →L[ℝ] X) →L[ℝ] (X →L[ℝ] X) :=
+    (ContinuousLinearMap.compL ℝ X X X).flip A
+  have ha : HasDerivAt (fun u : ℝ => u - s) 1 v :=
+    (hasDerivAt_id' v).sub_const s
+  have hb := hZ.scomp v ha
+  have hc : HasDerivAt (fun u : ℝ => (Z (u - s) : X →L[ℝ] X)) B v := by
+    simpa only [Function.comp_def, one_smul] using hb
+  exact L.hasFDerivAt.comp_hasDerivAt v hc
+
+/-- The fundamental theorem on an open time interval, using the composed
+initial trace at its left endpoint and positive-time differentiability
+at its right endpoint. -/
+private lemma ho_comp_integral_eq_sub {X : Type*}
+    [NormedAddCommGroup X] [NormedSpace ℝ X] [CompleteSpace X]
+    (Z Zd : ℝ → (X →L[ℝ] X)) (A : X →L[ℝ] X) {s t : ℝ}
+    (hst : s < t)
+    (hZ : ∀ r : ℝ, 0 < r → HasDerivAt Z (Zd r) r)
+    (hinit : Tendsto (fun r => (Z r).comp A) (𝓝[>] 0) (𝓝 A))
+    (hi : IntegrableOn (fun v => (Zd (v - s)).comp A) (Ioo s t)) :
+    ((∫ v in Ioo s t, (Zd (v - s)).comp A) : X →L[ℝ] X) =
+      (Z (t - s)).comp A - A := by
+  have hii : IntervalIntegrable
+      (fun v : ℝ => ((Zd (v - s)).comp A : X →L[ℝ] X)) volume s t :=
+    (intervalIntegrable_iff_integrableOn_Ioo_of_le hst.le).2 hi
+  have hd (v : ℝ) (hv : v ∈ Ioo s t) :
+      HasDerivAt (fun u : ℝ => ((Z (u - s)).comp A : X →L[ℝ] X))
+        ((Zd (v - s)).comp A) v :=
+    ho_comp_time_hasDerivAt Z A (Zd (v - s)) (hZ (v - s) (sub_pos.mpr hv.1))
+  have hleft : Tendsto (fun v : ℝ => ((Z (v - s)).comp A : X →L[ℝ] X))
+      (𝓝[>] s) (𝓝 A) :=
+    hinit.comp (ho_sub_tendsto_right s)
+  have hright : Tendsto (fun v : ℝ => ((Z (v - s)).comp A : X →L[ℝ] X))
+      (𝓝[<] t) (𝓝 ((Z (t - s)).comp A)) :=
+    (ho_comp_time_hasDerivAt Z A (Zd (t - s))
+      (hZ (t - s) (sub_pos.mpr hst))).continuousAt.continuousWithinAt
+  have he : ((∫ v in s..t, (Zd (v - s)).comp A) : X →L[ℝ] X) =
+      (Z (t - s)).comp A - A :=
+    intervalIntegral.integral_eq_sub_of_hasDerivAt_of_tendsto hst hd hii hleft hright
+  rw [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hst.le]
+  exact he
+
+/-- Each integrable column of the mixed kernel has the endpoint difference
+given by the approximate operator and its composed initial trace. -/
+private lemma ho_correction_column_integral (D : ParametrixData Ω φ) {t s : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) (hs : s ∈ Ioo 0 t)
+    (hi : IntegrableOn (fun v => ho_correctionKernel D (v, s)) (Ioo s t)) :
+    ((∫ v in Ioo s t, ho_correctionKernel D (v, s)) : KFun Ω →L[ℝ] KFun Ω) =
+      (D.Z (t - s)).comp (volterraQ D.R s) - volterraQ D.R s := by
+  have hsτ : s ∈ Ioc 0 (correctionTime D.T D.CR) :=
+    ⟨hs.1, hs.2.le.trans ht.2⟩
+  change IntegrableOn
+    (fun v : ℝ => (D.Zd (v - s)).comp (volterraQ D.R s)) (Ioo s t) at hi
+  change ((∫ v in Ioo s t, (D.Zd (v - s)).comp (volterraQ D.R s)) :
+    KFun Ω →L[ℝ] KFun Ω) = _
+  exact ho_comp_integral_eq_sub (X := KFun Ω) D.Z D.Zd (volterraQ D.R s)
+    hs.2 D.bounds.Z_hasDeriv (ho_composed_initial D hsτ) hi
+
+/-- Swapping the triangle integral gives the integral of the column
+endpoint difference. -/
+private lemma ho_correction_triangle_swap (D : ParametrixData Ω φ) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    ((∫ v in Ioo 0 t, opConvolution D.Zd (volterraQ D.R) v) :
+      KFun Ω →L[ℝ] KFun Ω) =
+      ∫ s in Ioo 0 t, (D.Z (t - s)).comp (volterraQ D.R s) - volterraQ D.R s := by
+  change ((∫ v in Ioo 0 t, (∫ s in Ioo 0 v, ho_correctionKernel D (v, s) :
+    KFun Ω →L[ℝ] KFun Ω)) : KFun Ω →L[ℝ] KFun Ω) = _
+  exact ho_triangle_fubini (V := KFun Ω →L[ℝ] KFun Ω)
+    (ho_correctionKernel D)
+    (fun s => (D.Z (t - s)).comp (volterraQ D.R s) - volterraQ D.R s)
+    (ho_correctionKernel_integrable D ht)
+    (fun s hs hi => ho_correction_column_integral D ht hs hi)
+
+/-- The un-differentiated operator convolution has an integrable source. -/
+private lemma ho_correction_Z_integrable (D : ParametrixData Ω φ) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    IntegrableOn (fun s => (D.Z (t - s)).comp (volterraQ D.R s)) (Ioo 0 t) := by
+  let τ := correctionTime D.T D.CR
+  obtain ⟨hτ, hτT, _⟩ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
+  obtain ⟨B, hB, hQc, hQb⟩ := ho_Q_data D
+  have hZb (u : ℝ) (hu : u ∈ Ioc 0 τ) : ‖D.Z u‖ ≤ D.CZ * u ^ (-(0 : ℝ)) := by
+    simpa only [neg_zero, Real.rpow_zero, mul_one] using
+      D.bounds.Z_bound u ⟨hu.1, hu.2.trans hτT⟩
+  exact (opConvolution_integrable_bound (p := 0) (q := 1 / 2)
+    hτ D.bounds.CZ_nonneg hB (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (D.bounds.Z_continuous.mono (fun _ hu => hu.1)) hQc hZb hQb t ht).1
+
+/-- The correction operator itself is integrable on the initial interval. -/
+private lemma ho_correction_Q_integrable (D : ParametrixData Ω φ) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    IntegrableOn (volterraQ D.R) (Ioo 0 t) := by
+  obtain ⟨B, _, hQc, hQb⟩ := ho_Q_data D
+  exact ((ho_halfPower_integrable ht.1).const_mul B).mono'
+    ((hQc.mono (fun _ hs => ⟨hs.1, hs.2.le.trans ht.2⟩)).aestronglyMeasurable
+      measurableSet_Ioo)
+    (ae_restrict_of_forall_mem measurableSet_Ioo
+      (fun s hs => hQb s ⟨hs.1, hs.2.le.trans ht.2⟩))
+
+/-- The mixed convolution is integrable as a function of its outer time. -/
+private lemma ho_correction_mixed_integrable (D : ParametrixData Ω φ) {t : ℝ}
+    (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
+    IntegrableOn (opConvolution D.Zd (volterraQ D.R)) (Ioo 0 t) := by
+  obtain ⟨M, _, hm⟩ := ho_mixed_integral_bound D
+  apply ((ho_halfPower_integrable ht.1).const_mul M).mono'
+    (((ho_mixed_continuous D).mono
+      (fun _ hv => ⟨hv.1, hv.2.le.trans ht.2⟩)).aestronglyMeasurable measurableSet_Ioo)
+  refine ae_restrict_of_forall_mem measurableSet_Ioo fun v hv => ?_
+  change ‖((∫ s in Ioo 0 v, (D.Zd (v - s)).comp (volterraQ D.R s)) :
+    KFun Ω →L[ℝ] KFun Ω)‖ ≤ M * v ^ (-(1 / 2 : ℝ))
+  exact (norm_integral_le_integral_norm _).trans (hm v ⟨hv.1, hv.2.le.trans ht.2⟩).2
+
+/-- An integral of a difference can be rearranged as an interval integral
+of a sum when each of the three terms is Bochner integrable. -/
+private lemma ho_integral_primitive_of_sub {V : Type*}
+    [NormedAddCommGroup V] [NormedSpace ℝ V] [CompleteSpace V]
+    (P Q C : ℝ → V) {t : ℝ} (ht : 0 ≤ t)
+    (hPi : IntegrableOn P (Ioo 0 t)) (hQi : IntegrableOn Q (Ioo 0 t))
+    (hCi : IntegrableOn C (Ioo 0 t))
+    (hswap : ((∫ v in Ioo 0 t, C v) : V) =
+      ∫ s in Ioo 0 t, P s - Q s) :
+    ((∫ s in Ioo 0 t, P s) : V) = ∫ v in (0 : ℝ)..t, Q v + C v := by
+  rw [integral_sub hPi hQi] at hswap
+  rw [intervalIntegral.integral_of_le ht, integral_Ioc_eq_integral_Ioo,
+    integral_add hQi hCi]
+  exact (sub_eq_iff_eq_add.mp hswap.symm).trans (add_comm _ _)
+
 /-- The moving-endpoint primitive identity follows by applying the fundamental
 theorem to each source time and swapping the resulting triangular integral. -/
 private lemma ho_correction_primitive (D : ParametrixData Ω φ) {t : ℝ}
     (ht : t ∈ Ioc 0 (correctionTime D.T D.CR)) :
     opConvolution D.Z (volterraQ D.R) t =
       ∫ v in (0 : ℝ)..t, volterraQ D.R v + opConvolution D.Zd (volterraQ D.R) v := by
-  classical
-  let τ := correctionTime D.T D.CR
-  let Q := volterraQ D.R
-  let U : Set (ℝ × ℝ) := {p | p.1 ∈ Ioo 0 t ∧ p.2 ∈ Ioo 0 p.1}
-  let F : ℝ × ℝ → KFun Ω →L[ℝ] KFun Ω :=
-    fun p => (D.Zd (p.1 - p.2)).comp (Q p.2)
-  let J := U.indicator F
-  obtain ⟨B, hB, hQc, hQb⟩ := ho_Q_data D
-  obtain ⟨M, hM, hm⟩ := ho_mixed_integral_bound D
-  have hτ := correctionTime_spec D.bounds.time_pos D.bounds.CR_nonneg
-  have hU : IsOpen U := by
-    change IsOpen ({p : ℝ × ℝ | p.1 ∈ Ioo 0 t} ∩
-      ({p : ℝ × ℝ | 0 < p.2} ∩ {p : ℝ × ℝ | p.2 < p.1}))
-    exact (isOpen_Ioo.preimage continuous_fst).inter
-      ((isOpen_lt continuous_const continuous_snd).inter
-        (isOpen_lt continuous_snd continuous_fst))
-  have hFc : ContinuousOn F U := by
-    have h1 : ContinuousOn (fun p : ℝ × ℝ => D.Zd (p.1 - p.2)) U :=
-      D.bounds.Zd_continuous.comp' (continuous_fst.sub continuous_snd).continuousOn
-        (fun p hp => sub_pos.mpr hp.2.2)
-    have h2 : ContinuousOn (fun p : ℝ × ℝ => Q p.2) U :=
-      hQc.comp' continuous_snd.continuousOn
-        (fun p hp => ⟨hp.2.1, hp.2.2.le.trans (hp.1.2.le.trans ht.2)⟩)
-    exact h1.clm_comp h2
-  let μ : Measure ℝ := volume
-  have hJm : AEStronglyMeasurable J (μ.prod μ) :=
-    (aestronglyMeasurable_indicator_iff hU.measurableSet).2
-      (hFc.aestronglyMeasurable hU.measurableSet)
-  have hrow (v : ℝ) (hv : v ∈ Ioo 0 t) :
-      (fun s => J (v, s)) =
-        (Ioo 0 v).indicator (fun s => (D.Zd (v - s)).comp (Q s)) := by
-    funext s
-    have he : (v, s) ∈ U ↔ s ∈ Ioo 0 v := ⟨fun h => h.2, fun h => ⟨hv, h⟩⟩
-    change U.indicator F (v, s) = _
-    by_cases hs : s ∈ Ioo 0 v
-    · rw [indicator_of_mem (he.mpr hs), indicator_of_mem hs] <;> rfl
-    · rw [indicator_of_notMem (fun h => hs (he.mp h)), indicator_of_notMem hs]
-  have hrow0 (v : ℝ) (hv : v ∉ Ioo 0 t) : (fun s => J (v, s)) = fun _ => 0 := by
-    funext s
-    exact indicator_of_notMem (fun h : (v, s) ∈ U => hv h.1) F
-  have hcol (s : ℝ) (hs : s ∈ Ioo 0 t) :
-      (fun v => J (v, s)) =
-        (Ioo s t).indicator (fun v => (D.Zd (v - s)).comp (Q s)) := by
-    funext v
-    have he : (v, s) ∈ U ↔ v ∈ Ioo s t := by
-      constructor
-      · intro h
-        exact ⟨h.2.2, h.1.2⟩
-      · intro h
-        exact ⟨⟨hs.1.trans h.1, h.2⟩, ⟨hs.1, h.1⟩⟩
-    change U.indicator F (v, s) = _
-    by_cases hv : v ∈ Ioo s t
-    · rw [indicator_of_mem (he.mpr hv), indicator_of_mem hv] <;> rfl
-    · rw [indicator_of_notMem (fun h => hv (he.mp h)), indicator_of_notMem hv]
-  have hcol0 (s : ℝ) (hs : s ∉ Ioo 0 t) : (fun v => J (v, s)) = fun _ => 0 := by
-    funext v
-    exact indicator_of_notMem
-      (fun h : (v, s) ∈ U => hs ⟨h.2.1, h.2.2.trans h.1.2⟩) F
-  have hpow : IntegrableOn (fun v : ℝ => v ^ (-(1 / 2 : ℝ))) (Ioo 0 t) := by
-    apply (intervalIntegrable_iff_integrableOn_Ioo_of_le ht.1.le).1
-    exact ShenWork.PDE.rpow_neg_intervalIntegrable (by norm_num)
-  have hdomi : Integrable ((Ioo 0 t).indicator
-      (fun v => M * v ^ (-(1 / 2 : ℝ)))) μ :=
-    (integrable_indicator_iff measurableSet_Ioo).2 (hpow.const_mul M)
-  have hJi : Integrable J (μ.prod μ) := by
-    apply (integrable_prod_iff hJm).2
-    refine ⟨Eventually.of_forall ?_, ?_⟩
-    · intro v
-      by_cases hv : v ∈ Ioo 0 t
-      · rw [hrow v hv]
-        exact (integrable_indicator_iff measurableSet_Ioo).2
-          (hm v ⟨hv.1, hv.2.le.trans ht.2⟩).1
-      · rw [hrow0 v hv]
-        exact integrable_zero _ _ _
-    · apply hdomi.mono' hJm.norm.integral_prod_right'
-      apply Eventually.of_forall
-      intro v
-      rw [Real.norm_of_nonneg (integral_nonneg fun _ => norm_nonneg _)]
-      by_cases hv : v ∈ Ioo 0 t
-      · rw [indicator_of_mem hv]
-        have he : (fun s => ‖J (v, s)‖) =
-            (Ioo 0 v).indicator (fun s => ‖(D.Zd (v - s)).comp (Q s)‖) := by
-          funext s
-          have hh := congrFun (hrow v hv) s
-          rw [hh]
-          by_cases hs : s ∈ Ioo 0 v <;> simp [hs]
-        rw [he, integral_indicator measurableSet_Ioo]
-        exact (hm v ⟨hv.1, hv.2.le.trans ht.2⟩).2
-      · rw [indicator_of_notMem hv]
-        have he : (fun s => ‖J (v, s)‖) = fun _ => (0 : ℝ) := by
-          funext s
-          rw [congrFun (hrow0 v hv) s, norm_zero]
-        rw [he, integral_zero]
-  have houter : (fun v => ∫ s, J (v, s) ∂μ) =
-      (Ioo 0 t).indicator (opConvolution D.Zd Q) := by
-    funext v
-    by_cases hv : v ∈ Ioo 0 t
-    · rw [hrow v hv, integral_indicator measurableSet_Ioo, indicator_of_mem hv]
-      rfl
-    · rw [hrow0 v hv, integral_zero, indicator_of_notMem hv]
-  have hinner : (fun s => ∫ v, J (v, s) ∂μ) =ᵐ[μ]
-      (Ioo 0 t).indicator (fun s => (D.Z (t - s)).comp (Q s) - Q s) := by
-    filter_upwards [hJi.prod_left_ae] with s hsi
-    by_cases hs : s ∈ Ioo 0 t
-    · rw [hcol s hs] at hsi
-      have hi : IntegrableOn (fun v => (D.Zd (v - s)).comp (Q s)) (Ioo s t) :=
-        (integrable_indicator_iff measurableSet_Ioo).1 hsi
-      have hii : IntervalIntegrable (fun v => (D.Zd (v - s)).comp (Q s)) volume s t :=
-        (intervalIntegrable_iff_integrableOn_Ioo_of_le hs.2.le).2 hi
-      let L := (ContinuousLinearMap.compL ℝ (KFun Ω) (KFun Ω) (KFun Ω)).flip (Q s)
-      have hd (v : ℝ) (hv : v ∈ Ioo s t) :
-          HasDerivAt (fun v => (D.Z (v - s)).comp (Q s))
-            ((D.Zd (v - s)).comp (Q s)) v := by
-        have ha : HasDerivAt (fun v : ℝ => v - s) 1 v :=
-          (hasDerivAt_id' v).sub_const s
-        have hb := (D.bounds.Z_hasDeriv (v - s) (sub_pos.mpr hv.1)).scomp v ha
-        have hc : HasDerivAt (fun v => D.Z (v - s)) (D.Zd (v - s)) v := by
-          simpa only [Function.comp_def, one_smul] using hb
-        exact L.hasFDerivAt.comp_hasDerivAt v hc
-      have hleft : Tendsto (fun v => (D.Z (v - s)).comp (Q s))
-          (𝓝[>] s) (𝓝 (Q s)) := by
-        have hsub : Tendsto (fun v : ℝ => v - s) (𝓝[>] s) (𝓝[>] 0) := by
-          apply tendsto_nhdsWithin_iff.mpr
-          refine ⟨?_, ?_⟩
-          · have hc : ContinuousAt (fun v : ℝ => v - s) s :=
-              continuous_id.continuousAt.sub continuousAt_const
-            have hlim : Tendsto (fun v : ℝ => v - s) (𝓝[>] s) (𝓝 (s - s)) :=
-              hc.continuousWithinAt
-            simpa only [sub_self] using hlim
-          · filter_upwards [self_mem_nhdsWithin] with v hv
-            change s < v at hv
-            change 0 < v - s
-            exact sub_pos.mpr hv
-        exact (ho_composed_initial D ⟨hs.1, hs.2.le.trans ht.2⟩).comp hsub
-      have hright : Tendsto (fun v => (D.Z (v - s)).comp (Q s))
-          (𝓝[<] t) (𝓝 ((D.Z (t - s)).comp (Q s))) := by
-        have hc := (D.bounds.Z_hasDeriv (t - s) (sub_pos.mpr hs.2)).continuousAt
-        have hshift : ContinuousAt (fun v : ℝ => v - s) t :=
-          continuous_id.continuousAt.sub continuousAt_const
-        have hv : ContinuousAt (fun v : ℝ => D.Z (v - s)) t :=
-          hc.comp_of_eq hshift rfl
-        have hcomp : ContinuousAt (fun v : ℝ => L (D.Z (v - s))) t :=
-          L.continuous.continuousAt.comp_of_eq hv rfl
-        exact hcomp.continuousWithinAt
-      have he := intervalIntegral.integral_eq_sub_of_hasDerivAt_of_tendsto
-        hs.2 hd hii hleft hright
-      rw [hcol s hs, integral_indicator measurableSet_Ioo, indicator_of_mem hs,
-        ← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hs.2.le]
-      exact he
-    · rw [hcol0 s hs, integral_zero, indicator_of_notMem hs]
-  have hswap : (∫ v, ∫ s, J (v, s) ∂μ ∂μ) = ∫ s, ∫ v, J (v, s) ∂μ ∂μ :=
-    (integral_prod J hJi).symm.trans (integral_prod_symm J hJi)
-  rw [houter, integral_indicator measurableSet_Ioo, integral_congr_ae hinner,
-    integral_indicator measurableSet_Ioo] at hswap
-  have hZb (u : ℝ) (hu : u ∈ Ioc 0 τ) : ‖D.Z u‖ ≤ D.CZ * u ^ (-(0 : ℝ)) := by
-    simpa only [neg_zero, Real.rpow_zero, mul_one] using
-      D.bounds.Z_bound u ⟨hu.1, hu.2.trans hτ.2.1⟩
-  have hZi := (opConvolution_integrable_bound (p := 0) (q := 1 / 2)
-    hτ.1 D.bounds.CZ_nonneg hB (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (D.bounds.Z_continuous.mono (fun _ hu => hu.1)) hQc hZb hQb t ht).1
-  have hQi : IntegrableOn Q (Ioo 0 t) :=
-    (hpow.const_mul B).mono'
-      ((hQc.mono (fun _ hs => ⟨hs.1, hs.2.le.trans ht.2⟩)).aestronglyMeasurable
-        measurableSet_Ioo)
-      (ae_restrict_of_forall_mem measurableSet_Ioo
-        (fun s hs => hQb s ⟨hs.1, hs.2.le.trans ht.2⟩))
-  have hCi : IntegrableOn (opConvolution D.Zd Q) (Ioo 0 t) := by
-    apply (hpow.const_mul M).mono'
-      (((ho_mixed_continuous D).mono
-        (fun _ hv => ⟨hv.1, hv.2.le.trans ht.2⟩)).aestronglyMeasurable measurableSet_Ioo)
-    refine ae_restrict_of_forall_mem measurableSet_Ioo fun v hv => ?_
-    exact (norm_integral_le_integral_norm _).trans (hm v ⟨hv.1, hv.2.le.trans ht.2⟩).2
-  rw [integral_sub hZi hQi] at hswap
-  rw [intervalIntegral.integral_of_le ht.1.le, integral_Ioc_eq_integral_Ioo,
-    integral_add hQi hCi]
-  change (∫ s in Ioo 0 t, (D.Z (t - s)).comp (Q s)) = _
-  exact (sub_eq_iff_eq_add.mp hswap.symm).trans (add_comm _ _)
+  let P : ℝ → (KFun Ω →L[ℝ] KFun Ω) :=
+    fun s => (D.Z (t - s)).comp (volterraQ D.R s)
+  let Q : ℝ → (KFun Ω →L[ℝ] KFun Ω) := volterraQ D.R
+  let C : ℝ → (KFun Ω →L[ℝ] KFun Ω) := opConvolution D.Zd Q
+  have hPi : IntegrableOn P (Ioo 0 t) := ho_correction_Z_integrable D ht
+  have hQi : IntegrableOn Q (Ioo 0 t) := ho_correction_Q_integrable D ht
+  have hCi : IntegrableOn C (Ioo 0 t) := ho_correction_mixed_integrable D ht
+  have hswap : ((∫ v in Ioo 0 t, C v) : KFun Ω →L[ℝ] KFun Ω) =
+      ∫ s in Ioo 0 t, P s - Q s :=
+    ho_correction_triangle_swap D ht
+  change ((∫ s in Ioo 0 t, P s) : KFun Ω →L[ℝ] KFun Ω) =
+    ∫ v in (0 : ℝ)..t, Q v + C v
+  exact ho_integral_primitive_of_sub (V := KFun Ω →L[ℝ] KFun Ω)
+    P Q C ht.1.le hPi hQi hCi hswap
 
 /-- P13: the moving-endpoint derivative, proved in operator norm using the
 Hölder image of the correction at the moving endpoint. -/
@@ -723,10 +928,10 @@ private lemma ho_good_zero (hΩ : IsSmoothBoundedDomain Ω φ) :
     simp
   · intro x
     change (0 : ho_First Ω) x = dWithin Ω (ambient Ω (0 : KFun Ω)) x
-    rw [h1] <;> rfl
+    (rw [h1]; rfl)
   · intro x
     change (0 : ho_Second Ω) x = d2Within Ω (ambient Ω (0 : KFun Ω)) x
-    rw [h2] <;> rfl
+    (rw [h2]; rfl)
 
 /-- Compatible triples with zero normal derivative are closed under addition. -/
 private lemma ho_good_add (hΩ : IsSmoothBoundedDomain Ω φ)
@@ -1000,7 +1205,7 @@ private def ho_Zjet (hΩ : IsSmoothBoundedDomain Ω φ) (D : ParametrixData Ω �
 private lemma ho_Zjet_value (hΩ : IsSmoothBoundedDomain Ω φ)
     (D : ParametrixData Ω φ) {r : ℝ} (hr : 0 < r) (f : KFun Ω) :
     ho_value hΩ (ho_Zjet hΩ D r f) = D.Z r f := by
-  rw [ho_Zjet, dif_pos hr] <;> rfl
+  (rw [ho_Zjet, dif_pos hr]; rfl)
 
 /-- The approximate jet operator is bounded on every compact positive-time interval. -/
 private lemma ho_Zjet_difference (hΩ : IsSmoothBoundedDomain Ω φ)
@@ -1229,7 +1434,7 @@ private lemma ho_lapEval_eq (hΩ : IsSmoothBoundedDomain Ω φ)
   simp only [ContinuousLinearMap.comp_apply, ContinuousLinearMap.sum_apply,
     ContinuousLinearMap.apply_apply, Submodule.subtypeL_apply]
   change (∑ i : Fin n, ((a : ho_Jets Ω).2.2 x) (basisVector i) (basisVector i)) = _
-  rw [ha.2.2.2 x] <;> rfl
+  (rw [ha.2.2.2 x]; rfl)
 
 /-- The actual approximate residual is the difference between the time derivative
 and the Laplacian projection. -/
@@ -1278,8 +1483,8 @@ private lemma ho_convJet_lap (hΩ : IsSmoothBoundedDomain Ω φ)
       refine ae_restrict_of_forall_mem measurableSet_Ioo fun s hs => ?_
       exact ho_Zjet_lap hΩ D x (sub_pos.mpr hs.2) _
     _ = _ := by
-      rw [integral_sub (L.integrable_comp hiZ) (L.integrable_comp hiR),
-        L.integral_comp_comm hiZ, L.integral_comp_comm hiR] <;> rfl
+      (rw [integral_sub (L.integrable_comp hiZ) (L.integrable_comp hiR),
+        L.integral_comp_comm hiZ, L.integral_comp_comm hiR]; rfl)
 
 /-- Time rescaling puts both singular factors on the fixed unit interval. -/
 private lemma ho_rescaled_times (D : ParametrixData Ω φ)
@@ -1421,7 +1626,7 @@ private lemma ho_heatJet_classical (hΩ : IsSmoothBoundedDomain Ω φ)
 /-- P13: the corrected family is classical at positive times and has the
 stated actual derivative, including a one-sided derivative at the local endpoint. -/
 theorem correctedHeat_classical
-    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (_hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
     (D : ParametrixData Ω φ) :
     (∀ f, C2TimeContinuous Ω (Ioc 0 (correctionTime D.T D.CR))
       (fun t => correctedHeat D t f)) ∧
@@ -1450,7 +1655,7 @@ theorem correctedHeat_classical
 /-- P13: cancellation of the actual residual gives the heat equation and
 the homogeneous Neumann condition. -/
 theorem correctedHeat_equation
-    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (_hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
     (D : ParametrixData Ω φ) :
     ∀ t ∈ Ioc 0 (correctionTime D.T D.CR), ∀ f,
       NeumannBC Ω φ (ambient Ω (correctedHeat D t f)) ∧
@@ -1611,7 +1816,7 @@ private lemma ho_corrected_deriv (hn : 0 < n)
 nonnegative time, without using its semigroup law. -/
 private theorem ho_corrected_shift (hn : 0 < n)
     (hΩ : IsSmoothBoundedDomain Ω φ) (D : ParametrixData Ω φ) (f : KFun Ω)
-    {r T : ℝ} (hr : 0 ≤ r) (hT : 0 ≤ T) (hrT : r + T ≤ correctionTime D.T D.CR) :
+    {r T : ℝ} (hr : 0 ≤ r) (_hT : 0 ≤ T) (hrT : r + T ≤ correctionTime D.T D.CR) :
     HeatPathRegular Ω T (fun t => ambient Ω (correctedHeat D (t + r) f)) ∧
       (∀ t ∈ Ioo 0 T, NeumannBC Ω φ (ambient Ω (correctedHeat D (t + r) f))) ∧
       ∀ t ∈ Ioo 0 T, ∀ x ∈ Ω,
@@ -1951,10 +2156,9 @@ theorem extendedHeat_subdivision
         _ = _ := by rw [ih]; rfl
   have he : (k : ℝ) * d = t := by
     dsimp only [d]
-    field_simp [hkR.ne'] <;> ring
+    field_simp [hkR.ne']
   simpa only [he] using hp k
 
-set_option maxHeartbeats 2000000 in
 -- Assembling the full global heat interface requires extra elaboration budget.
 /-- H02: the explicit global construction satisfies the complete heat interface. -/
 theorem extendedHeat_spec
@@ -2164,7 +2368,7 @@ theorem exists_neumannHeat
 
 /-- Heat comparison identifies any two families satisfying this interface. -/
 theorem neumannHeat_unique
-    (hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
+    (_hn : 0 < n) (hΩ : IsSmoothBoundedDomain Ω φ)
     (H J : NeumannHeat Ω φ) :
     (∀ t, 0 ≤ t → H.op t = J.op t) ∧
       ∀ t, 0 < t → H.dt t = J.dt t := by

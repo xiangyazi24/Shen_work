@@ -105,8 +105,8 @@ private lemma he_c2_add (hΩ : IsSmoothBoundedDomain Ω φ) {f g : KFun Ω}
       (fun x => ambient Ω f x + ambient Ω g x) (closure Ω) := by
     intro x hx
     change ambient Ω (f + g) x = ambient Ω f x + ambient Ω g x
-    rw [ambient_apply (f + g) hx, ambient_apply f hx, ambient_apply g hx] <;>
-      rfl
+    (rw [ambient_apply (f + g) hx, ambient_apply f hx, ambient_apply g hx];
+      rfl)
   have hd : EqOn (dWithin Ω (ambient Ω (f + g)))
       (fun x => dWithin Ω (ambient Ω f) x + dWithin Ω (ambient Ω g) x)
       (closure Ω) := by

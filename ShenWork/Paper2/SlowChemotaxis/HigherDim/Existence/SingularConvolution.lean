@@ -84,7 +84,7 @@ private lemma sc_kernel_rescale {p q t s : ℝ} (ht : 0 < t) (hs : s ∈ Ioo (0 
 
 /-- The scalar majorant is integrable and has the expected scaling. -/
 theorem singularBeta_scaling {p q t : ℝ}
-    (hp0 : 0 ≤ p) (hp1 : p < 1) (hq0 : 0 ≤ q) (hq1 : q < 1)
+    (_hp0 : 0 ≤ p) (hp1 : p < 1) (_hq0 : 0 ≤ q) (hq1 : q < 1)
     (ht : 0 < t) :
     IntegrableOn (fun s : ℝ => (t - s) ^ (-p) * s ^ (-q)) (Ioo 0 t) ∧
       (∫ s in Ioo 0 t, (t - s) ^ (-p) * s ^ (-q)) =
@@ -129,6 +129,7 @@ private lemma sc_mul_mem {t s : ℝ} (ht : 0 < t) (hs : s ∈ Ioo (0 : ℝ) 1) :
     t * s ∈ Ioo 0 t :=
   ⟨mul_pos ht hs.1, by simpa only [mul_one] using mul_lt_mul_of_pos_left hs.2 ht⟩
 
+omit [CompleteSpace X] in
 /-- The two singular norm estimates multiply under operator composition. -/
 private lemma sc_comp_bound {F G : X →L[ℝ] X} {a b p q u v : ℝ}
     (ha : 0 ≤ a) (hu : 0 ≤ u) (hF : ‖F‖ ≤ a * u ^ (-p))
@@ -151,10 +152,11 @@ private lemma sc_cancel_powers {p q t : ℝ} (ht : 0 < t) :
     _ = (t ^ p * t ^ (-p)) * (t ^ q * t ^ (-q)) := by ring
     _ = 1 := by rw [hp, hq, one_mul]
 
+omit [CompleteSpace X] in
 /-- Singular norm bounds imply actual Bochner integrability and a norm bound. -/
 theorem opConvolution_integrable_bound
     {A B : ℝ → X →L[ℝ] X} {T a b p q : ℝ}
-    (hT : 0 < T) (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (_hT : 0 < T) (ha : 0 ≤ a) (_hb : 0 ≤ b)
     (hp0 : 0 ≤ p) (hp1 : p < 1) (hq0 : 0 ≤ q) (hq1 : q < 1)
     (hAc : ContinuousOn A (Ioc 0 T)) (hBc : ContinuousOn B (Ioc 0 T))
     (hA : ∀ t ∈ Ioc 0 T, ‖A t‖ ≤ a * t ^ (-p))
@@ -190,7 +192,7 @@ theorem opConvolution_integrable_bound
 /-- Singular convolutions are norm-continuous at positive times. -/
 theorem opConvolution_continuousOn
     {A B : ℝ → X →L[ℝ] X} {T a b p q : ℝ}
-    (hT : 0 < T) (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (_hT : 0 < T) (ha : 0 ≤ a) (_hb : 0 ≤ b)
     (hp0 : 0 ≤ p) (hp1 : p < 1) (hq0 : 0 ≤ q) (hq1 : q < 1)
     (hAc : ContinuousOn A (Ioc 0 T)) (hBc : ContinuousOn B (Ioc 0 T))
     (hA : ∀ t ∈ Ioc 0 T, ‖A t‖ ≤ a * t ^ (-p))
@@ -325,8 +327,8 @@ private lemma sc_causal_eq {Y Z W : Type*}
 /-- Convolution is associative under the three integrable singular bounds. -/
 theorem opConvolution_assoc
     {A B C : ℝ → X →L[ℝ] X} {T a b c p q r : ℝ}
-    (hT : 0 < T) (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c)
-    (hp0 : 0 ≤ p) (hp1 : p < 1)
+    (hT : 0 < T) (ha : 0 ≤ a) (hb : 0 ≤ b) (_hc : 0 ≤ c)
+    (_hp0 : 0 ≤ p) (hp1 : p < 1)
     (hq0 : 0 ≤ q) (hq1 : q < 1)
     (hr0 : 0 ≤ r) (hr1 : r < 1)
     (hAc : ContinuousOn A (Ioc 0 T))
@@ -450,6 +452,7 @@ theorem opConvolution_assoc
     _ = convolution F (convolution G K L volume) L volume t := hassoc
     _ = _ := sc_causal_eq L hF0 hGK0 hFe hGKe ht
 
+omit [CompleteSpace X] in
 /-- If the combined singularity is integrable with positive scaling,
 the convolution tends to zero at the initial time. -/
 theorem opConvolution_tendsto_zero
