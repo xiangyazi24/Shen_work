@@ -1,9 +1,10 @@
 # Liang shifting-habitat project
 
-This directory contains Liang Kong's CMBE 2026 proposal and the accompanying
-formalization audit.
+This directory contains the formalization audit of the CMBE 2026 proposal
+“Spatial Dynamics of an Integro-Difference Lotka–Volterra Model in a Shifting
+Habitat” by Xiang Huang and Liang Kong (the proposal itself is not distributed
+here).
 
-- `CMBE_2026.pdf`: source proposal.
 - `FORMALIZATION_AUDIT.md`: corrected model, exact Lean proof status, strict
   limitations of the certified theorems, and the bridge to ShenWork.
 - `CORRECTED_THEOREMS.tex` / `CORRECTED_THEOREMS.pdf`: standalone

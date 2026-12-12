@@ -2,7 +2,7 @@
 
 ## 1. Source and status
 
-This audit concerns `CMBE_2026.pdf`, “Spatial Dynamics of an
+This audit concerns the CMBE 2026 proposal “Spatial Dynamics of an
 Integro-Difference Lotka–Volterra Model in a Shifting Habitat,” by Xiang Huang
 and Liang Kong.
 
