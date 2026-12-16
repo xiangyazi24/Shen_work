@@ -18,4 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: leanprover/lean-action@v1
+      # API documentation for Mathlib plus this library exceeds the memory of the standard runner;
+      # the build above is the check, documentation is best effort.
       - uses: leanprover-community/docgen-action@v1
+        continue-on-error: true
