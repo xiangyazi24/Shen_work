@@ -41,7 +41,9 @@ def uniformTruncatedHypotheses_construction
   · exact uniformTruncatedJensenStrictPosData_construction p Hmap
 
 /-- Fully produced strict-negative interval-domain Theorem 1.1.
-Implied by `Chemotaxis.Paper2.IntervalChiNegTruncatedExistence.paper2_chiNonpos_of_positive_logistic`. -/
+Implied by
+`Chemotaxis.Paper2.IntervalChiNegTruncatedExistence.paper2_chiNonpos_of_positive_logistic` .
+-/
 theorem paper2_chiNeg_of_positive_logistic
     (p : CM2Params) (hχ : p.χ₀ < 0) (ha : 0 < p.a) (hb : 0 < p.b)
     (hα : 1 ≤ p.α) (hγ : 1 ≤ p.γ) :

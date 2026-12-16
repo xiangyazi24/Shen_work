@@ -91,7 +91,9 @@ satisfied, exponent guard violated, residual interface refuted) nevertheless
 satisfies the full printed Theorem 1.3 — with its own arbitrary constant
 record.  The guard failure was an artifact of routing everything through the
 `1 ≤ m` energy chain.
-Implied by `Chemotaxis.Paper2.IntervalDomainTheorem13MLtOneClosure.Theorem_1_3_intervalDomainM_of_m_lt_one`. -/
+Implied by
+`Chemotaxis.Paper2.IntervalDomainTheorem13MLtOneClosure.Theorem_1_3_intervalDomainM_of_m_lt_one` .
+-/
 theorem Theorem_1_3_intervalDomainM_caseIVGuardCounter :
     Theorem_1_3 intervalDomainM
       caseIVGuardCounterParams caseIVGuardCounterConstants :=
@@ -105,7 +107,11 @@ model with positive sensitivity and the case-(iv) critical equality, the
 printed Theorem 1.3 closes with a concrete constant record — the literal
 paper constant when `1 ≤ m` (global regime), and any record when `m < 1`
 (where no critical constant is consumed).
-Implied by `Chemotaxis.Paper2.IntervalDomainTheorem13CorrectedGlobalBounds.correctedTheorem13_intervalDomainM` and `Chemotaxis.Paper2.IntervalDomainTheorem13MLtOneClosure.Theorem_1_3_intervalDomainM_of_m_lt_one` (jointly). -/
+Implied by
+`Chemotaxis.Paper2.IntervalDomainTheorem13CorrectedGlobalBounds.correctedTheorem13_intervalDomainM`
+and `Chemotaxis.Paper2.IntervalDomainTheorem13MLtOneClosure.Theorem_1_3_intervalDomainM_of_m_lt_one`
+(jointly).
+-/
 theorem Theorem_1_3_intervalDomainM_caseIV_all_m
     (p : CM2Params) (hN : p.N = 1) (hχ : 0 < p.χ₀)
     (hcrit : p.α = 2 * p.m + p.γ - 2) :

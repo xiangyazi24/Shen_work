@@ -92,7 +92,9 @@ theorem Theorem_1_2_intervalDomain_of_logistic_guard
 
 /-- Fully assembled corrected Theorem 1.2 on the paper-faithful general-`m`
 interval model.
-Implied by `Chemotaxis.Paper2.IntervalDomainMTheorem12GlobalBounds.correctedTheorem12_intervalDomainM`. -/
+Implied by
+`Chemotaxis.Paper2.IntervalDomainMTheorem12GlobalBounds.correctedTheorem12_intervalDomainM` .
+-/
 theorem correctedTheorem12_intervalDomainM_model
     (p : CM2Params) :
     CorrectedTheorem_1_2 intervalDomainM p :=

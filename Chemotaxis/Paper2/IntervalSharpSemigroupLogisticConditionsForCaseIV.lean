@@ -111,7 +111,10 @@ theorem Theorem_1_3_intervalDomainM_with_paperConstants_of_one_le_m
 /-- Case-(iv) specialization: its critical equality and `1 ≤ m` themselves
 supply the scale-domain premise needed to construct the literal paper
 constant, so no extra analytic hypothesis remains in the global regime.
-Implied by `Chemotaxis.Paper2.IntervalDomainTheorem13CorrectedGlobalBounds.correctedTheorem13_intervalDomainM`. -/
+Implied by
+`Chemotaxis.Paper2.IntervalDomainTheorem13CorrectedGlobalBounds.correctedTheorem13_intervalDomainM`
+.
+-/
 theorem Theorem_1_3_intervalDomainM_caseIV_with_paperConstants
     (p : CM2Params) (hN : p.N = 1) (hχ : 0 < p.χ₀)
     (hm : 1 ≤ p.m) (hcrit : p.α = 2 * p.m + p.γ - 2) :
