@@ -33,12 +33,12 @@ import Chemotaxis.Paper3.IntervalDomainMTheorem24Eventual
 import Chemotaxis.Paper3.IntervalDomainTheorem24Eventual
 
 /-!
-# Dominance checks for the refactor roots
+# Implied statements
 
-One `example` per `dominated-by` claim in `docs/refactor/dominance/AUDIT.md`, plus a few
-instance/alias checks for auxiliary or cross-item rows, and (Paper 3, last section) two
-optional encoding-transport examples that are not dominance claims.
-Not yet compiled: written offline, to be checked in the controller's batched slurm run.
+Each `example` derives a statement listed under "Implied statements" in `docs/STATEMENTS.md`
+from the theorem that implies it (a specialization of its hypotheses, one disjunct of its hypothesis,
+or one conjunct of its conclusion). The last examples transport two Part III results between the
+two encodings of the interval system at m = 1.
 Each slice is wrapped in its own section so that its `open`s do not leak.
 -/
 
@@ -46,7 +46,7 @@ Each slice is wrapped in its own section so that its `open`s do not leak.
 
 section Slice_p1
 
-/-! Dominance checks, slice p1 (Paper 1 TW rows, TW errata rows, far-left χ = 4 rows). -/
+/-! Implied statements, part 1 (Paper 1 TW rows, TW errata rows, far-left χ = 4 rows). -/
 
 open MeasureTheory
 
@@ -131,7 +131,7 @@ example (p : CMParams) (hregime : StableWaveParameterRegime p)
 /-! ## Theorem 1.3 -/
 
 open Chemotaxis.Paper1 in
-/-- `Theorem_1_3_amended_chi_nonpos` is dominated by `Theorem_1_3_amended_of_chi_lt_half`:
+/-- `Theorem_1_3_amended_chi_nonpos` is implied by `Theorem_1_3_amended_of_chi_lt_half`:
 left disjunct, identical conclusion. -/
 example (p : CMParams) (hregime : StableWaveParameterRegime p)
     (hchi : p.χ ≤ 0) :
@@ -153,7 +153,7 @@ example (p : CMParams) (hregime : StableWaveParameterRegime p)
   Theorem_1_3_amended_of_chi_lt_half p hregime (Or.inl hchi)
 
 open Chemotaxis.Paper1 in
-/-- `Theorem_1_3_amended_chi_neg` is dominated by `Theorem_1_3_amended_of_chi_lt_half`:
+/-- `Theorem_1_3_amended_chi_neg` is implied by `Theorem_1_3_amended_of_chi_lt_half`:
 left disjunct via `χ < 0 → χ ≤ 0`, identical conclusion. -/
 example (p : CMParams) (hregime : StableWaveParameterRegime p)
     (hchi : p.χ < 0) :
@@ -215,7 +215,7 @@ example {f : ℝ → ℝ} {t : ℝ} (ht : 0 < t)
 
 /-! ## Lemma 2.5 -/
 
-/-- `paper1_Lemma_2_5` is dominated by `lemma_2_5`: literally the same statement
+/-- `paper1_Lemma_2_5` is implied by `lemma_2_5`: literally the same statement
 `Lemma_2_5` (the former is a wrapper of the latter). -/
 example : Chemotaxis.Paper1.Lemma_2_5 :=
   Chemotaxis.Paper1.lemma_2_5
@@ -257,7 +257,7 @@ example (p : CMParams) (hχ : p.χ = 0) {κ κtilde M c D : ℝ}
 /-! ## Lemma 5.1 -/
 
 open Chemotaxis.Paper1 in
-/-- `Lemma_5_1_arbitrary_wave` is dominated by `Lemma_5_1_arbitrary_wave_full_conclusion`:
+/-- `Lemma_5_1_arbitrary_wave` is implied by `Lemma_5_1_arbitrary_wave_full_conclusion`:
 same hypotheses, its conclusion is the first two conjuncts. -/
 example {p : CMParams} {c : ℝ} (hc : 2 < c)
     {U V : ℝ → ℝ}
@@ -283,19 +283,19 @@ example {p : CMParams} {c : ℝ} (hc : 2 < c)
 
 /-! ## Lemma 5.3 -/
 
-/-- `paper1_Lemma_5_3` is dominated by `Lemma_5_3.holds`: literally the same statement
+/-- `paper1_Lemma_5_3` is implied by `Lemma_5_3.holds`: literally the same statement
 `Lemma_5_3` (wrapper). -/
 example : Chemotaxis.Paper1.Lemma_5_3 :=
   Chemotaxis.Paper1.Lemma_5_3.holds
 
-/-- `Lemma_5_3_arbitrary_profiles` is dominated by `Lemma_5_3.holds`: literally the same
+/-- `Lemma_5_3_arbitrary_profiles` is implied by `Lemma_5_3.holds`: literally the same
 statement `Lemma_5_3` (wrapper). -/
 example : Chemotaxis.Paper1.Lemma_5_3 :=
   Chemotaxis.Paper1.Lemma_5_3.holds
 
 /-! ## TW Lemma 4.2 (E2) errata rows -/
 
-/-- `paper1_lower_subsolution_gap_not_Lemma_4_2` is dominated by `not_Lemma_4_2`:
+/-- `paper1_lower_subsolution_gap_not_Lemma_4_2` is implied by `not_Lemma_4_2`:
 literally the same statement `¬ Lemma_4_2` (re-export, same proof term). -/
 example : ¬ Chemotaxis.Paper1.Lemma_4_2 :=
   Chemotaxis.Paper1.not_Lemma_4_2
@@ -328,7 +328,7 @@ end Slice_p1
 section Slice_p2
 
 /-! Slice p2: CRS-I (Paper 2) rows, CRS-I errata rows, slow-chemotaxis rows.
-One `example` per `dominated-by` claim in p2_AUDIT.md. -/
+One `example` per implied statement. -/
 
 noncomputable section
 
@@ -414,7 +414,7 @@ example (p : CM2Params) (hN : p.N = 1) (hχ : 0 < p.χ₀)
 
 open MeasureTheory Set Filter Chemotaxis.IntervalDomain
   Chemotaxis.Paper2.IntervalFullKernelFullQGradient in
-/-- `Lemma_2_4_interval_full_q_sigma_zero` is dominated by `Lemma_2_3_interval_full_q`
+/-- `Lemma_2_4_interval_full_q_sigma_zero` is implied by `Lemma_2_3_interval_full_q`
 (row of Lemma 2.3): `exp (-(ω t)) ≤ exp (-(ω/2) t)` weakens the conclusion. -/
 example {omega : ℝ} (homega : 0 < omega) :
     ∃ C > 0, ∀ q > 1, ∀ t > 0, ∀ f : ℝ → ℝ,
@@ -440,7 +440,7 @@ example {omega : ℝ} (homega : 0 < omega) :
 /-! ## Lemma 2.5 -/
 
 open Chemotaxis.Paper2 in
-/-- `Lemma_2_5_sharp_bound` is dominated by `Lemma_2_5_full_statement`: its first two
+/-- `Lemma_2_5_sharp_bound` is implied by `Lemma_2_5_full_statement`: its first two
 conjuncts, the second instantiated at `v = 1/β`. -/
 example {beta : ℝ} (hbeta : 0 < beta) :
     (∀ v > 0, beta * v / (1 + v) ^ (1 + beta) ≤ Psi_beta beta) ∧
@@ -532,24 +532,24 @@ end Slice_p2
 
 section Slice_p3
 
-/-! ## Paper 3 (CRS-II): dominance claims -/
+/-! ## Paper 3 (CRS-II): implied statements -/
 
-/- Theorem 2.1 part (1): dominated by `Theorem_2_1_corrected_intervalDomainM` (first conjunct). -/
+/- Theorem 2.1 part (1): implied by `Theorem_2_1_corrected_intervalDomainM` (first conjunct). -/
 open Chemotaxis.Paper2 Chemotaxis.Paper3 Chemotaxis.IntervalDomain in
 example (p : CM2Params) : Theorem_2_1_part1_corrected intervalDomainM p :=
   (Theorem_2_1_corrected_intervalDomainM p).1
 
-/- Theorem 2.1 part (2): dominated by `Theorem_2_1_corrected_intervalDomainM` (second conjunct). -/
+/- Theorem 2.1 part (2): implied by `Theorem_2_1_corrected_intervalDomainM` (second conjunct). -/
 open Chemotaxis.Paper2 Chemotaxis.Paper3 Chemotaxis.IntervalDomain in
 example (p : CM2Params) : Theorem_2_1_part2 intervalDomainM p :=
   (Theorem_2_1_corrected_intervalDomainM p).2.1
 
-/- Theorem 2.1 part (3): dominated by `Theorem_2_1_corrected_intervalDomainM` (third conjunct). -/
+/- Theorem 2.1 part (3): implied by `Theorem_2_1_corrected_intervalDomainM` (third conjunct). -/
 open Chemotaxis.Paper2 Chemotaxis.Paper3 Chemotaxis.IntervalDomain in
 example (p : CM2Params) : Theorem_2_1_part3 intervalDomainM p :=
   (Theorem_2_1_corrected_intervalDomainM p).2.2.1
 
-/- Theorem 2.1 part (4): dominated by `Theorem_2_1_corrected_intervalDomainM` (fourth conjunct,
+/- Theorem 2.1 part (4): implied by `Theorem_2_1_corrected_intervalDomainM` (fourth conjunct,
 same constants package). -/
 open Chemotaxis.Paper2 Chemotaxis.Paper3 Chemotaxis.IntervalDomain in
 example (p : CM2Params) :
@@ -557,7 +557,7 @@ example (p : CM2Params) :
       (intervalDomainMPhysicalPart4Constants p) :=
   (Theorem_2_1_corrected_intervalDomainM p).2.2.2
 
-/- Theorem 2.2 concrete: dominated by `intervalDomainM_Theorem_2_2_Eventual_of_critical_spectrum`
+/- Theorem 2.2 concrete: implied by `intervalDomainM_Theorem_2_2_Eventual_of_critical_spectrum`
 (instance at the concrete package, which uses the critical spectrum by `rfl`). -/
 open Chemotaxis.Paper2 Chemotaxis.Paper3 Chemotaxis.IntervalDomain in
 example (p : CM2Params) (M0 uBar vLower : ℝ) :
@@ -569,7 +569,7 @@ example (p : CM2Params) (M0 uBar vLower : ℝ) :
     (intervalDomainMSectorialPaper3Constants p M0 uBar vLower)
     (intervalDomainMSectorialPaper3Constants_usesCriticalSpectrum p M0 uBar vLower)
 
-/- Theorem 2.5 minimal1: dominated by `intervalDomainM_Theorem_2_5_EventualGlobalStabilityFormula`
+/- Theorem 2.5 minimal1: implied by `intervalDomainM_Theorem_2_5_EventualGlobalStabilityFormula`
 (left disjunct of `MinimalGlobalStabilityFormulaConditionFullM`). -/
 open Chemotaxis.Paper2 Chemotaxis.Paper3 Chemotaxis.IntervalDomain in
 example (p : CM2Params) (hN : p.N = 1)
@@ -585,7 +585,7 @@ example (p : CM2Params) (hN : p.N = 1)
   intervalDomainM_Theorem_2_5_EventualGlobalStabilityFormula
     p hN hm ha0 hb0 hbeta huStar (Or.inl hcond)
 
-/- Theorem 2.5 minimal2: dominated by `intervalDomainM_Theorem_2_5_EventualGlobalStabilityFormula`
+/- Theorem 2.5 minimal2: implied by `intervalDomainM_Theorem_2_5_EventualGlobalStabilityFormula`
 (right disjunct of `MinimalGlobalStabilityFormulaConditionFullM`). -/
 open Chemotaxis.Paper2 Chemotaxis.Paper3 Chemotaxis.IntervalDomain in
 example (p : CM2Params) (hN : p.N = 1)
@@ -623,7 +623,7 @@ example : Chemotaxis.Paper3.IntervalDomainCorrectedAppendixSemigroupLemmas.Corre
 example : Chemotaxis.Paper3.IntervalDomainCorrectedAppendixSemigroupLemmas.CorrectedLemma_A_4 :=
   Chemotaxis.Paper2.IntervalDomainCorrectedSemigroupLemmas.intervalDomain_CorrectedLemma_2_3
 
-/-! ### Optional: encoding transport at m = 1 (not dominance claims)
+/-! ### Encoding transport at m = 1
 
 If these compile, the m = 1 `intervalDomain` rows of CRS-II Theorems 2.3 and 2.4 follow from the
 general-m `intervalDomainM` rows, and can be demoted. Theorem 2.5 has no analogue: its m = 1 row

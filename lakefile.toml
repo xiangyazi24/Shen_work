@@ -1,7 +1,7 @@
 name = "Chemotaxis"
 version = "0.1.0"
 keywords = ["math"]
-defaultTargets = ["Chemotaxis", "ShiftingHabitat"]
+defaultTargets = ["Chemotaxis"]
 
 [leanOptions]
 pp.unicode.fun = true # pretty-prints `fun a ↦ b`
@@ -18,5 +18,3 @@ rev = "0df444a360eaa60ab8c11dca51a86af692955474"
 [[lean_lib]]
 name = "Chemotaxis"
 
-[[lean_lib]]
-name = "ShiftingHabitat"
