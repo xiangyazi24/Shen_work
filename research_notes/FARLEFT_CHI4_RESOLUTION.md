@@ -87,7 +87,7 @@ The repository constructs and verifies this PDE counterexample already at
 Lean:
 
 - `convectiveEscapeProfile_no_uniform_left_floor`
-- `IsTravelingWave.convectiveEscape_quantifier_obstruction`
+- `Chemotaxis.Paper1.IsTravelingWave.convectiveEscape_quantifier_obstruction`
 - `exists_genuine_convectiveEscape_counterexample_chi_zero`
 
 This counterexample rules out an unconditional theorem for broad front-like

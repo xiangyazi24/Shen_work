@@ -1,0 +1,17 @@
+Job 21553, default budgets, lean -j1 -D Elab.async=false
+PASS ShenWork/Paper1/WholeLineChiPosWeightedEntropyDissipation.lean
+PASS ShenWork/Paper3/MinimalSteadyWADirection.lean
+budget 0
+Integrated build, root comparisons, protected declarations, added helpers and source digest
+Build completed successfully (9880 jobs).
+warnings 0 errors 0
+Root types and axioms match
+4294
+4
+1024b32cf263f76844d4afd708229f7e22fd893156b0592ac6de0345d4a9a11b  second.types
+45b4f62b663d628bad9567eb14bfb8edc36844e557da6e3c070e02375d72013d  second.axioms
+3e0d03af829f94b4e671f3b43e847a610dd62ab79d5835942d0121f2293629a8  second.protected
+2eb2e8f1e201ce346e202d71f126ec621c4d99fd7a479e2dcfb10422af9a9be2  second.helpers
+56a6037fac0a18e34d3dcec25341cbea10a6e315cf444d92d7e1d48cb539aa1d
+Matched renamed types 61
+second 0

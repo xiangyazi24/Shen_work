@@ -1,0 +1,209 @@
+reason	kind	old
+generated	decl	CM2Params.mk
+generated	decl	CM2Params.mk.congr_simp
+generated	decl	CMParams.mk
+generated	decl	IsClassicalSolution.mk
+generated	decl	IsTravelingWave.mk
+generated	decl	ShenWork.CosineParsevalBridge.unitIntervalEvenReflection.eq_1
+ASCII field	decl	ShenWork.HigherDim.Parameters.α
+ASCII field	decl	ShenWork.HigherDim.Parameters.α_pos
+ASCII field	decl	ShenWork.HigherDim.Parameters.β
+ASCII field	decl	ShenWork.HigherDim.Parameters.β_nonneg
+ASCII field	decl	ShenWork.HigherDim.Parameters.γ
+ASCII field	decl	ShenWork.HigherDim.Parameters.γ_pos
+ASCII field	decl	ShenWork.HigherDim.Parameters.μ
+ASCII field	decl	ShenWork.HigherDim.Parameters.μ_pos
+ASCII field	decl	ShenWork.HigherDim.Parameters.ν
+ASCII field	decl	ShenWork.HigherDim.Parameters.ν_pos
+ASCII field	decl	ShenWork.HigherDim.Parameters.χ
+ASCII field	decl	ShenWork.HigherDim.Parameters.χ_pos
+ASCII field	decl	ShenWork.IntervalConjugatePicard.ConjugateMildExistenceFloorData.C₀
+ASCII field	decl	ShenWork.IntervalConjugatePicard.ConjugateMildExistenceFloorData.hC₀
+ASCII field	decl	ShenWork.IntervalConjugatePicard.UniformConjugateMildExistenceCore.C₀
+ASCII field	decl	ShenWork.IntervalConjugatePicard.UniformConjugateMildExistenceCore.hC₀
+ASCII field	decl	ShenWork.IntervalConjugatePicard.UniformConjugateMildExistenceCore.hC₀_eq
+generated	decl	ShenWork.IntervalDomainExistence.P3MoserEnergyContinuity.instTopologicalSpacePointIntervalDomain
+generated	decl	ShenWork.IntervalDomainExistence.P3MoserEnergyContinuity.intervalDomain_lift_continuousOn_Icc_of_continuous.match_1_1
+generated	decl	ShenWork.IntervalDomainPdeUProducer.HasSpectralPdeAgreement.mk
+generated	decl	ShenWork.IntervalMildFrontierFromSpectral.mildSolution_jointContinuousOn_closed.match_1_1
+generated	decl	ShenWork.IntervalMildFrontierFromSpectral.mildSolution_jointContinuousOn_closed.match_1_3
+generated	decl	ShenWork.IntervalMildFrontierFromSpectral.mildSolution_timeDeriv_jointContinuousOn_closed.match_1_1
+generated	decl	ShenWork.IntervalMildFrontierFromSpectral.mildSolution_timeDeriv_jointContinuousOn_closed.match_1_3
+ASCII field	decl	ShenWork.IntervalMildRegularityBootstrap.RestartCosineRepresentation.a₀
+ASCII field	decl	ShenWork.IntervalMildRegularityBootstrap.RestartCosineRepresentation.ha₀
+ASCII field	decl	ShenWork.IntervalMildRegularityBootstrap.RestartCosineRepresentation.hτ
+ASCII field	decl	ShenWork.IntervalMildRegularityBootstrap.RestartCosineRepresentation.τ
+generated	decl	ShenWork.IntervalMildToClassical.GradientMildClassicalRegularityFrontierData.mk
+generated	decl	ShenWork.IntervalMildToLocalExistence.GradientMildClassicalFrontierCoreData.mk
+generated	decl	ShenWork.IntervalNHGBrickC.gR.eq_1
+ASCII field	decl	ShenWork.IntervalPicardLimitCoeffConv.PicardConvFacts.C₀
+ASCII field	decl	ShenWork.IntervalPicardLimitCoeffConv.PicardConvFacts.hC₀
+generated	decl	ShenWork.IntervalPicardSourceTower.TowerInputs.mk
+generated	decl	ShenWork.IntervalPicardTowerSupply.ResidualAtDatum.mk
+generated	decl	ShenWork.IntervalRestartSliceLipschitz.u₀_cosineCoeff_bound.match_1_1
+ASCII other	decl	ShenWork.IntervalTimeSoftClamp.φ
+generated	decl	ShenWork.IntervalTimeSoftClamp.φ.eq_1
+ASCII other	decl	ShenWork.IntervalTimeSoftClamp.ψ
+generated	decl	ShenWork.PDE.F1ProbeFractionalMultiplier.shiftedNeumannFractionalGeneratorHeatCoeff.eq_1
+generated	decl	ShenWork.PDE.IntervalMildSourceDecayHelper.IntervalWeakH2Neumann.mk
+ASCII field	decl	ShenWork.PDE.PositiveFloorPicard.PositiveFloorPicardData.C₀
+ASCII field	decl	ShenWork.PDE.PositiveFloorPicard.PositiveFloorPicardData.hC₀
+ASCII field	decl	ShenWork.Paper1.ChiOneWeightedEntropySlice.w'_cont
+ASCII field	decl	ShenWork.Paper1.Paper1NegativeLocalStepScalarData.hrmκ
+ASCII field	decl	ShenWork.Paper1.Paper1NegativeLocalStepScalarData.hrpκ
+ASCII field	decl	ShenWork.Paper1.Paper1NegativeLocalStepScalarData.hΛ
+ASCII field	decl	ShenWork.Paper1.Paper1NegativeLocalStepScalarData.hΛ0
+ASCII field	decl	ShenWork.Paper1.Paper1NegativeLocalStepScalarData.hκ
+ASCII field	decl	ShenWork.Paper1.Paper1NegativeLocalStepScalarData.Λ
+ASCII field	decl	ShenWork.Paper1.Paper1PositiveLocalStepScalarData.hrmκ
+ASCII field	decl	ShenWork.Paper1.Paper1PositiveLocalStepScalarData.hrpκ
+ASCII field	decl	ShenWork.Paper1.Paper1PositiveLocalStepScalarData.hΛ
+ASCII field	decl	ShenWork.Paper1.Paper1PositiveLocalStepScalarData.hΛ0
+ASCII field	decl	ShenWork.Paper1.Paper1PositiveLocalStepScalarData.Λ
+ASCII field	decl	ShenWork.Paper1.PaperLemma42ExactConditions.hα_le
+ASCII field	decl	ShenWork.Paper1.PaperLemma42ExactConditions.hκ0
+ASCII field	decl	ShenWork.Paper1.PaperLemma42ExactConditions.hκ1
+ASCII field	decl	ShenWork.Paper1.PaperLemma42ExactConditions.hχ
+generated	decl	ShenWork.Paper1.PaperStepRouteAStructuralData.mk
+ASCII field	decl	ShenWork.Paper1.PaperUpperBarrierSuperScalarConditions.hmκ
+ASCII field	decl	ShenWork.Paper1.PaperUpperBarrierSuperScalarConditions.hα
+ASCII field	decl	ShenWork.Paper1.PaperUpperBarrierSuperScalarConditions.hγκ
+ASCII field	decl	ShenWork.Paper1.PaperUpperBarrierSuperScalarConditions.hκ1
+ASCII field	decl	ShenWork.Paper1.PaperUpperBarrierSuperScalarConditions.hχ
+ASCII field	decl	ShenWork.Paper1.PositivePaperLemma42ExactConditions.hα_eq
+ASCII field	decl	ShenWork.Paper1.PositivePaperLemma42ExactConditions.hκ0
+ASCII field	decl	ShenWork.Paper1.PositivePaperLemma42ExactConditions.hκ1
+ASCII field	decl	ShenWork.Paper1.PositivePaperLemma42ExactConditions.hχ_nonneg
+ASCII field	decl	ShenWork.Paper1.PositivePaperLemma42ExactConditions.hχ_small
+generated	decl	ShenWork.Paper1.PositiveUpperBarrierExpStrictContactResidual.mk
+generated	decl	ShenWork.Paper1.PositiveUpperBarrierRemainingContactResidual.mk
+ASCII field	decl	ShenWork.Paper1.SmallDensityCoercive.hη
+ASCII field	decl	ShenWork.Paper1.WholeLineLocalMomentNonnegativeEnergyData.hκ
+ASCII field	decl	ShenWork.Paper1.WholeLineLocalMomentTimeData.hδ
+ASCII field	decl	ShenWork.Paper1.WholeLineLocalMomentTimeData.δ
+ASCII field	decl	ShenWork.Paper2.BFormPositiveDatumNegPart.TruncatedConjugateMildExistenceData.C₀
+ASCII field	decl	ShenWork.Paper2.BFormPositiveDatumNegPart.TruncatedConjugateMildExistenceData.hC₀
+ASCII field	decl	ShenWork.Paper2.BFormPositiveDatumNegPart.TruncatedNegativePartEnergyCoreRegularData.E'
+generated	decl	ShenWork.Paper2.HresWiring.PicardIterateResidualCore.mk
+generated	decl	ShenWork.Paper2.IntervalChiNegAssembly.TruncatedJensenStrictPosDataFor.mk
+generated	decl	ShenWork.Paper2.IntervalChiNegAssembly.UniformTruncatedAssemblyInputs.mk
+ASCII field	decl	ShenWork.Paper2.IntervalDomainL2UBoundedDatumUniform.bdd₀
+generated	decl	ShenWork.Paper2.IntervalDomainL2UDifferenceEnergyFrontier.mk
+generated	decl	ShenWork.Paper2.IntervalDomainL2UDifferenceEnergyFrontierBuilder.mk
+generated	decl	ShenWork.Paper2.IntervalDomainTheorem13.IntervalDomainTheorem13FrontierData.mk
+generated	decl	ShenWork.Paper2.LedgerSweep.ReducedLimitRegularityInputs.mk
+generated	decl	ShenWork.Paper2.MildLocalChi0.LimitRegularityInputs.mk
+ASCII field	decl	ShenWork.Paper2.PicardLimitK1Weak.LocalRestartWeak.a₀
+ASCII field	decl	ShenWork.Paper2.PicardLimitK1Weak.LocalRestartWeak.ha₀
+ASCII field	decl	ShenWork.Paper2.PicardLimitK1Weak.LocalRestartWeak.hdτW
+ASCII field	decl	ShenWork.Paper2.PicardLimitK1Weak.LocalRestartWeak.hα
+ASCII field	decl	ShenWork.Paper2.PicardLimitK1Weak.LocalRestartWeak.hσd
+ASCII field	decl	ShenWork.Paper2.PicardLimitK1Weak.LocalRestartWeak.hστ
+ASCII field	decl	ShenWork.Paper2.PicardLimitK1Weak.LocalRestartWeak.τ
+generated	decl	ShenWork.Paper2.Thm11ChiZeroCoreProvider.reducedLimitRegularityInputs_of_picard.match_1
+generated	decl	ShenWork.Paper2.Thm11ChiZeroResidual.PicardIterateResidualData.mk
+generated	decl	ShenWork.Paper2.TruncatedGradientWindow.TruncatedGradientWindowWiring.mk
+generated	decl	ShenWork.Paper2.TruncatedGradientWindow.TruncatedLeftProfileWiring.mk
+generated	decl	ShenWork.Paper3.EliminatedFluxDerivativeRouteABounds.mk
+generated	decl	ShenWork.Paper3.EliminatedFluxDerivativeRouteAL2Data.mk
+generated	decl	ShenWork.Paper3.FullNonlinearRemainderRouteAData.mk
+generated	decl	ShenWork.PaperOne.wholeLineHalfEnergy.eq_1
+ASCII other	decl	ShenWork.Wiener.WA.algebraRatInst'
+ASCII other	decl	ShenWork.Wiener.WA.evalLinₗ
+generated	decl	ShenWork.Wiener.WA.evalLinₗ.eq_1
+ASCII theorem	decl	ShenWork.Wiener.WA.isScalarTowerRat'
+ASCII other	decl	ShenWork.Wiener.WA.normedAlgebraRatInst'
+ASCII other	decl	_private.ShenWork.PDE.IntervalTimeSoftClamp.0.ShenWork.IntervalTimeSoftClamp.ψleft
+ASCII other	decl	_private.ShenWork.PDE.IntervalTimeSoftClamp.0.ShenWork.IntervalTimeSoftClamp.ψright
+generated	decl	_private.ShenWork.Paper2.IntervalResolverWeakODEBridge.0.ShenWork.IntervalResolverWeakBounds.bridgeCosineTestCoeff.eq_1
+generated	decl	_private.ShenWork.Paper2.IntervalResolverWeakODEBridge.0.ShenWork.IntervalResolverWeakBounds.bridge_cosine_parseval_pairing._simp_1_2
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.ae_mem_Ioo_unitInterval._simp_1_1
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.ae_mem_Ioo_unitInterval._simp_1_2
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_1
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_10
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_2
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_3
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_4
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_5
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_6
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_7
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_8
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_fluxTestDualityData._proof_9
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_logistic_aestronglyMeasurable.match_1_1
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_negativePartTest_deriv_ae_bound_volume._simp_1_1
+generated	decl	_private.ShenWork.Paper2.IntervalTruncatedEnergyProducer.0.ShenWork.Paper2.IntervalTruncatedEnergyProducer.truncatedLimit_test_continuousOn.match_1_1
+generated	decl	heatSemigroup.eq_1
+generated	decl	kappa.eq_1
+generated	decl	modifiedSemigroup.eq_1
+generated	decl	unitIntervalCosineEigenvalue.eq_1
+generated	decl	unitIntervalCosineHeatGradientMultiplier.eq_1
+generated	decl	unitIntervalCosineHeatGradientPointWeight.eq_1
+generated	decl	unitIntervalCosineHeatPointEnergy.eq_1
+generated	decl	unitIntervalCosineHeatPointWeight.eq_1
+generated	decl	unitIntervalCosineHeatTraceMajorant.eq_1
+generated	decl	unitIntervalCosineHeatValue.eq_1
+generated	decl	unitIntervalCosineL2TsumEnergy.eq_1
+generated	decl	unitIntervalCosineL2TsumNorm.eq_1
+generated	decl	unitIntervalCosineMode.eq_1
+generated	decl	unitIntervalCosineReciprocalEigenvalueTerm.eq_1
+previous	decl	ShenWork.GWA.GWA
+previous	decl	ShenWork.GWA.GWA.add_toFun
+previous	decl	ShenWork.GWA.GWA.casesOn
+previous	decl	ShenWork.GWA.GWA.ctorIdx
+previous	decl	ShenWork.GWA.GWA.ext
+previous	decl	ShenWork.GWA.GWA.ext_iff
+previous	decl	ShenWork.GWA.GWA.gMemW_of_lp
+previous	decl	ShenWork.GWA.GWA.gWeight_ne_zero
+previous	decl	ShenWork.GWA.GWA.instAdd
+previous	decl	ShenWork.GWA.GWA.instAddCommGroup
+previous	decl	ShenWork.GWA.GWA.instCompleteSpace
+previous	decl	ShenWork.GWA.GWA.instModuleComplex
+previous	decl	ShenWork.GWA.GWA.instNeg
+previous	decl	ShenWork.GWA.GWA.instNorm
+previous	decl	ShenWork.GWA.GWA.instNormedAddCommGroup
+previous	decl	ShenWork.GWA.GWA.instNormedSpaceComplex
+previous	decl	ShenWork.GWA.GWA.instSMulComplex
+previous	decl	ShenWork.GWA.GWA.instSMulInt
+previous	decl	ShenWork.GWA.GWA.instSMulNat
+previous	decl	ShenWork.GWA.GWA.instSub
+previous	decl	ShenWork.GWA.GWA.instZero
+previous	decl	ShenWork.GWA.GWA.isometry_toLpFun
+previous	decl	ShenWork.GWA.GWA.mem
+previous	decl	ShenWork.GWA.GWA.memℓp_of_gMemW
+previous	decl	ShenWork.GWA.GWA.memℓp_one_weighted_iff
+previous	decl	ShenWork.GWA.GWA.mk
+previous	decl	ShenWork.GWA.GWA.mk.inj
+previous	decl	ShenWork.GWA.GWA.mk.injEq
+previous	decl	ShenWork.GWA.GWA.mk.noConfusion
+previous	decl	ShenWork.GWA.GWA.mk.sizeOf_spec
+previous	decl	ShenWork.GWA.GWA.neg_toFun
+previous	decl	ShenWork.GWA.GWA.noConfusion
+previous	decl	ShenWork.GWA.GWA.noConfusionType
+previous	decl	ShenWork.GWA.GWA.normCore
+previous	decl	ShenWork.GWA.GWA.norm_def
+previous	decl	ShenWork.GWA.GWA.norm_gWeight_smul
+previous	decl	ShenWork.GWA.GWA.norm_toLpFun
+previous	decl	ShenWork.GWA.GWA.nsmul_toFun
+previous	decl	ShenWork.GWA.GWA.ofLpFun
+previous	decl	ShenWork.GWA.GWA.ofLpFun_toFun
+previous	decl	ShenWork.GWA.GWA.one_toReal_pos
+previous	decl	ShenWork.GWA.GWA.rec
+previous	decl	ShenWork.GWA.GWA.recOn
+previous	decl	ShenWork.GWA.GWA.smul_toFun
+previous	decl	ShenWork.GWA.GWA.sub_toFun
+previous	decl	ShenWork.GWA.GWA.test_norm
+previous	decl	ShenWork.GWA.GWA.toFun
+previous	decl	ShenWork.GWA.GWA.toLpFun
+previous	decl	ShenWork.GWA.GWA.toLpFun_coe
+previous	decl	ShenWork.GWA.GWA.weightEquiv
+previous	decl	ShenWork.GWA.GWA.weightIsometryEquiv
+previous	decl	ShenWork.GWA.GWA.zero_toFun
+previous	decl	ShenWork.GWA.GWA.zsmul_toFun
+previous	decl	ShenWork.Paper1.capWeightedCoMovingRawDQL2ProfileIcc_norm_le_restart_fixedPoint_wave_of_logDerivative_fixedProfile
+previous	decl	ShenWork.Paper1.exists_paper5WeightedGeneratorForcingExpandedPositiveWindowL2Trajectory_uniform_holder_of_uniform_moduli
+previous	decl	ShenWork.Paper1.exists_paper5WeightedGeneratorForcingNaturalPositiveWindowL2Trajectory_holder_data_of_population_H1_trajectories_and_classical_wave
+previous	decl	ShenWork.Paper1.exists_paper5WeightedGeneratorForcingNaturalPositiveWindowL2Trajectory_holder_data_of_population_H1_trajectories_and_coefficient_data
+previous	decl	ShenWork.Paper1.paper5WeightedGeneratorForcingExpandedPositiveWindowL2Trajectory_norm_sub_le_of_population_H1_modulus
+previous	decl	ShenWork.Paper1.wholeLineCauchyBUCMildFixedPoint_coMoving_wavePerturbation_restart_capWeightedRawSpatialDQ_identity
+previous	decl	ShenWork.Paper2.intervalConjugateDuhamel_deriv_hasDerivAt_and_secondDeriv_intervalIntegrable_of_late_deriv_holder
+previous	decl	ShenWork.Paper1.even_card_of_involution

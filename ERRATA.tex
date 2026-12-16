@@ -13,7 +13,7 @@
 
 \hypersetup{
   pdftitle={Detailed errata and statement audit for the chemotaxis--logistic trilogy},
-  pdfauthor={ShenWork formalization project}
+  pdfauthor={Chemotaxis formalization project}
 }
 
 \newcommand{\R}{\mathbb{R}}
@@ -34,7 +34,7 @@
 
 \title{Detailed Errata and Statement Audit\\
 \large Three chemotaxis--logistic papers formalized in Lean~4}
-\author{\code{ShenWork} formalization project}
+\author{\code{Chemotaxis} formalization project}
 \date{27 July 2026}
 
 \begin{document}
@@ -212,12 +212,12 @@ root window
 \]
 and moving-frame weighted convergence.  The main certificates are:
 \begin{itemize}[leftmargin=2em]
-\item \code{paper531_kappa_not_between_perturbed_roots},
-  \code{paper531_kappa_lt_rootMinus}, and
-  \code{paper531_positive_inside_stated_weight_window} in
+\item \code{weight_kappa_not_between_perturbed_roots},
+  \code{weight_kappa_lt_rootMinus}, and
+  \code{weight_positive_inside_stated_weight_window} in
   \code{Paper1/Theorem12RootObstruction.lean};
 \item \code{laboratoryWeightedL2Energy_eq_exp_mul_coMoving} in
-  \code{Paper1/Theorem12CoordinateAudit.lean};
+  \code{Paper1/Theorem12LaboratoryWeightedEnergy.lean};
 \item the corrected flux identity in
   \code{Paper1/Theorem12MeanCoefficients.lean};
 \item the squared Young term and resolver cap in
@@ -226,10 +226,10 @@ and moving-frame weighted convergence.  The main certificates are:
   \code{Paper1/Theorem12LogDerivative.lean}.
 \end{itemize}
 The corrected headline theorems are
-\code{paper1_Theorem_1_2_chi_pos_unconditional},
-\code{paper1_Theorem_1_2_chi_zero_unconditional}, and
-\code{paper1_Theorem_1_2_chi_neg_unconditional}.  Their quantified weight
-range begins at the corrected \code{paper531RootMinus}.
+\code{paper1_Theorem_1_2_chi_pos_of_stable_regime_lt_half_lt_chiStar_critical},
+\code{paper1_Theorem_1_2_chi_zero_of_stable_regime}, and
+\code{paper1_Theorem_1_2_chi_neg_of_stable_regime}.  Their quantified weight
+range begins at the corrected \code{weightRootMinus}.
 
 \subsection{E2: Lemma 4.2, constant subsolution}
 
@@ -290,7 +290,7 @@ For example, the formalization proves the constant branch from
 \]
 It also proves the \(\chi=0\) lower- and constant-subsolution slices under
 the corresponding \(D\)-scale hypotheses.  The refutation is
-\code{not_Lemma_4_2} in \code{Paper1/Statements.lean}; the strengthened
+\code{not_Lemma_4_2} in \code{Paper1/TravelingWaveEstimates.lean}; the strengthened
 lemmas in the same file include
 \code{constant_subsolution_frozenWaveOperator_nonneg_of_half_bound_trap} and
 \code{Lemma_4_2_chi_zero_subsolutions_of_D_ge_one}.
@@ -336,7 +336,12 @@ verbatim in the paper's proof is
 \code{not_Theorem_1_2_intervalDomain_of_a_pos_b_zero} and
 \code{not_Theorem_1_2_intervalDomain_when_a_pos_b_zero} in
 \code{Paper2/IntervalDomainTheorem12Refutation.lean}.  The corrected
-headline is \code{Theorem_1_2_intervalDomain_unconditional}.
+statement is \code{CorrectedTheorem_1_2}, proved on \code{intervalDomainM} as
+\code{correctedTheorem12_intervalDomainM}.  The legacy form
+\code{Theorem_1_2_intervalDomain_of_logistic_guard} on the linear-flux
+\code{intervalDomain} is global and bounded for \(m=1\); for \(0<m<1\) it
+asserts only a bounded classical solution on some positive time interval
+(local existence).
 
 \subsection{E4: Theorem 1.3(iv), exponent-domain gap}
 
@@ -380,15 +385,18 @@ The proof-supported amendment is
   \max\{1,N\alpha/2\}>2-2m.
 \]
 The formalization records the corrected paper-constant route in
-\code{Theorem_1_3_intervalDomainM_caseIV_with_paperConstants}.  It also closes
-the printed theorem's actual one-dimensional conclusion for \(m<1\) by a
-separate guard analysis: the global conjunct is printed only for \(m\ge1\),
-while the bounded local branch is proved by
-\code{Theorem_1_3_intervalDomainM_of_m_lt_one}.  The combined capstone is
-\code{Theorem_1_3_intervalDomainM_caseIV_all_m}.  This alternative closure
-does not make the displayed Section~5.4 invocation valid; it explains why
-the repository can prove the final disjunct without silently endorsing that
-step.
+\code{Theorem_1_3_intervalDomainM_caseIV_with_paperConstants}, for \(m\ge1\)
+(the exponent guard is automatic there).  For \(m<1\) it proves only the legacy
+form of the theorem: the global conjunct is printed only for \(m\ge1\), and the
+bounded local branch \code{Theorem_1_3_intervalDomainM_of_m_lt_one} asserts a
+bounded classical solution on some positive time interval (local existence),
+not the printed (1.23) for the maximal solution.  The combined statement
+\code{Theorem_1_3_intervalDomainM_caseIV_all_m} has the same limitation for
+\(m<1\).  The Lean witness \code{Theorem_1_3_intervalDomainM_caseIVGuardCounter}
+uses the admitted tuple \(N=1\), \(m=\frac14\), \(\gamma=2\),
+\(\alpha=\frac12\), \(\beta=\frac12\), constants \(K=0\), for which
+\(q_*=1\) and \(s(q_*)=\frac34<1\).  This local branch does not make the
+displayed Section~5.4 invocation valid.
 
 \subsection{E5: Proposition 1.1, maximal-continuation wording}
 
@@ -406,7 +414,7 @@ solutions into a global branch.
 
 This is a wording and carrier clarification.  The Lean witness against the
 over-literal producer is
-\code{not_legacyFiniteHorizonAlternativeProducer_of_positive_equilibrium};
+\code{not_finiteHorizonAlternativeForAllSolutions_of_positive_equilibrium};
 the corrected endpoint-tail statement is
 \code{correctedProposition_1_1_intervalDomainM} in
 \code{Paper2/IntervalDomainMMaximalContinuationAlternative.lean}.
@@ -436,7 +444,7 @@ relevant \(L^p\)-mass at \(t=0\), then applies the scalar comparison on the
 closed interval.  The exact certificates are
 \code{not_Lemma_2_7_intervalDomain} and
 \code{Lemma_2_7_intervalDomain_from_continuous_bound} in
-\code{Paper2/IntervalDomainLemma27Unconditional.lean}.  In the PDE
+\code{Paper2/IntervalDomainLemma27CounterexampleAndMass.lean}.  In the PDE
 application the classical initial trace supplies precisely this missing
 endpoint information.
 
@@ -511,9 +519,12 @@ The correct statement separates two regimes:
 \end{enumerate}
 The linear stability/instability threshold itself is unaffected.
 
-The interval-domain obstruction is
+The Lean refutation of the all-time form on the interval is
 \code{not_intervalDomain_Theorem_2_5_original_allTime} in
-\code{Paper3/IntervalDomainSectorialCorrectedObstruction.lean}.  The public
+\code{Paper3/IntervalDomainSectorialCorrectedObstruction.lean}.  It is an
+interface refutation, not the rough-data mechanism above: the solution predicate
+leaves the stored slice \(v(0)\) unconstrained, and the witness is the constant
+orbit \(u\equiv u_*\) with \(v(0)\) re-anchored to \(v_*+A+2\).  The public
 headline theorems in the repository use
 \code{EventualExponentialC1ConvergenceWith} and orbit-dependent positive entry
 times.  The same correction applies wherever Theorems~2.3--2.5 invoke
@@ -528,7 +539,7 @@ reported as counterexamples to the source papers.
 \begin{enumerate}[leftmargin=2em,itemsep=5pt]
 \item \textbf{Traveling-wave Lemma 4.1.}
   The Lean proposition \code{Lemma_4_1} in
-  \code{Paper1/Statements.lean} omitted the printed negative-branch speed
+  \code{Paper1/TravelingWaveEstimates.lean} omitted the printed negative-branch speed
   threshold and upper bound on \(M\), and combined the two separately stated
   barriers into a global minimum.  Consequently \code{not_Lemma_4_1} refutes
   that stronger Lean proposition.  Likewise,
@@ -543,7 +554,7 @@ reported as counterexamples to the source papers.
   this is a test of an overly universal API.
 
 \item \textbf{Part I Theorem 1.3 \code{FrontierData}.}
-  \code{not_IntervalDomainTheorem13FrontierData_of_real_regime} refutes an
+  \code{not_IntervalDomainTheorem13CriterionData_of_real_regime} refutes an
   earlier structure containing arbitrary total functions and a global
   extension field.  Those fields are not printed hypotheses.  The genuine
   paper issue is only the exponent-domain gap E4.

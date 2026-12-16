@@ -48,14 +48,23 @@ semigroup data.
 - **Theorem 1.2 — false for `a>0, b=0`.** The spatially constant solution
   `u(t)=c exp(at)`, `v=(ν/μ)u^γ` is global and unbounded. The corrected guard is
   `a=0 ∨ b>0`. Lean:
-  `not_Theorem_1_2_intervalDomain_of_a_pos_b_zero`; corrected headline:
-  `Theorem_1_2_intervalDomain_unconditional`.
+  `not_Theorem_1_2_intervalDomain_of_a_pos_b_zero`; corrected statement:
+  `CorrectedTheorem_1_2`, proved on `intervalDomainM` as
+  `correctedTheorem12_intervalDomainM`. The legacy form
+  `Theorem_1_2_intervalDomain_of_logistic_guard` on the linear-flux `intervalDomain`
+  is global and bounded for `m=1`; for `0<m<1` it asserts only a bounded classical
+  solution on some positive time interval (local existence).
 - **Theorem 1.3(iv) — proof gap.** The proof invokes Proposition 2.2 at
   `s(P)=(P+α)/γ`, which requires `P>2-2m`. Its seed
   `q*=max{1,Nα/2}` need not satisfy this. The concrete admitted tuple
-  `N=1, m=1/4, γ=7/2, α=2, β=1` has `s(q*)=6/7`. The formalization records the
-  proof-supported guard and also closes the printed one-dimensional conclusion
-  by a separate `m<1` analysis.
+  `N=1, m=1/4, γ=7/2, α=2, β=1` has `s(q*)=6/7`. The Lean witness
+  `Theorem_1_3_intervalDomainM_caseIVGuardCounter` uses another admitted tuple,
+  `N=1, m=1/4, γ=2, α=1/2, β=1/2` (constants `K=0`), where `s(q*)=3/4`. The
+  formalization records the proof-supported guard with the paper constants for
+  `m≥1` (`Theorem_1_3_intervalDomainM_caseIV_with_paperConstants`). For `m<1` it
+  proves only the legacy `Theorem_1_3` form, whose content there is a bounded
+  classical solution on some positive time interval (local existence), not (1.23)
+  for the maximal solution.
 - **Proposition 1.1 — maximal-continuation clarification.** The finite endpoint
   alternative belongs to the distinguished maximal continuation, not to every
   arbitrary finite local witness. The corrected endpoint-tail version is

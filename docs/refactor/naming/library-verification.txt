@@ -1,0 +1,29 @@
+PASS roots: 174 declarations
+equation in protected baseline and current: False False
+PASS protected: 5183 declarations
+175
+175
+✔ [8834/9882] Built ShiftingHabitat (2.7s)
+✔ [9881/9882] Built Chemotaxis (2.7s)
+Build completed successfully (9882 jobs).
+PASS
+warnings 0 errors 0
+Byte comparisons with mapped baseline, types and axioms, both returned 0
+010ed7f0f3dc7e1d28a535bb5d7537f2fb2852c2b2002ac452a022751a066737  verified.axioms
+68a6752fb31cb282d259e9161a7a24de95618579d70bf5e8055894cf827a05d0  verified.types
+Chemotaxis.Paper1.Theorem_1_1.holds NO_PATTERN_FOUND []
+Chemotaxis.HigherDim.Existence.exists_datum_finite_time_vanishing NO_PATTERN_FOUND []
+ShiftingHabitat.weak_competition_spatial_coexistence_of_persistence NO_PATTERN_FOUND []
+ShiftingHabitat.localResponse_neg_three NO_PATTERN_FOUND []
+ShiftingHabitat.weak_competition_spatial_coexistence_of_minorization NO_PATTERN_FOUND []
+ShiftingHabitat.weak_competition_spatial_coexistence_of_finiteBlockCertificates NO_PATTERN_FOUND []
+'ShiftingHabitat.localResponse_neg_three' depends on axioms: [propext, Classical.choice, Quot.sound]
+'ShiftingHabitat.weak_competition_spatial_coexistence_of_persistence' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ShiftingHabitat.weak_competition_spatial_coexistence_of_minorization' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'ShiftingHabitat.weak_competition_spatial_coexistence_of_finiteBlockCertificates' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

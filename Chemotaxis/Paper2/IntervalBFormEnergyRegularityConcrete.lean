@@ -1,0 +1,20 @@
+import Chemotaxis.Paper2.IntervalBFormNegativePartSquareDerivative
+import Chemotaxis.Paper2.IntervalMildPicardRegularityEndpoint
+import Chemotaxis.PDE.Interval.MoserGradientContinuityFromDx
+
+open MeasureTheory Set Filter
+open scoped Topology Interval
+
+open Chemotaxis.IntervalDomain
+  (intervalDomain intervalDomainLift intervalDomainPoint intervalMeasure)
+open Chemotaxis.IntervalMildPicardRegularityEndpoint
+open Chemotaxis.IntervalDomainExistence.MoserGradientIntegrability
+
+noncomputable section
+
+namespace Chemotaxis.Paper2.BFormPositiveDatumNegPart
+
+
+
+
+end Chemotaxis.Paper2.BFormPositiveDatumNegPart

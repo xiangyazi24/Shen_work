@@ -1,0 +1,56 @@
+Elapsed 1158 seconds
+✔ [9881/9882] Built Chemotaxis (2.8s)
+Build completed successfully (9882 jobs).
+warnings 0 errors 0
+0 axioms.diff
+46d581e69b9be0ac93f5c2f300d295ceb78e26c00d080dbdd33076f0ac64ed30  mapped/axioms
+46d581e69b9be0ac93f5c2f300d295ceb78e26c00d080dbdd33076f0ac64ed30  verified.axioms
+175
+PASS roots: 174 declarations
+equation in protected baseline and current: False False
+PASS protected: 5183 declarations
+timings verified 1406
+timing/build.log clean
+build.log clean
+wall 1103 1158
+headline kinds Counter({'theorem': 161, 'def': 12, 'inductive': 1})
+profile Chemotaxis.HigherDim.Existence.JetEstimates 0
+profile Chemotaxis.Paper1.TravelingWaveEstimates 0
+profile Chemotaxis.HigherDim.Existence.Duhamel 0
+profile Chemotaxis.HigherDim.Existence.ApproximateOperator 0
+profile Chemotaxis.HigherDim.Existence.HeatOperator 0
+  27 Chemotaxis.HigherDim.Existence.ApproximateOperator.profile
+  28 Chemotaxis.HigherDim.Existence.Duhamel.profile
+  28 Chemotaxis.HigherDim.Existence.HeatOperator.profile
+  27 Chemotaxis.HigherDim.Existence.JetEstimates.profile
+  51 Chemotaxis.Paper1.TravelingWaveEstimates.profile
+ 161 total
+==> Chemotaxis.HigherDim.Existence.ApproximateOperator.profile <==
+cumulative profiling times:
+	attribute application 0.969ms
+	blocked (unaccounted) 73.4ms
+	compilation (IR) 0.538ms
+
+==> Chemotaxis.HigherDim.Existence.Duhamel.profile <==
+cumulative profiling times:
+	aesop 322ms
+	attribute application 5.11ms
+	blocked (unaccounted) 108ms
+
+==> Chemotaxis.HigherDim.Existence.HeatOperator.profile <==
+cumulative profiling times:
+	aesop 109ms
+	attribute application 15.3ms
+	blocked (unaccounted) 123ms
+
+==> Chemotaxis.HigherDim.Existence.JetEstimates.profile <==
+cumulative profiling times:
+	attribute application 0.736ms
+	blocked (unaccounted) 66.8ms
+	compilation (IR) 0.448ms
+
+==> Chemotaxis.Paper1.TravelingWaveEstimates.profile <==
+Try this:
+  [apply] ring_nf
+  
+  The `ring` tactic failed to close the goal. Use `ring_nf` to obtain a normal form.

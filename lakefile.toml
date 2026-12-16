@@ -1,18 +1,22 @@
-name = "ShenWork"
+name = "Chemotaxis"
 version = "0.1.0"
 keywords = ["math"]
-defaultTargets = ["ShenWork"]
+defaultTargets = ["Chemotaxis", "ShiftingHabitat"]
 
 [leanOptions]
 pp.unicode.fun = true # pretty-prints `fun a ↦ b`
 relaxedAutoImplicit = false
 weak.linter.mathlibStandardSet = true
+weak.linter.style.header = false
 maxSynthPendingDepth = 3
 
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-rev = "v4.30.0"
+rev = "0df444a360eaa60ab8c11dca51a86af692955474"
 
 [[lean_lib]]
-name = "ShenWork"
+name = "Chemotaxis"
+
+[[lean_lib]]
+name = "ShiftingHabitat"

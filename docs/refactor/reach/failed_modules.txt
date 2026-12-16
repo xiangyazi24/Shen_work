@@ -1,0 +1,9 @@
+ShenWork.PDE.EigenvalueL1Space
+ShenWork.PDE.IntervalCoupledClassicalCoreRestrict
+ShenWork.Paper1.WaveSharedRateOrbit
+ShenWork.Paper1.WholeLineResolverMultiplier
+ShenWork.Paper2.IntervalBFormPrePositivityComparison
+ShenWork.Paper2.IntervalChiNegFinalAssemblyV4
+ShenWork.Paper2.ScratchCheck
+ShenWork.PaperOne.WholeLineAuxiliaryDivergenceDischarge
+ShenWork.Wiener.EWA.SourceTraceDefectDerivation

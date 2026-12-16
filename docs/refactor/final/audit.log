@@ -1,0 +1,16 @@
+headline exit 2
+Counter({'NO_PATTERN_FOUND': 161, 'ERROR': 13})
+Chemotaxis.Paper1.Theorem_1_2_amended ERROR target is not a theorem: Chemotaxis.Paper1.Theorem_1_2_amended
+Chemotaxis.Paper1.Theorem_1_3_amended ERROR target is not a theorem: Chemotaxis.Paper1.Theorem_1_3_amended
+Chemotaxis.Paper1.Theorem_1_2_amended_bounded ERROR target is not a theorem: Chemotaxis.Paper1.Theorem_1_2_amended_bounded
+Chemotaxis.Paper1.weightRootMinus ERROR target is not a theorem: Chemotaxis.Paper1.weightRootMinus
+Chemotaxis.Paper2.CorrectedTheorem_1_2 ERROR target is not a theorem: Chemotaxis.Paper2.CorrectedTheorem_1_2
+Chemotaxis.Paper2.IntervalDomainTheorem13CorrectedGlobalBounds.CorrectedTheorem_1_3_OneDimensional ERROR target is not a theorem: Chemotaxis.Paper2.IntervalDomainTheorem13CorrectedGlobalBounds.CorrectedTheorem_1_3_OneDimensional
+Chemotaxis.Paper2.IntervalDomainMContinuation.CorrectedProposition_1_1_intervalDomainM ERROR target is not a theorem: Chemotaxis.Paper2.IntervalDomainMContinuation.CorrectedProposition_1_1_intervalDomainM
+Chemotaxis.Paper3.Theorem_2_1_part1_corrected ERROR target is not a theorem: Chemotaxis.Paper3.Theorem_2_1_part1_corrected
+Chemotaxis.Paper3.EventualExponentialC1ConvergenceWith ERROR target is not a theorem: Chemotaxis.Paper3.EventualExponentialC1ConvergenceWith
+Chemotaxis.Paper1.EventualCoMovingLeftBand ERROR target is not a theorem: Chemotaxis.Paper1.EventualCoMovingLeftBand
+Chemotaxis.Paper1.ChiOneFarLeftDerivativeCompactness ERROR target is not a theorem: Chemotaxis.Paper1.ChiOneFarLeftDerivativeCompactness
+Chemotaxis.Paper1.UniformCoMovingLeftEquilibriumConvergence ERROR target is not a theorem: Chemotaxis.Paper1.UniformCoMovingLeftEquilibriumConvergence
+Chemotaxis.Paper3.MinimalGlobalStabilityFormulaConditionFullM ERROR target is not a theorem: Chemotaxis.Paper3.MinimalGlobalStabilityFormulaConditionFullM
+24287 live.tsv

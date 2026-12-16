@@ -1,0 +1,14 @@
+changed spellings 425
+0 types.diff
+c7c0d5e263040b6df30f0ced280a3289a874c9cfc590d9084a3ce96f6da9d855  mapped/types
+c7c0d5e263040b6df30f0ced280a3289a874c9cfc590d9084a3ce96f6da9d855  verified.types
+0 axioms.diff
+46d581e69b9be0ac93f5c2f300d295ceb78e26c00d080dbdd33076f0ac64ed30  mapped/axioms
+46d581e69b9be0ac93f5c2f300d295ceb78e26c00d080dbdd33076f0ac64ed30  verified.axioms
+175
+175
+@[defeq] theorem Chemotaxis.Paper1.rpowLip.eq_1 : ∀ (m M : ℝ), Chemotaxis.Paper1.rpowLip m M = m * M ^ (m - 1) :=
+fun m M => Eq.refl (Chemotaxis.Paper1.rpowLip m M)
+PASS roots: 174 declarations
+equation in protected baseline and current: False False
+PASS protected: 5183 declarations

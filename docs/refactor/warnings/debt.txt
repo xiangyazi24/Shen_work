@@ -1,0 +1,9 @@
+ShenWork/PDE/IntervalSemigroupNeumann.lean
+ShenWork/Paper1/WaveRotheConcrete.lean
+ShenWork/Paper1/WholeLineWeightedRegularityC1SpliceParabolicComparisonNatural.lean
+ShenWork/Paper2/IntervalConjugatePicardFloorCoreInhabit.lean
+ShenWork/Paper2/IntervalMildPicardConeData.lean
+ShenWork/Paper2/IntervalMildPicardThreshold.lean
+ShenWork/Paper3/CompactExtremumDini.lean
+ShenWork/Paper3/IntervalDomainMRectangleLogGap.lean
+ShenWork/Paper3/IntervalDomainRectangleLogGap.lean

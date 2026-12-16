@@ -1,0 +1,20 @@
+1408 c46a5a49d13be8e2526b1ac5fa2834cb36e4ab133f1a4dd7173d0a0ec3811c92
+1405 modules
+Build completed successfully (9880 jobs).
+warnings 0 errors 0
+All names unknown 1160
+Short.lean:2:8: error(lean.unknownIdentifier): Unknown identifier `ShenWork.Paper3.intervalDomainM_eventualMassConstrainedExpStabilityFromSup_of_equilibrium_and_linear_stability`
+PASS roots: 174 declarations
+Regenerated equation present in both environments: ShenWork.Paper1.rpowLip.eq_1 ShenWork.Paper1.Theorem12MeanCoefficients
+PASS protected: 5183 declarations
+missing targets 0
+@[defeq] theorem ShenWork.Paper1.rpowLip.eq_1 : ∀ (m M : ℝ), ShenWork.Paper1.rpowLip m M = m * M ^ (m - 1) :=
+fun m M => Eq.refl (ShenWork.Paper1.rpowLip m M)
+0 verified.types.diff
+54433db887dd58f096a25ac7da595a9748af1d9eedadcf971e29cf4309431afd  mapped/types
+54433db887dd58f096a25ac7da595a9748af1d9eedadcf971e29cf4309431afd  verified.types
+0 verified.axioms.diff
+4ad7b77b27e1d4dade46b10bfc8f40ce96522836ad67d82690927b90b7d53df9  mapped/axioms
+4ad7b77b27e1d4dade46b10bfc8f40ce96522836ad67d82690927b90b7d53df9  verified.axioms
+175
+PASS
