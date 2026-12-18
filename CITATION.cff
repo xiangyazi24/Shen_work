@@ -22,7 +22,7 @@ repository-code: "https://github.com/xiangyazi24/Shen_work"
 url: "https://github.com/xiangyazi24/Shen_work"
 license: Apache-2.0
 version: 1.0.0
-date-released: 2026-12-16
+date-released: 2026-12-18
 keywords:
   - Lean 4
   - formal verification
