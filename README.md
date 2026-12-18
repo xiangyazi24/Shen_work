@@ -1,5 +1,7 @@
 # Chemotaxis Systems with Logistic Source in Lean 4: Traveling Waves, Boundedness, Persistence and Stabilization
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25396426.svg)](https://doi.org/10.5281/zenodo.25396426)
+
 A Lean 4 formalization, built on Mathlib, of three papers on parabolic–elliptic chemotaxis systems of
 Keller–Segel type with a logistic source and power-type nonlinearities: traveling fronts on the real line,
 and boundedness, uniform persistence and global stabilization on bounded domains. The library has about
@@ -81,7 +83,21 @@ With the Mathlib cache, a build from scratch takes about an hour on a four-core 
 
 ## Citation
 
-Please cite this library through [`CITATION.cff`](CITATION.cff) (GitHub's "Cite this repository").
+```bibtex
+@software{huang_chemotaxis_lean_2026,
+  author    = {Huang, Xiang},
+  title     = {Chemotaxis Systems with Logistic Source in Lean 4: Traveling Waves, Boundedness, Persistence and Stabilization},
+  year      = {2026},
+  version   = {1.0.0},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25396426},
+  url       = {https://doi.org/10.5281/zenodo.25396426}
+}
+```
+
+The DOI [10.5281/zenodo.25396426](https://doi.org/10.5281/zenodo.25396426) always resolves to the latest release; each release also has its own
+version DOI (version 1.0.0: [10.5281/zenodo.25396427](https://doi.org/10.5281/zenodo.25396427)). The same metadata is in [`CITATION.cff`](CITATION.cff)
+(GitHub's "Cite this repository").
 
 ## License
 
